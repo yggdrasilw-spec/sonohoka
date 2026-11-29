@@ -18,7 +18,7 @@ window.GEOMETRY_RECORDINGS = {
     "para-build-ruler-move",
     "para-build-compass-retry",
     "para-build-both",
-    "para-practice-intro",
+    "para-practice-instructions",
     "para-angles-a-65-match",
     "para-angles-c-65-record",
     "para-sides-intro",

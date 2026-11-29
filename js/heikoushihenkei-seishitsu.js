@@ -51,7 +51,7 @@ function instructionClips() {
     case "angles": return phase ? "angles-read" : "angles-intro";
     case "summary": return ["summary-deform", "summary-sides", "summary-angles"];
     case "build": return construction.instructionClip();
-    case "practice": return "practice-intro";
+    case "practice": return "practice-instructions";
   }
 }
 
