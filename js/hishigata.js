@@ -3,6 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const diagram = $("diagram");
 const tool = $("tool");
+const constructionCompass = createConstructionCompass(tool);
 const action = $("action");
 const stepButtons = [...document.querySelectorAll("[data-step]")];
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -49,17 +50,6 @@ function arc(center, radius, start, sweep, cls) {
   const a = add(center, polar(radius, start));
   const b = add(center, polar(radius, start + sweep));
   return `<path class="${cls}" d="M${a.join(" ")} A${radius} ${radius} 0 0 ${sweep >= 0 ? 1 : 0} ${b.join(" ")}"/>`;
-}
-
-// Compass pose and fixed-opening transfer adapted from heikoushihenkei-seishitsu.js.
-function compassPose(center, rotation, span) {
-  const bend = Math.sqrt(124 ** 2 - (span / 2) ** 2);
-  return `<g transform="translate(${center.join(" ")}) rotate(${rotation})">
-    <path d="M0 0 L${span / 2} ${-bend} L${span} 0" fill="none" stroke="#273b43" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M7 -9 L${span / 2} ${-bend} L${span - 7} -9" fill="none" stroke="#007b71" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="${span / 2}" cy="${-bend}" r="9" fill="#e2f4ef" stroke="#273b43" stroke-width="3"/>
-    <circle r="4" fill="#b9461f"/><circle cx="${span}" r="4" fill="#b9461f"/>
-  </g>`;
 }
 
 function edgePose(points, index) {
@@ -222,7 +212,8 @@ function render() {
   }
   renderDiagram();
   rodWorkshop.show(step === 4);
-  tool.innerHTML = step === 0 && captured ? compassPose(captured.origin, captured.rotation, captured.opening) : "";
+  constructionCompass.hide();
+  tool.innerHTML = step === 0 && captured ? constructionCompass.draw(captured.origin, captured.rotation, captured.opening) : "";
 }
 
 function goTo(next) {
@@ -271,7 +262,7 @@ function measure() {
     say("片方の先を 辺のはしに置き、もう片方の先を 反対のはしに合わせます。");
     animate(570, (t) => {
       const opening = 18 + (pose.opening - 18) * t;
-      tool.innerHTML = compassPose(pose.origin, pose.rotation, opening);
+      tool.innerHTML = constructionCompass.draw(pose.origin, pose.rotation, opening);
     }, () => {
       captured = pose;
       say();
@@ -284,9 +275,12 @@ function measure() {
   const turn = ((360 - rotation + 540) % 360) - 180;
   say("コンパスのひらきを 変えずに、ノートの始点に移しています。");
   animate(820, (t) => {
-    const position = add(origin, scale(subtract(finish, origin), t));
-    const stroke = t > .75 ? arc(finish, opening, -12 * (t - .75) * 4, 24 * (t - .75) * 4, "check-mark") : "";
-    tool.innerHTML = stroke + compassPose(position, rotation + turn * t, opening);
+    const move = Math.min(t / .75, 1);
+    const trace = Math.max(0, (t - .75) / .25);
+    const position = add(origin, scale(subtract(finish, origin), move));
+    const heading = rotation + (turn - 4) * move + 8 * trace;
+    const stroke = trace > 0 ? arc(finish, opening, -4, 8 * trace, "check-mark") : "";
+    tool.innerHTML = stroke + constructionCompass.draw(position, heading, opening, Math.sin(Math.PI * move));
   }, () => {
     copies.push(opening);
     captured = null;

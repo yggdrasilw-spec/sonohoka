@@ -106,6 +106,8 @@ const construction = (() => {
   }
 
   function draw(animation = null) {
+    $("diagram").setAttribute("viewBox", "0 0 480 380");
+    constructionCompass.hide();
     const model = examples[example];
     const points = vertices(model);
     const [a, b, c, d] = points;
@@ -170,7 +172,7 @@ const construction = (() => {
           const trace = Math.max(0, (progress - .65) / .35);
           const at = add(setup.origin, scale(subtract(setup.center, setup.origin), move));
           const start = mix(setup.from, nearRotation(setup.from, setup.aim - 23), move);
-          tools = compassPose(at, start + 46 * trace, mix(16, setup.radius, opening));
+          tools = constructionCompass.draw(at, start + 46 * trace, mix(16, setup.radius, opening), Math.sin(Math.PI * move));
           if (trace > 0) art.push(compassGuide(setup, trace));
         }
       }
@@ -183,7 +185,6 @@ const construction = (() => {
     $("figure").innerHTML = art.join("");
     $("tool").innerHTML = tools;
     $("annotations").innerHTML = marks.join("");
-    $("diagram").setAttribute("viewBox", "0 0 480 380");
     $("diagram").setAttribute("aria-label", step >= 5 ? "作図で決めた頂点A、B、C、D" : "平行四辺形を作図している途中の図");
   }
 

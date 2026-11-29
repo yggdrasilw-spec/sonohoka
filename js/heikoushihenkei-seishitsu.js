@@ -120,41 +120,15 @@ function renderFigure() {
   $("annotations").innerHTML = annotations.join("");
 }
 
-function compassPose(center, rotation, span) {
-  const bend = Math.sqrt(124 ** 2 - (span / 2) ** 2);
-  return `<g transform="translate(${svgPoint(center)}) rotate(${rotation})">
-    <path d="M0 0 L${span / 2} ${-bend} L${span} 0" fill="none" stroke="#273b43" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M7 -9 L${span / 2} ${-bend} L${span - 7} -9" fill="none" stroke="#007b71" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="${span / 2}" cy="${-bend}" r="9" fill="#e2f4ef" stroke="#273b43" stroke-width="3"/>
-    <circle r="4" fill="#b9461f"/><circle cx="${span}" r="4" fill="#b9461f"/>
-  </g>`;
-}
-
-// The semicircle, center mark and graduated ticks follow buildSVGProtractor_S4 in kakudo_gakushu.html.
-function buildProtractor() {
-  const radius = 94;
-  const ticks = [];
-  for (let deg = 0; deg <= 180; deg++) {
-    const tickLength = deg % 10 === 0 ? 9 : deg % 5 === 0 ? 6 : 3;
-    ticks.push(line(polar(radius, -deg), polar(radius - tickLength, -deg), deg % 5 ? "tick minor" : "tick"));
-  }
-  return `<path d="M-${radius} 0 A${radius} ${radius} 0 0 1 ${radius} 0 v12 h-${2 * radius} Z" class="protractor"/>
-    ${line([-radius, 0], [radius, 0], "tick")}
-    ${ticks.join("")}
-    ${line([-7, 0], [7, 0], "center-mark")}
-    ${line([0, -7], [0, 7], "center-mark")}`;
-}
-
-const protractor = buildProtractor();
+const constructionCompass = createConstructionCompass($("tool"));
+const protractorScale = 94 / 180;
 
 function protractorPose(center, rotation, size) {
-  const numbers = [];
-  for (let deg = 0; deg <= 180; deg += 10) {
-    const p = polar(72, -deg);
-    numbers.push(`<g transform="translate(${svgPoint(p)}) rotate(${-rotation})">${label([0, 0], deg, "scale-label")}</g>`);
-  }
   const ray = size === undefined ? "" : line([0, 0], polar(94, -size), "reading-ray");
-  return `<g transform="translate(${svgPoint(center)}) rotate(${rotation})">${protractor}${ray}${numbers.join("")}</g>`;
+  return `<g transform="translate(${svgPoint(center)}) rotate(${rotation})">
+    <g transform="scale(${protractorScale})">${buildProtractorScale("construction-scale", { rotation, readable: true })}</g>
+    ${ray}
+  </g>`;
 }
 
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -206,11 +180,12 @@ function edgePose(points, index) {
 }
 
 function renderTool() {
+  constructionCompass.hide();
   const points = vertices(spec());
   let art = "";
   if (mode === "sides" && phase > 0) {
     const at = edgePose(points, pair + (phase === 2 ? 2 : 0));
-    art = compassPose(at.origin, at.rotation, spec()[pair === 0 ? "side" : "base"] * 24);
+    art = constructionCompass.draw(at.origin, at.rotation, spec()[pair === 0 ? "side" : "base"] * 24);
   }
   if (mode === "angles" && phase > 0) {
     const { start, size } = interior(points, corner);
@@ -252,7 +227,7 @@ function compassAction() {
     const origin = compare ? [mix(initial.origin[0], result.origin[0], t), mix(initial.origin[1], result.origin[1], t)] : result.origin;
     const rotation = mix(initial.rotation, result.rotation, t);
     const opening = compare ? span : mix(18, span, t);
-    $("tool").innerHTML = compassPose(origin, rotation, opening);
+    $("tool").innerHTML = constructionCompass.draw(origin, rotation, opening, compare ? Math.sin(Math.PI * t) : 0);
     if (compare && t > .05 && t < .95) {
       $("tool").insertAdjacentHTML("afterbegin", arc(result.origin, span, result.rotation - 16, 32, "transfer-arc"));
     }
