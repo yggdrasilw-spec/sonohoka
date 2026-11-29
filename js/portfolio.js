@@ -59,22 +59,44 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelector('.grid').addEventListener('click',event=>{const tag=event.target.closest('[data-search]');if(!tag)return;state.q=tag.dataset.search;$('searchInput').value=state.q;apply();focusResults()});
   const modal=$('mediaModal'),modalVideo=modal.querySelector('video'),motion=matchMedia('(prefers-reduced-motion: reduce)');let opener;
   const close=()=>modal.close();modal.querySelector('.media-modal-close').addEventListener('click',close);
-  modal.addEventListener('keydown',event=>{if(event.key!=='Tab')return;const first=modal.querySelector('.media-modal-close'),last=$('modalAppLink');if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}});
+  modalVideo.tabIndex=0;
+  modal.addEventListener('keydown',event=>{if(event.key!=='Tab')return;const first=modal.querySelector('.media-modal-close'),last=$('modalAppAction').hidden?modalVideo:$('modalAppLink');if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}});
   modal.addEventListener('click',event=>{if(event.target===modal){const box=modal.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)close()}});
   modal.addEventListener('close',()=>{modalVideo.pause();modalVideo.removeAttribute('src');modalVideo.load();document.body.classList.remove('modal-open');opener?.focus({preventScroll:true})});
   modalVideo.addEventListener('error',()=>{$('videoError').hidden=false});
   items.forEach(item=>{
-    if (item.card.classList.contains('card-private')) return;
-    const card=item.card,link=card.querySelector('.actions a.primary'),file=card.dataset.video;
+    const card=item.card,link=card.querySelector('.actions a.primary, .actions a.secondary'),file=card.dataset.video;
     const media=document.createElement(file?'button':'div');media.className='card-media'+(file?' has-video':'');if(file){media.type='button';media.setAttribute('aria-label',item.title+'の紹介動画を見る');media.setAttribute('aria-haspopup','dialog')}
-    const img=document.createElement('img');img.loading='lazy';img.decoding='async';img.alt=item.title+'の画面';img.src='media/'+(card.dataset.poster||(file?file.replace(/\.(mp4|webm)$/i,'.png'):''));img.addEventListener('error',()=>{img.remove();const fallback=document.createElement('span');fallback.className='media-fallback';fallback.textContent=item.title;media.prepend(fallback)});media.append(img);card.prepend(media);
-    card.querySelectorAll('.actions a').forEach(a=>{a.setAttribute('aria-label',item.title+'：'+a.textContent.trim()+'（新しいタブ）');a.title='新しいタブで開きます'});
+    const img=document.createElement('img');img.loading='lazy';img.decoding='async';img.alt=item.title+(card.classList.contains('card-private')?'の紹介用作例':'の画面');img.src='media/'+(card.dataset.poster||(file?file.replace(/\.(mp4|webm)$/i,'.png'):''));img.addEventListener('error',()=>{img.remove();const fallback=document.createElement('span');fallback.className='media-fallback';fallback.textContent=item.title;media.prepend(fallback)});media.append(img);card.prepend(media);
+    card.querySelectorAll('.actions a[target="_blank"]').forEach(a=>{a.setAttribute('aria-label',item.title+'：'+a.textContent.trim()+'（新しいタブ）');a.title='新しいタブで開きます'});
     if(!file)return;
     const video=document.createElement('video');video.muted=true;video.loop=true;video.playsInline=true;video.preload='none';video.setAttribute('aria-hidden','true');media.append(video);
     const stop=()=>{video.pause();media.classList.remove('is-hover')};
     media.addEventListener('mouseenter',()=>{if(motion.matches||!matchMedia('(hover:hover)').matches)return;if(!video.getAttribute('src'))video.src='media/'+file;video.play().then(()=>{if(media.matches(':hover')&&!modal.open)media.classList.add('is-hover');else stop()}).catch(stop)});
     media.addEventListener('mouseleave',stop);video.addEventListener('error',stop);
-    media.addEventListener('click',()=>{items.forEach(i=>{i.card.querySelector('video')?.pause();i.card.querySelector('.card-media')?.classList.remove('is-hover')});opener=media;$('mediaTitle').textContent=item.title+' — 紹介動画';$('modalAppLink').href=link.href;$('modalAppLink').textContent=link.textContent.trim()+' ↗';$('videoError').hidden=true;modalVideo.src='media/'+file;modalVideo.muted=true;document.body.classList.add('modal-open');modal.showModal();modal.querySelector('.media-modal-close').focus();modalVideo.play().catch(()=>{})});
+    media.addEventListener('click',()=>{
+      items.forEach(i=>{
+        i.card.querySelector('video')?.pause();
+        i.card.querySelector('.card-media')?.classList.remove('is-hover');
+      });
+      opener=media;
+      $('mediaTitle').textContent=item.title+' — 紹介動画';
+      $('modalAppAction').hidden=!link;
+      const modalLink=$('modalAppLink');
+      if(link){
+        modalLink.href=link.href;
+        modalLink.textContent=link.textContent.trim()+' ↗';
+      }else{
+        modalLink.removeAttribute('href');
+      }
+      $('videoError').hidden=true;
+      modalVideo.src='media/'+file;
+      modalVideo.muted=true;
+      document.body.classList.add('modal-open');
+      modal.showModal();
+      modal.querySelector('.media-modal-close').focus();
+      modalVideo.play().catch(()=>{});
+    });
   });
   motion.addEventListener('change',()=>{if(motion.matches)items.forEach(i=>{i.card.querySelector('video')?.pause();i.card.querySelector('.card-media')?.classList.remove('is-hover')})});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){modalVideo.pause();items.forEach(i=>i.card.querySelector('video')?.pause())}});
