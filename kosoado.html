@@ -738,6 +738,7 @@ function show(){CUR='q';
  <div class="choices" id="ch">${S.ch.map((w,i)=>`<button class="btn" data-w="${w}"><i class="kn">${i+1}</i>${w}</button>`).join('')}</div>
  <div class="msg"><span id="msg" aria-live="polite">ヒントを見てもいいよ。</span><span><button class="btn" id="hb" style="font-size:inherit;padding:.2em .7em">ヒント</button> <button class="btn pri" id="nx" hidden style="font-size:inherit;padding:.2em .8em">つぎへ</button></span></div>`;
  $('#bk').onclick=menu;draw(false);moveBoat();if($('#rdq'))$('#rdq').onclick=()=>readQ(q,1);readQ(q);
+ prepareNextQuestion();
  document.querySelectorAll('#ch .btn').forEach(b=>b.onclick=()=>pick(b));
  $('#hb').onclick=hint;$('#nx').onclick=next;if(S.i>0)SFX.pop()}
 function draw(h3,fill){const q=S.queue[S.i];$('#sc').innerHTML=renderScene(q,S.flip,h3,fill,S.cue)}
@@ -756,7 +757,7 @@ function pick(btn){
   $('#msg').innerHTML='<span><b class="okw">せいかい！</b> '+q.explanation+'</span>';SFX.ok();cheer();if(first)getCard(q);$('.msg').classList.add('ok');bonus(q);
   if((S.hinted||S.missed)&&!S.added){
    const alt=shuffle(QUESTION_BANK.filter(x=>x.family===q.family&&!S.queue.some(y=>y.id===x.id)))[0];
-   if(alt){S.queue.splice(S.i+1,0,alt);S.added=true}}
+   if(alt){S.queue.splice(S.i+1,0,alt);S.added=true;prepareNextQuestion()}}
   S.added=false;
   $('#nx').hidden=false;$('#nx').focus();$('#hb').hidden=true;
  }else{
@@ -1844,14 +1845,34 @@ YOMI.unshift(
 const haKata=s=>s.replace(/(^|[ 、。！？])は([ぁ-ん])/g,(m,p,c)=>p+'ハ'+String.fromCharCode(c.charCodeAt(0)+96));
 const yomi=t=>haKata(YOMI.reduce((s,[a,b])=>s.replace(a,b),String(t)).trim());
 const TTS=(()=>{const ss=window.speechSynthesis,native=!!ss&&typeof SpeechSynthesisUtterance==='function';
- const recorded=window.KOSOADO_RECORDINGS||{},player=typeof Audio==='function'&&Object.keys(recorded).length?new Audio():null;
+ const recorded=window.KOSOADO_RECORDINGS||{};
+ const hasRecordings=typeof Audio==='function'&&Object.keys(recorded).length>0;
+ const recordingUrl=id=>'media/kosoado/'+id+'.mp3?v=20261129-trim';
+ let player=hasRecordings?new Audio():null,standby=null,standbyId=null;
  let v=null,warm=false,tk=0;
+ const resetAudio=audio=>{audio.onended=audio.onerror=null;audio.pause();audio.removeAttribute('src');audio.load()};
+ const cancelSpeech=()=>{
+  tk++;
+  if(player)resetAudio(player);
+  try{if(native)ss.cancel()}catch(e){}
+ };
  const pick=()=>{if(!native)return null;if(v)return v;const l=ss.getVoices().filter(x=>/^ja/i.test(x.lang));return v=l.find(x=>/kyoko|nanami|haruka|sayaka|o-ren|otoya|google/i.test(x.name))||l.find(x=>x.localService)||l[0]||null};
  const mk=(t,p,r,vol)=>{const x=new SpeechSynthesisUtterance(t),w=pick();x.lang='ja-JP';if(w)x.voice=w;x.rate=r||.9;x.pitch=p||1;x.volume=vol==null?1:vol;return x};
  const T={ok:!!player||native,
   warm(){if(!native||warm)return;try{const x=mk('あ',1,2,0);x.onstart=()=>{warm=true};ss.speak(x)}catch(e){}},
+  prepare(text){
+   const id=player&&P.tts!==false&&text&&Object.hasOwn(recorded,text)?recorded[text]:null;
+   if(id===standbyId)return;
+   if(standbyId)resetAudio(standby);
+   standbyId=id;
+   if(id){
+    standby??=new Audio();
+    standby.preload='auto';
+    standby.src=recordingUrl(id);
+   }
+  },
   say(items,force){
-   T.stop();if(!T.ok||(P.tts===false&&!force))return;
+   cancelSpeech();if(!T.ok||(P.tts===false&&!force))return;
    const my=tk;
    const play=i=>{
     if(my!==tk||i>=items.length)return;
@@ -1868,6 +1889,11 @@ const TTS=(()=>{const ss=window.speechSynthesis,native=!!ss&&typeof SpeechSynthe
      }catch(e){next()}
     };
     if(!player||!Object.hasOwn(recorded,text))return setTimeout(speak,40);
+    const id=recorded[text],useStandby=standbyId===id&&!standby.error;
+    if(useStandby){
+     [player,standby]=[standby,player];
+     standbyId=null;
+    }
     let pending=true;
     const finish=callback=>{
      if(my!==tk||!pending)return;
@@ -1875,19 +1901,20 @@ const TTS=(()=>{const ss=window.speechSynthesis,native=!!ss&&typeof SpeechSynthe
     };
     player.onended=()=>{if(player.ended)finish(next)};
     player.onerror=()=>finish(speak);
-    player.src='media/kosoado/'+recorded[text]+'.mp3?v=20261129-trim';
+    if(!useStandby)player.src=recordingUrl(id);
     player.play().catch(()=>finish(speak));
    };
    play(0);
   },
   stop(){
-   tk++;
-   if(player){player.onended=player.onerror=null;player.pause();player.removeAttribute('src');player.load()}
-   try{if(native)ss.cancel()}catch(e){}
+   cancelSpeech();
+   if(standbyId)resetAudio(standby);
+   standbyId=null;
   }};
  if(native){ss.onvoiceschanged=()=>{v=null;pick()};pick();T.warm();['pointerdown','keydown'].forEach(e=>addEventListener(e,()=>T.warm(),true))}
  return T})();
 const readQ=(q,f)=>TTS.say([[q.sentence.replace('{b}','はてな'),1,.85]],f);
+function prepareNextQuestion(){TTS.prepare(S.queue[S.i+1]?.sentence.replace('{b}','はてな'))}
 const advIt=(q,k)=>[q.lines[k][1].replace(/\{(\d)\}/g,(_,d)=>S.fill[d-1]||'はてな'),q.lines[k][0]==='a'?.95:1.35,.88];
 const rdBtn=()=>TTS.ok?'<button class="btn" id="rdq">よむ</button>':'';
 /* ===== 全場面の一覧(#gallery) ===== */
