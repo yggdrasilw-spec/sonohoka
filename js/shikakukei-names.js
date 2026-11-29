@@ -11,7 +11,8 @@
   const blue = '#1d4ed8';
   const ink = '#475569';
   const base = [127, 289];
-  const initialParallelogram = { angle: 58, side: 105, width: 156, rotation: 0, dragMode: 'angle' };
+  const sideLength = { min: 42, max: 122 };
+  const initialParallelogram = { angle: 58, side: 82, width: 156, rotation: 0, dragMode: 'angle' };
   const trapezoid = { rows: [[], []], rotation: 0, focus: [0, 0] };
   const parallelogram = { ...initialParallelogram };
   let study = 'trapezoid';
@@ -108,9 +109,11 @@
     let drawing = quadrilateral(vertices, true);
     drawing += [a, b, c].map(([x, y]) =>
       `<circle data-vertex cx="${x}" cy="${y}" r="5" fill="${ink}"/>`).join('');
-    drawing += handle(d, 'side', '動かす頂点。矢印キーでも動かせます', '#6d28d9');
     if (parallelogram.dragMode === 'length') {
-      drawing += handle(b, 'base', '下の辺の長さ。左右の矢印キーでも変えられます', red);
+      drawing += handle(d, 'side', '青い辺の長さ。矢印キーでも変えられます', blue);
+      drawing += handle(b, 'base', '赤い辺の長さ。矢印キーでも変えられます', red);
+    } else {
+      drawing += handle(d, 'side', '動かす頂点。矢印キーでも動かせます', '#6d28d9');
     }
     return { drawing, message: '赤い辺どうしも、青い辺どうしも平行。いつでも平行四辺形だね！' };
   }
@@ -170,7 +173,7 @@
     find('name-instruction').textContent = study === 'trapezoid'
       ? '平行な２本の直線から、点を２つずつ選ぼう。選んだ点はもう一度押すと外せるよ。'
       : mode === 'angle' ? 'むらさきの点を動かそう。辺の長さはそのままだよ。'
-        : 'むらさきの点で横の辺、赤い点で下の辺の長さを変えよう。';
+        : '青い点は青い辺にそって、赤い点は赤い辺にそって動かそう。同じ色の２辺が、いっしょに伸び縮みするよ。';
     render();
   }
 
@@ -207,7 +210,7 @@
     if (drag) stopDrag();
     const shape = study === 'trapezoid' ? trapezoid : parallelogram;
     shape.rotation += degrees;
-    showRotation(study === 'trapezoid');
+    showRotation(true);
   }
 
   board.addEventListener('click', event => {
@@ -233,8 +236,8 @@
       const name = handle.dataset.handle;
       const direction = key === 'ArrowRight' || key === 'ArrowUp' ? 1 : -1;
       if (name === 'base') parallelogram.width = clamp(parallelogram.width + direction * 5, 85, 184);
-      else if (parallelogram.dragMode === 'length' && (key === 'ArrowUp' || key === 'ArrowDown')) {
-        parallelogram.side = clamp(parallelogram.side + direction * 5, 52, 116);
+      else if (parallelogram.dragMode === 'length') {
+        parallelogram.side = clamp(parallelogram.side + direction * 5, sideLength.min, sideLength.max);
       } else parallelogram.angle = clamp(parallelogram.angle - direction * 4, 25, 155);
       updateParallelogram();
     }
@@ -274,11 +277,15 @@
     if (!point) return;
     const dx = point.x - drag.offsetX - base[0];
     const dy = base[1] - (point.y - drag.offsetY);
-    if (drag.name === 'base') parallelogram.width = clamp(dx, 85, 184);
-    else {
+    if (drag.name === 'base') {
+      parallelogram.width = clamp(dx, 85, 184);
+    } else if (parallelogram.dragMode === 'length') {
+      const radians = parallelogram.angle * Math.PI / 180;
+      const length = dx * Math.cos(radians) + dy * Math.sin(radians);
+      parallelogram.side = clamp(length, sideLength.min, sideLength.max);
+    } else {
       if (Math.hypot(dx, dy) < 4) return;
       parallelogram.angle = clamp(Math.atan2(Math.max(0, dy), dx) * 180 / Math.PI, 25, 155);
-      if (parallelogram.dragMode === 'length') parallelogram.side = clamp(Math.hypot(dx, dy), 52, 116);
     }
     updateParallelogram();
   });
