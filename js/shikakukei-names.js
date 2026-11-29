@@ -2,6 +2,7 @@
   const screen = document.getElementById('screen-names');
   const find = id => document.getElementById(id);
   const board = find('name-board');
+  const surface = find('name-board-surface');
   const rotor = find('name-board-rotor');
   const result = find('name-result');
   const railY = [154, 286];
@@ -20,23 +21,28 @@
   const line = ([x1, y1], [x2, y2], color, width, extra = '') =>
     `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${width}" stroke-linecap="round" ${extra}/>`;
 
+  function markTransform([x1, y1], [x2, y2]) {
+    const angle = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+    return `translate(${(x1 + x2) / 2} ${(y1 + y2) / 2}) rotate(${angle})`;
+  }
+
   function markedEdge(start, end, color, marks) {
     let drawing = line(start, end, color, 5);
-    const dx = end[0] - start[0];
-    const dy = end[1] - start[1];
-    const angle = Math.atan2(dy, dx) * 180 / Math.PI;
-    const offset = marks === 2 ? 'translate(-5 0)' : '';
-    const arrow = '<path d="M-4 -6 2 0 -4 6"/>';
     if (marks) {
-      drawing += `<g transform="translate(${(start[0] + end[0]) / 2} ${(start[1] + end[1]) / 2}) rotate(${angle})"
+      const offset = marks === 2 ? 'translate(-5 0)' : '';
+      const arrow = '<path d="M-4 -6 2 0 -4 6"/>';
+      drawing += `<g transform="${markTransform(start, end)}"
         fill="none" stroke="${color}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
         <g transform="${offset}">${arrow}</g>${marks === 2 ? `<g transform="translate(5 0)">${arrow}</g>` : ''}</g>`;
     }
-    return drawing;
+    return `<g data-edge>${drawing}</g>`;
   }
 
-  function quadrilateral([a, b, c, d], bothParallel) {
-    return `<polygon points="${[a, b, c, d].map(point => point.join(',')).join(' ')}" fill="#ede9fe" fill-opacity=".85"/>`
+  const polygonPoints = vertices => vertices.map(point => point.join(',')).join(' ');
+
+  function quadrilateral(vertices, bothParallel) {
+    const [a, b, c, d] = vertices;
+    return `<polygon points="${polygonPoints(vertices)}" fill="#ede9fe" fill-opacity=".85"/>`
       + markedEdge(a, b, red, 1)
       + markedEdge(d, c, red, 1)
       + markedEdge(a, d, bothParallel ? blue : ink, bothParallel ? 2 : 0)
@@ -78,35 +84,63 @@
     return { drawing, message };
   }
 
-  function parallelogramDrawing() {
-    const { angle, width, side, dragMode } = parallelogram;
+  function parallelogramVertices() {
+    const { angle, width, side } = parallelogram;
     const radians = angle * Math.PI / 180;
     const dx = Math.cos(radians) * side;
     const dy = -Math.sin(radians) * side;
     const b = [base[0] + width, base[1]];
     const c = [b[0] + dx, b[1] + dy];
     const d = [base[0] + dx, base[1] + dy];
+    return [base, b, c, d];
+  }
+
+  function parallelogramDrawing() {
+    const vertices = parallelogramVertices();
+    const [a, b, c, d] = vertices;
     const handle = ([x, y], name, label, color) =>
       `<g data-handle="${name}" role="button" tabindex="0" aria-label="${label}" transform="translate(${x} ${y})">
-        <circle r="25" fill="transparent"/>
+        <circle r="32" fill="transparent"/>
         <circle class="shape-focus-ring" r="17" fill="none" stroke="none" stroke-width="3"/>
         <circle r="12" fill="white" stroke="${color}" stroke-width="3"/>
         <circle r="4" fill="${color}"/>
       </g>`;
-    let drawing = quadrilateral([base, b, c, d], true);
-    for (const [x, y] of [base, b, c]) {
-      drawing += `<circle cx="${x}" cy="${y}" r="5" fill="${ink}"/>`;
-    }
+    let drawing = quadrilateral(vertices, true);
+    drawing += [a, b, c].map(([x, y]) =>
+      `<circle data-vertex cx="${x}" cy="${y}" r="5" fill="${ink}"/>`).join('');
     drawing += handle(d, 'side', '動かす頂点。矢印キーでも動かせます', '#6d28d9');
-    if (dragMode === 'length') drawing += handle(b, 'base', '下の辺の長さ。左右の矢印キーでも変えられます', red);
+    if (parallelogram.dragMode === 'length') {
+      drawing += handle(b, 'base', '下の辺の長さ。左右の矢印キーでも変えられます', red);
+    }
     return { drawing, message: '赤い辺どうしも、青い辺どうしも平行。いつでも平行四辺形だね！' };
   }
 
+  function updateParallelogram() {
+    const vertices = parallelogramVertices();
+    const [a, b, c, d] = vertices;
+    const ends = [[a, b], [d, c], [a, d], [b, c]];
+    rotor.querySelector('polygon').setAttribute('points', polygonPoints(vertices));
+    rotor.querySelectorAll('[data-edge]').forEach((edge, index) => {
+      const [start, end] = ends[index];
+      const segment = edge.firstElementChild;
+      segment.setAttribute('x1', start[0]);
+      segment.setAttribute('y1', start[1]);
+      segment.setAttribute('x2', end[0]);
+      segment.setAttribute('y2', end[1]);
+      edge.lastElementChild.setAttribute('transform', markTransform(start, end));
+    });
+    rotor.querySelectorAll('[data-vertex]').forEach((vertex, index) => {
+      vertex.setAttribute('cx', vertices[index][0]);
+      vertex.setAttribute('cy', vertices[index][1]);
+    });
+    rotor.querySelector('[data-handle="side"]').setAttribute('transform', `translate(${d.join(' ')})`);
+    rotor.querySelector('[data-handle="base"]')?.setAttribute('transform', `translate(${b.join(' ')})`);
+  }
+
   function render(focusSelector = '') {
+    if (drag) stopDrag();
     const isTrapezoid = study === 'trapezoid';
     const { drawing, message } = isTrapezoid ? trapezoidDrawing() : parallelogramDrawing();
-    const rotation = isTrapezoid ? trapezoid.rotation : parallelogram.rotation;
-    rotor.setAttribute('transform', `rotate(${rotation} 220 220)`);
     rotor.innerHTML = drawing;
     if (result.textContent !== message) result.textContent = message;
     if (focusSelector) rotor.querySelector(focusSelector)?.focus({ preventScroll: true });
@@ -115,6 +149,8 @@
   function selectStudy(next) {
     study = next;
     const isTrapezoid = next === 'trapezoid';
+    surface.toggleAttribute('data-drag-board', !isTrapezoid);
+    showRotation();
     find('name-trapezoid-info').hidden = !isTrapezoid;
     find('name-trapezoid-tools').hidden = !isTrapezoid;
     find('name-parallelogram-info').hidden = isTrapezoid;
@@ -161,10 +197,17 @@
     point.focus({ preventScroll: true });
   }
 
-  function rotate(degrees) {
+  function showRotation(animate = false) {
     const shape = study === 'trapezoid' ? trapezoid : parallelogram;
-    shape.rotation = (shape.rotation + degrees) % 360;
-    render();
+    rotor.toggleAttribute('data-animate-turn', animate);
+    rotor.style.transform = `rotate(${shape.rotation}deg)`;
+  }
+
+  function rotate(degrees) {
+    if (drag) stopDrag();
+    const shape = study === 'trapezoid' ? trapezoid : parallelogram;
+    shape.rotation += degrees;
+    showRotation(study === 'trapezoid');
   }
 
   board.addEventListener('click', event => {
@@ -193,31 +236,55 @@
       else if (parallelogram.dragMode === 'length' && (key === 'ArrowUp' || key === 'ArrowDown')) {
         parallelogram.side = clamp(parallelogram.side + direction * 5, 52, 116);
       } else parallelogram.angle = clamp(parallelogram.angle - direction * 4, 25, 155);
-      render(`[data-handle="${name}"]`);
+      updateParallelogram();
     }
   });
 
+  function boardPoint(event) {
+    const matrix = rotor.getScreenCTM();
+    return matrix && new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+  }
+
+  function stopDrag() {
+    const { id } = drag;
+    drag = null;
+    board.removeAttribute('data-dragging');
+    if (board.hasPointerCapture(id)) board.releasePointerCapture(id);
+  }
+
   board.addEventListener('pointerdown', event => {
     const handle = event.target.closest('[data-handle]');
-    if (!handle || event.button !== 0 || drag) return;
-    drag = { id: event.pointerId, name: handle.dataset.handle };
+    if (!handle || !event.isPrimary || event.button !== 0 || drag) return;
+    const point = boardPoint(event);
+    if (!point) return;
+    const center = handle.transform.baseVal.getItem(0).matrix;
+    drag = {
+      id: event.pointerId,
+      name: handle.dataset.handle,
+      offsetX: point.x - center.e,
+      offsetY: point.y - center.f
+    };
+    event.preventDefault();
     board.setPointerCapture(event.pointerId);
+    board.setAttribute('data-dragging', '');
   });
   board.addEventListener('pointermove', event => {
     if (drag?.id !== event.pointerId) return;
-    const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(rotor.getScreenCTM().inverse());
-    const dx = x - base[0], dy = base[1] - y;
+    const point = boardPoint(event);
+    if (!point) return;
+    const dx = point.x - drag.offsetX - base[0];
+    const dy = base[1] - (point.y - drag.offsetY);
     if (drag.name === 'base') parallelogram.width = clamp(dx, 85, 184);
     else {
       if (Math.hypot(dx, dy) < 4) return;
       parallelogram.angle = clamp(Math.atan2(Math.max(0, dy), dx) * 180 / Math.PI, 25, 155);
       if (parallelogram.dragMode === 'length') parallelogram.side = clamp(Math.hypot(dx, dy), 52, 116);
     }
-    render();
+    updateParallelogram();
   });
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     board.addEventListener(name, event => {
-      if (drag?.id === event.pointerId) drag = null;
+      if (drag?.id === event.pointerId) stopDrag();
     });
   }
 
@@ -240,6 +307,7 @@
   find('name-reset').addEventListener('click', () => {
     if (study === 'trapezoid') Object.assign(trapezoid, { rows: [[], []], rotation: 0, focus: [0, 0] });
     else Object.assign(parallelogram, initialParallelogram);
+    showRotation();
     setDragMode(parallelogram.dragMode);
   });
   selectStudy(study);
