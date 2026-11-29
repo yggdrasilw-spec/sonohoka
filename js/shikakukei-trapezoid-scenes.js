@@ -6,6 +6,40 @@
   const duration = 5;
   let frame = 0;
   let wasVisible = false;
+  let sceneTime = 0;
+  let angle = 0;
+  let contoursVisible = false;
+  let turning = false;
+  const gallery = find('trapezoid-scenes');
+  const replayButton = find('replay-trapezoid-scenes');
+  const turnButtons = [...panel.querySelectorAll('[data-scene-turn]')];
+
+  const faces = [
+    { points: [[53, 87], [122, 87], [140, 122], [36, 122]], fill: '#f9d9b5' },
+    { points: [[111, 89], [153, 89], [167, 119], [97, 119]], fill: '#beefdc' },
+    { points: [[62, 44], [138, 44], [160, 114], [40, 114]], fill: '#ffdf89' }
+  ];
+
+  const examples = [...gallery.querySelectorAll('svg')].map((svg, index) => {
+    const { points, fill } = faces[index];
+    const [a, b, c, d] = points;
+    const [left, bottom] = d;
+    const [right] = c;
+    const origin = [(left + right) / 2, (a[1] + bottom) / 2];
+    const art = document.createElementNS(svg.namespaceURI, 'g');
+    art.append(...svg.childNodes);
+    svg.append(art);
+    const outline = document.createElementNS(svg.namespaceURI, 'g');
+    outline.setAttribute('data-scene-outline', '');
+    outline.setAttribute('aria-hidden', 'true');
+    outline.setAttribute('opacity', '0');
+    outline.innerHTML = `<polygon points="${points.map(point => point.join(',')).join(' ')}" fill="${fill}"
+      stroke="#475569" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M${a.join(' ')} L${b.join(' ')} M${d.join(' ')} L${c.join(' ')}"
+        fill="none" stroke="#b91c1c" stroke-width="3.2" stroke-linecap="round"/>`;
+    svg.append(outline);
+    return { art, outline, origin, scale: 102 / (right - left) };
+  });
 
   const mouth = find('podium-mouth');
   const waves = Array.from(find('podium-waves').children);
@@ -93,25 +127,84 @@
   }
 
   function draw(time, still = false) {
+    sceneTime = time;
     drawSpeaker(time, still);
     drawStep(time);
     drawPudding(time);
   }
 
-  function replay() {
+  function animate(seconds, update, finish = () => {}) {
     cancelAnimationFrame(frame);
-    if (reducedMotion.matches) {
-      draw(duration, true);
-      return;
-    }
-    draw(0);
+    update(0);
     const started = performance.now();
     function tick(now) {
-      const elapsed = Math.max(0, Math.min(duration, (now - started) / 1000));
-      draw(elapsed);
-      if (elapsed < duration) frame = requestAnimationFrame(tick);
+      const elapsed = Math.max(0, Math.min(seconds, (now - started) / 1000));
+      update(elapsed);
+      if (elapsed < seconds) frame = requestAnimationFrame(tick);
+      else finish();
     }
     frame = requestAnimationFrame(tick);
+  }
+
+  function drawContours(focus, centered, rotation) {
+    for (const { art, outline, origin: [x, y], scale } of examples) {
+      art.setAttribute('opacity', mix(1, .13, focus));
+      outline.setAttribute('opacity', focus);
+      outline.setAttribute('transform', `translate(${mix(x, 100, centered)} ${mix(y, 72, centered)})
+        rotate(${rotation}) scale(${mix(1, scale, centered)}) translate(${-x} ${-y})`);
+    }
+  }
+
+  function updateControls() {
+    replayButton.hidden = reducedMotion.matches && !contoursVisible && !turning;
+    replayButton.textContent = contoursVisible || turning ? '↻ 場面に戻る' : '↻ もう一度見る';
+    for (const button of turnButtons) {
+      button.setAttribute('aria-disabled', turning);
+      button.setAttribute('aria-pressed', contoursVisible && Number(button.dataset.sceneTurn) === angle);
+    }
+  }
+
+  function replay() {
+    cancelAnimationFrame(frame);
+    contoursVisible = false;
+    turning = false;
+    angle = 0;
+    drawContours(0, 0, 0);
+    updateControls();
+    if (reducedMotion.matches) draw(duration, true);
+    else animate(duration, time => draw(time));
+  }
+
+  function turn(target) {
+    if (turning || angle === target) return;
+    const finish = () => {
+      contoursVisible = true;
+      turning = false;
+      angle = target;
+      drawContours(1, 1, angle);
+      updateControls();
+    };
+    if (reducedMotion.matches) {
+      draw(duration, true);
+      finish();
+      return;
+    }
+
+    turning = true;
+    updateControls();
+    const firstTurn = !contoursVisible;
+    const startTime = sceneTime;
+    const settle = firstTurn && startTime < 4.1 ? .48 : 0;
+    const reveal = firstTurn ? .56 : 0;
+    const rotationStarts = settle + reveal;
+    const rotationDuration = target === 180 && angle === 0 ? .72 : .52;
+    animate(rotationStarts + rotationDuration, elapsed => {
+      if (settle && elapsed <= settle) draw(mix(startTime, 4.1, eased(elapsed / settle)));
+      const focus = firstTurn ? eased((elapsed - settle) / .24) : 1;
+      const centered = firstTurn ? eased((elapsed - settle - .12) / .44) : 1;
+      const rotation = mix(angle, target, eased((elapsed - rotationStarts) / rotationDuration));
+      drawContours(focus, centered, rotation);
+    }, finish);
   }
 
   function updateVisibility() {
@@ -121,13 +214,16 @@
     wasVisible = visible;
   }
 
-  find('replay-trapezoid-scenes').addEventListener('click', replay);
+  replayButton.addEventListener('click', replay);
+  for (const button of turnButtons) {
+    button.addEventListener('click', () => turn(Number(button.dataset.sceneTurn)));
+  }
   reducedMotion.addEventListener('change', () => {
     if (wasVisible) replay();
   });
   const observer = new MutationObserver(updateVisibility);
   observer.observe(screen, { attributeFilter: ['class'] });
   observer.observe(panel, { attributeFilter: ['hidden'] });
-  draw(reducedMotion.matches ? duration : 0, reducedMotion.matches);
+  replay();
   updateVisibility();
 })();
