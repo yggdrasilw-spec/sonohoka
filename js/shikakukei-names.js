@@ -1,6 +1,7 @@
 (() => {
-  const screen = document.getElementById('screen-names');
   const find = id => document.getElementById(id);
+  const studyButtons = document.querySelectorAll('.shape-name-tabs [data-study]');
+  const dragModeButtons = find('screen-build').querySelectorAll('[data-drag-mode]');
   const board = find('name-board');
   const surface = find('name-board-surface');
   const rotor = find('name-board-rotor');
@@ -218,10 +219,10 @@
 
   function setDragMode(mode) {
     parallelogram.dragMode = mode;
-    for (const button of screen.querySelectorAll('[data-drag-mode]')) {
+    for (const button of dragModeButtons) {
       button.setAttribute('aria-pressed', button.dataset.dragMode === mode);
     }
-    for (const button of screen.querySelectorAll('[data-study]')) {
+    for (const button of studyButtons) {
       button.setAttribute('aria-pressed', button.dataset.study === study);
     }
     find('name-instruction').textContent = study === 'trapezoid'
@@ -349,10 +350,10 @@
     });
   }
 
-  for (const button of screen.querySelectorAll('[data-study]')) {
+  for (const button of studyButtons) {
     button.addEventListener('click', () => selectStudy(button.dataset.study));
   }
-  for (const button of screen.querySelectorAll('[data-drag-mode]')) {
+  for (const button of dragModeButtons) {
     button.addEventListener('click', () => setDragMode(button.dataset.dragMode));
   }
   find('name-turn').addEventListener('click', () => rotate(90));
