@@ -56,7 +56,13 @@ window.GEOMETRY_RECORDINGS = {
     "para-sides-move",
     "para-angles-b-65-match",
     "para-build-choose",
-    "para-angles-b-90-match"
+    "para-angles-b-90-match",
+    "para-angles-c-115-record",
+    "para-angles-d-115-record",
+    "para-build-compass-second",
+    "para-angles-a-115-match",
+    "para-angles-d-65-record",
+    "para-angles-b-115-record"
   ],
   "rhombus": [
     "rhombus-opposites-done",
