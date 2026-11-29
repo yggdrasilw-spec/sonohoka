@@ -43,6 +43,17 @@ let pending = null;
 let practiceDone = false;
 let zoomed = false;
 let tilt = Number($("tilt").value);
+const narration = window.createGeometryNarration?.("para", instructionClips);
+
+function instructionClips() {
+  switch (mode) {
+    case "sides": return ["sides-intro", "sides-ready", "sides-match"][phase];
+    case "angles": return phase ? "angles-read" : "angles-intro";
+    case "summary": return ["summary-deform", "summary-sides", "summary-angles"];
+    case "build": return construction.instructionClip();
+    case "practice": return "practice-intro";
+  }
+}
 
 function spec() {
   if (mode === "practice") return practice[problem];
@@ -213,6 +224,7 @@ function compassAction() {
   if (phase === 2) {
     phase = 0;
     updatePanel();
+    narration?.play(instructionClips());
     $("main-action").focus();
     return;
   }
@@ -223,6 +235,7 @@ function compassAction() {
   const compare = phase === 1;
   const result = compare ? edgePose(points, pair + 2) : initial;
   say(compare ? "コンパスのひらきをそのままにして、向かいの辺へ。" : "コンパスの両方の先を、辺のはしに合わせています。");
+  narration?.play(compare ? "sides-move" : "sides-open");
   animate(compare ? 820 : 650, (t) => {
     const origin = compare ? [mix(initial.origin[0], result.origin[0], t), mix(initial.origin[1], result.origin[1], t)] : result.origin;
     const rotation = mix(initial.rotation, result.rotation, t);
@@ -235,6 +248,7 @@ function compassAction() {
     phase++;
     if (compare) notes[shape].sides[pair] = true;
     updatePanel(compare ? "両方の先がぴったり！ 2つの辺は同じ長さです。" : "このひらきを変えずに、向かいの辺へ動かそう。");
+    narration?.play(compare ? "sides-match" : "sides-ready", true);
     $("main-action").focus({ preventScroll: true });
   });
 }
@@ -246,6 +260,7 @@ function angleAction() {
   const { start, size } = interior(points, corner);
   const turn = nearRotation(0, start);
   say("分度器の中心を頂点に、0°の線を角の辺に合わせています。");
+  narration?.play("angles-align");
   animate(720, (t) => {
     const p = [mix(240, vertex[0], t), mix(220, vertex[1], t)];
     $("tool").innerHTML = protractorPose(p, turn * t);
@@ -253,6 +268,7 @@ function angleAction() {
     phase = 1;
     zoomed = matchMedia("(max-width: 480px)").matches;
     updatePanel("0°から、青い線と重なるところまで目もりを読もう。");
+    narration?.play("angles-read", true);
     $("angle-answer").focus({ preventScroll: true });
   });
 }
@@ -360,6 +376,7 @@ function changeMode(target, focusHeading = false) {
   phase = 0;
   practiceDone = false;
   updatePanel();
+  narration?.play(instructionClips());
   if (focusHeading) {
     $("panel-title").tabIndex = -1;
     $("panel-title").focus();
@@ -377,6 +394,7 @@ document.addEventListener("click", (event) => {
       shape = Number(newShape);
       phase = 0;
       updatePanel();
+      narration?.stop();
     };
     return;
   }
@@ -386,19 +404,23 @@ document.addEventListener("click", (event) => {
     shape = Number(newShape);
     phase = 0;
     updatePanel();
+    narration?.stop();
   } else if (newProblem !== undefined && Number(newProblem) !== problem) {
     problem = Number(newProblem);
     practiceDone = false;
     updatePanel();
+    narration?.play(instructionClips());
   } else if (newPair !== undefined && Number(newPair) !== pair) {
     pair = Number(newPair);
     phase = 0;
     updatePanel();
+    narration?.stop();
     $("controls").querySelector(`[data-pair="${pair}"]`).focus();
   } else if (newCorner !== undefined && Number(newCorner) !== corner) {
     corner = Number(newCorner);
     phase = 0;
     updatePanel();
+    narration?.stop();
     $("controls").querySelector(`[data-corner="${corner}"]`).focus();
   } else if (button.id === "main-action") {
     if (mode === "sides") compassAction();
@@ -418,6 +440,7 @@ document.addEventListener("submit", (event) => {
     const { size } = interior(points, corner);
     if (answer.valueAsNumber !== size) {
       say("青い線が指す目もりを、0°の側から数えてみよう。10°ごとに数字があるよ。", true);
+      narration?.play("angles-retry");
       answer.focus();
       return;
     }
@@ -425,6 +448,7 @@ document.addEventListener("submit", (event) => {
     const opposite = (corner + 2) % 4;
     const match = notes[shape].angles[opposite] === size;
     updatePanel(match ? `${angleName(corner)}と${angleName(opposite)}は、どちらも${size}°！` : `${angleName(corner)}は${size}°。記録に書きこみました。`);
+    narration?.play(`angles-${letters[corner].toLowerCase()}-${size}-${match ? "match" : "record"}`);
     $("angle-answer").value = size;
     $("controls").querySelector(`[data-corner="${corner}"]`).focus({ preventScroll: true });
   }
@@ -437,10 +461,13 @@ document.addEventListener("submit", (event) => {
     renderFigure();
     if (practiceDone) {
       say("3つとも正解！ 向かい合う辺や角の数字がぴったりそろったね。");
+      narration?.play("practice-correct");
       return;
     }
     const name = wrong === 2 ? angleName(ask[2]) : sideName(ask[wrong]);
     say(`${name}の向かいにある${wrong === 2 ? "角" : "辺"}を見つけて、もう一度考えよう。`, true);
+    const id = wrong === 2 ? `angle-${letters[ask[2]]}` : `side-${sides[ask[wrong]]}`;
+    narration?.play(`practice-retry-${id.toLowerCase()}`);
     fields[wrong].focus();
   }
 });

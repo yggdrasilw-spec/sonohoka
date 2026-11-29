@@ -588,9 +588,10 @@
       </section>
   </main>
 
-  <script src="js/shikakukei-names.js?v=build-extend-7"></script>
-  <script src="js/shikakukei-trapezoid-scenes.js?v=3"></script>
+  <script src="js/shikakukei-names.js?v=20261129-audio"></script>
+  <script src="js/shikakukei-trapezoid-scenes.js?v=20261129-audio"></script>
   <script src="js/shikakukei-narration.js?v=sort-guide-20261128"></script>
+  <script src="js/shikakukei-more-narration.js?v=20261129-audio"></script>
   <script src="js/construction-hands.js?v=20261128-2"></script>
   <script>
     /**
@@ -902,6 +903,7 @@
 
     let narrationAudio = null;
     let sortGuideAudio = null;
+    let moreNarrationAudio = null;
     let narrationSource = null;
     let decodingNarration = false;
     let narrationUntil = 0;
@@ -918,8 +920,11 @@
     function playNextNarration() {
       if (!narrationAudio || narrationSource || narrationQueue.length === 0) return;
       const clip = narrationQueue.shift();
-      const buffer = clip === 'sort-guide' ? sortGuideAudio : narrationAudio;
-      const [offset, duration] = clip === 'sort-guide' ? [0, buffer.duration] : shikakukeiNarration.clips[clip];
+      const extra = typeof shikakukeiMoreNarration !== 'undefined' && shikakukeiMoreNarration.clips[clip];
+      const buffer = clip === 'sort-guide' ? sortGuideAudio : extra ? moreNarrationAudio : narrationAudio;
+      const range = clip === 'sort-guide' && buffer ? [0, buffer.duration] : (extra || shikakukeiNarration.clips[clip]);
+      if (!buffer || !range) return playNextNarration();
+      const [offset, duration] = range;
       const source = audioCtx.createBufferSource();
       source.buffer = buffer;
       source.connect(audioOutput);
@@ -934,23 +939,36 @@
       source.start(audioCtx.currentTime + 0.06, offset, duration);
     }
 
-    function narrate(clip, interrupt = true) {
+    function narrate(clips, interrupt = true) {
       if (!state.soundOn || !audioCtx || typeof shikakukeiNarration === 'undefined') return;
       if (interrupt) stopNarration();
-      if (!clip) return;
-      narrationUntil = performance.now() + 8000;
-      narrationQueue.push(clip);
+      if (!clips) return;
+      narrationQueue.push(...(Array.isArray(clips) ? clips : [clips]));
+      narrationUntil = performance.now() + 8000 * (narrationQueue.length + Number(Boolean(narrationSource)));
       if (narrationAudio) {
         playNextNarration();
       } else if (!decodingNarration) {
         decodingNarration = true;
         const decode = mp3 => audioCtx.decodeAudioData(Uint8Array.from(atob(mp3), char => char.charCodeAt(0)).buffer);
-        Promise.all([decode(shikakukeiNarration.mp3), decode(shikakukeiNarration.sortGuideMp3)]).then(([sprite, guide]) => {
+        const extra = typeof shikakukeiMoreNarration === 'undefined' ? null : decode(shikakukeiMoreNarration.mp3).catch(() => null);
+        Promise.all([decode(shikakukeiNarration.mp3), decode(shikakukeiNarration.sortGuideMp3), extra]).then(([sprite, guide, more]) => {
           narrationAudio = sprite;
           sortGuideAudio = guide;
+          moreNarrationAudio = more;
           playNextNarration();
         }).catch(stopNarration).finally(() => { decodingNarration = false; });
       }
+    }
+
+    window.announceQuadrilateral = (mode, clips, append = false) => {
+      if (state.mode === mode) narrate(clips, !append);
+    };
+    addEventListener('pagehide', stopNarration);
+
+    function currentNarration() {
+      if (state.mode === 'check') return checkNarrationClip();
+      if (state.mode === 'sort') return 'sort-guide';
+      return window.quadrilateralStudyClips?.(state.mode);
     }
 
     function narrationIsPlaying(now) {
@@ -967,10 +985,12 @@
         case BLUE_PLACE: return 'blue-place';
         case RED_SLIDE:
         case BLUE_SLIDE: {
-          if (state.animProgress < 1) return state.checkMethod === 'extend' ? null : 'slide';
           const isRed = state.step === RED_SLIDE;
+          const extending = state.checkMethod === 'extend';
+          if (state.animProgress < 1) return extending ? `quad-extend-${isRed ? 'red' : 'blue'}` : 'slide';
           const isParallel = isRed ? shape.redParallel : shape.blueParallel;
-          return `${isRed ? 'red' : 'blue'}-${isParallel ? 'parallel' : 'not-parallel'}`;
+          const result = `${isRed ? 'red' : 'blue'}-${isParallel ? 'parallel' : 'not-parallel'}`;
+          return extending ? [result, isParallel ? 'quad-extend-parallel' : 'quad-extend-cross'] : result;
         }
         case SUMMARY: return `summary-${shape.parallelCount}`;
       }
@@ -983,7 +1003,7 @@
       if (audioOutput) audioOutput.gain.value = Number(state.soundOn);
       if (state.soundOn) {
         playTone('step');
-        narrate(state.mode === 'check' ? checkNarrationClip() : 'sort-guide');
+        narrate(currentNarration());
       } else {
         stopNarration();
       }
@@ -1025,7 +1045,7 @@
       }
       if (announce) {
         playTone('step');
-        narrate(newMode === 'check' ? checkNarrationClip() : newMode === 'sort' ? 'sort-guide' : null);
+        narrate(currentNarration());
       }
     }
 

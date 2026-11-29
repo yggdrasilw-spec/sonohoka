@@ -172,6 +172,9 @@
     ready = true;
     drawContours(1, 1, angle);
     updateControls();
+    if (!screen.classList.contains('hidden') && !panel.hidden) {
+      window.announceQuadrilateral?.('names', 'quad-trapezoid-turn', true);
+    }
   }
 
   function replay() {
@@ -204,6 +207,7 @@
   function turn(target) {
     if (!ready || angle === target) return;
     stopDrag();
+    window.announceQuadrilateral?.('names', 'quad-name-rotation');
     const finish = () => {
       setAngle(target);
       updateControls();
@@ -293,7 +297,10 @@
       ready = false;
       drawContours(0, 0, 0);
       updateControls();
-    } else replay();
+    } else {
+      window.announceQuadrilateral?.('names', 'quad-trapezoid-examples');
+      replay();
+    }
   });
   for (const button of turnButtons) {
     button.addEventListener('click', () => turn(Number(button.dataset.sceneTurn)));

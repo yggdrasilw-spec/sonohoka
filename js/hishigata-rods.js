@@ -172,7 +172,18 @@ const rodWorkshop = (() => {
       : `長さが等しい4本の棒。先と先が${links.filter((tip) => tip !== null).length / 2}か所つながっています。`;
   }
 
-  function announce() {
+  let narrate = () => {};
+  let lastSpoken = null;
+
+  function speakProgress(clip) {
+    if (!clip) lastSpoken = null;
+    else if (active && clip !== lastSpoken) {
+      lastSpoken = clip;
+      narrate(clip);
+    }
+  }
+
+  function announce(speak = true) {
     example.hidden = Boolean(closed);
     example.textContent = exampleStep ? "見本の 次の先を つなぐ" : "つなぎ方の見本";
     if (closed) {
@@ -181,18 +192,20 @@ const rodWorkshop = (() => {
         : angle <= 25 || angle >= 155
           ? "こんなに細くても、4つの辺が等しいから ひし形です。"
           : "4本で輪ができたよ。どの辺も同じ長さだから、ひし形です。上の丸いつなぎ目を 動かしてみよう。";
+      if (speak) speakProgress(angle === 90 ? "rods-square" : angle <= 25 || angle >= 155 ? "rods-thin" : "rods-complete");
       return;
     }
     const count = links.filter((tip) => tip !== null).length / 2;
     status.textContent = `${count} / 4 か所 つながったよ。` +
       (count === 3 ? "最後の2つの先を 近づけよう。棒が重ならないように 動かしてみてね。" : "");
+    if (speak) speakProgress([null, "rods-connected-1", "rods-connected-2", "rods-last"][count]);
   }
 
-  function deform(value) {
+  function deform(value, speak = false) {
     angle = clamp(Math.round(value), min, max);
     slider.value = angle;
     document.getElementById("rod-tilt-value").textContent = `${angle}°`;
-    announce();
+    announce(speak);
     render();
   }
 
@@ -261,7 +274,7 @@ const rodWorkshop = (() => {
     } else if (!closed) {
       connect(held.rod);
       if (closed) deform(angle);
-    }
+    } else announce();
     render();
   }
   svg.addEventListener("pointerup", endDrag);
@@ -297,7 +310,7 @@ const rodWorkshop = (() => {
     setLink(index * 2 + 1, ((index + 1) % 4) * 2);
     if (exampleStep === 4) {
       closed = [0, 2, 4, 6];
-      deform(60);
+      deform(60, true);
       slider.focus({ preventScroll: true });
     } else {
       announce();
@@ -306,9 +319,11 @@ const rodWorkshop = (() => {
   });
   document.getElementById("rod-reset").addEventListener("click", reset);
   slider.addEventListener("input", () => deform(Number(slider.value)));
+  slider.addEventListener("change", () => announce());
   reset();
   return {
     reset,
+    onNarration(listener) { narrate = listener; },
     show(visible) {
       active = visible;
       if (!active && drag) {

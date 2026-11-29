@@ -37,6 +37,21 @@ let copies = [];
 let checked = 0;
 let moving = false;
 let tilt = baseAngle;
+const narration = window.createGeometryNarration?.("rhombus", instructionClips);
+rodWorkshop.onNarration((clip) => narration?.play(clip));
+
+function instructionClips() {
+  if (step === 0) {
+    if (copies.length === sides.length) return "sides-question";
+    if (captured) return "sides-ready";
+    const currentSide = `sides-align-${sides[copies.length].toLowerCase()}`;
+    return copies.length ? currentSide : ["sides-intro", currentSide];
+  }
+  if (step === 1) return "definition";
+  if (step === 2) return checked < 2 ? "opposite-sides-intro" : checked < 4 ? "opposite-angles-intro" : "opposites-done";
+  if (step === 3) return ["summary-comparison", "summary-deform"];
+  return "rods-intro";
+}
 
 function vertices() {
   const center = [240, step === 0 ? 127 : 164];
@@ -220,6 +235,7 @@ function goTo(next) {
   step = next;
   say();
   render();
+  narration?.play(instructionClips());
   $("lesson-title").focus({ preventScroll: true });
 }
 
@@ -260,6 +276,7 @@ function measure() {
   if (!captured) {
     const pose = edgePose(vertices(), index);
     say("片方の先を 辺のはしに置き、もう片方の先を 反対のはしに合わせます。");
+    narration?.play("sides-align");
     animate(570, (t) => {
       const opening = 18 + (pose.opening - 18) * t;
       tool.innerHTML = constructionCompass.draw(pose.origin, pose.rotation, opening);
@@ -267,6 +284,7 @@ function measure() {
       captured = pose;
       say();
       render();
+      narration?.play("sides-ready", true);
     });
     return;
   }
@@ -274,6 +292,7 @@ function measure() {
   const finish = [paperStart, rowY(index)];
   const turn = ((360 - rotation + 540) % 360) - 180;
   say("コンパスのひらきを 変えずに、ノートの始点に移しています。");
+  narration?.play("sides-move");
   animate(820, (t) => {
     const move = Math.min(t / .75, 1);
     const trace = Math.max(0, (t - .75) / .25);
@@ -286,6 +305,8 @@ function measure() {
     captured = null;
     say(`${copies.length} / 4 本 写したよ。`);
     render();
+    narration?.play(`sides-copied-${copies.length}`, true);
+    narration?.play(instructionClips(), true);
     if (!$("choices").hidden) $("equal").focus({ preventScroll: true });
   }, 220);
 }
@@ -295,6 +316,7 @@ function checkProperty() {
   if (index < 2) {
     checked++;
     say(`${pairs[index].edges}は、同じ向きで交わらないから 平行です。`);
+    narration?.play(index === 0 ? "opposite-sides-1" : ["opposite-sides-2", "opposite-angles-intro"]);
     render();
     return;
   }
@@ -303,6 +325,7 @@ function checkProperty() {
   const from = angleAt(points, pair);
   const to = angleAt(points, pair + 2);
   say(`${pairs[pair].angles}を 重ねています。`);
+  narration?.play(`opposite-angles-place-${pair+1}`);
   animate(820, (t) => {
     const center = add(from.center, scale(subtract(to.center, from.center), t));
     tool.innerHTML = angleArt(to, "angle", pair === 1) +
@@ -310,6 +333,8 @@ function checkProperty() {
   }, () => {
     checked++;
     say(`ぴったり重なるね。 ${pairs[pair].angles}は、どちらも ${from.size}° です。`);
+    narration?.play(`opposite-angles-match-${pair+1}`, true);
+    if (checked === 4) narration?.play("opposites-done", true);
     render();
   }, 270);
 }
@@ -320,6 +345,11 @@ stepButtons.forEach((button) => button.addEventListener("click", () => {
 }));
 $("different").addEventListener("click", () => {
   say("緑の線は どれも同じところから 始まっているよ。だいだい色のしるしを たてに見くらべよう。", true);
+  narration?.play("sides-retry");
+});
+$("trivia").querySelector("summary").addEventListener("click", () => {
+  if ($("trivia").open) narration?.stop();
+  else narration?.play(["trivia-fruit", "trivia-mochi", "trivia-mark", "trivia-makibishi"]);
 });
 $("equal").addEventListener("click", advance);
 $("tilt").addEventListener("input", (event) => {

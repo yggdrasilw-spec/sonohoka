@@ -23,6 +23,41 @@
   let extensionFrame = 0;
   let extensionProgress = 0;
   let showExtendedEdges = false;
+  let lastBuildResult = '';
+
+  window.quadrilateralStudyClips = mode => {
+    if (mode === 'names') return study === 'trapezoid'
+      ? ['quad-name-trapezoid', 'quad-trapezoid-examples'] : 'quad-name-parallelogram';
+    if (mode !== 'build') return null;
+    lastBuildResult = '';
+    if (study === 'trapezoid') return 'quad-build-trapezoid';
+    return `quad-build-parallelogram-${parallelogram.dragMode}`;
+  };
+
+  function speakInstruction() {
+    const mode = find('screen-names').classList.contains('hidden') ? 'build' : 'names';
+    window.announceQuadrilateral?.(mode, window.quadrilateralStudyClips(mode));
+  }
+
+  function speakBuildResult() {
+    let clips;
+    if (study === 'trapezoid') {
+      const [top, bottom] = trapezoid.rows;
+      const complete = top.length === 2 && bottom.length === 2;
+      const bothParallel = complete && top[1] - top[0] === bottom[1] - bottom[0];
+      if (complete) clips = [bothParallel ? 'quad-build-trapezoid-two' : 'quad-build-trapezoid-one'];
+    } else {
+      const rhombus = parallelogram.width === parallelogram.side;
+      const stretched = showExtendedEdges && extensionProgress === 1;
+      clips = [];
+      if (rhombus) clips.push('quad-build-rhombus-result');
+      if (stretched) clips.push('quad-build-extend-result');
+      else if (!rhombus) clips.push('quad-build-parallelogram-result');
+    }
+    const current = clips?.join(',') || '';
+    if (current && current !== lastBuildResult) window.announceQuadrilateral?.('build', clips);
+    lastBuildResult = current;
+  }
 
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
   const line = ([x1, y1], [x2, y2], color, width, extra = '') =>
@@ -213,7 +248,10 @@
       const { message, rhombus } = parallelogramFeedback();
       showFeedback(message, rhombus);
     }
-    if (!visible || extensionProgress === 1) return;
+    if (!visible || extensionProgress === 1) {
+      if (visible) speakBuildResult();
+      return;
+    }
 
     const started = performance.now();
     function tick(now) {
@@ -224,6 +262,7 @@
       } else if (study === 'parallelogram') {
         const { message, rhombus } = parallelogramFeedback();
         showFeedback(message, rhombus);
+        speakBuildResult();
       }
     }
     extensionFrame = requestAnimationFrame(tick);
@@ -300,11 +339,13 @@
     else if (points.length < 2) points.push(index);
     else {
       result.textContent = 'この直線は２点選んだよ。点を変えるときは、選んだ点を１つ外そう。';
+      window.announceQuadrilateral?.('build', 'quad-build-trapezoid-limit');
       renderPointFocus(row, index);
       return;
     }
     points.sort((a, b) => a - b);
     render(`[data-row="${row}"][data-point="${index}"]`);
+    speakBuildResult();
   }
 
   function renderPointFocus(row, index) {
@@ -326,6 +367,7 @@
     const shape = study === 'trapezoid' ? trapezoid : parallelogram;
     shape.rotation += degrees;
     showRotation(true);
+    window.announceQuadrilateral?.('build', 'quad-name-rotation');
   }
 
   board.addEventListener('click', event => {
@@ -355,6 +397,7 @@
         setSideLength(parallelogram.side + direction * 5);
       } else setAngle(parallelogram.angle - direction * 4);
       updateParallelogram();
+      speakBuildResult();
     }
   });
 
@@ -406,15 +449,24 @@
   });
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     board.addEventListener(name, event => {
-      if (drag?.id === event.pointerId) stopDrag();
+      if (drag?.id === event.pointerId) {
+        stopDrag();
+        if (name === 'pointerup') speakBuildResult();
+      }
     });
   }
 
   for (const button of studyButtons) {
-    button.addEventListener('click', () => selectStudy(button.dataset.study));
+    button.addEventListener('click', () => {
+      selectStudy(button.dataset.study);
+      speakInstruction();
+    });
   }
   for (const button of dragModeButtons) {
-    button.addEventListener('click', () => setDragMode(button.dataset.dragMode));
+    button.addEventListener('click', () => {
+      setDragMode(button.dataset.dragMode);
+      speakInstruction();
+    });
   }
   find('name-turn').addEventListener('click', () => rotate(90));
   find('name-flip').addEventListener('click', () => rotate(180));
@@ -422,10 +474,12 @@
   find('name-offset').addEventListener('click', () => {
     trapezoid.rows = [[9, 12], [0, 5]];
     render();
+    speakBuildResult();
   });
   find('name-equal').addEventListener('click', () => {
     trapezoid.rows = [[4, 10], [2, 8]];
     render();
+    speakBuildResult();
   });
   find('name-reset').addEventListener('click', () => {
     if (study === 'trapezoid') Object.assign(trapezoid, { rows: [[], []], rotation: 0, focus: [0, 0] });
@@ -436,6 +490,7 @@
     }
     showRotation();
     setDragMode(parallelogram.dragMode);
+    speakInstruction();
   });
   selectStudy(study);
 })();

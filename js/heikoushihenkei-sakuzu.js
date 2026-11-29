@@ -27,6 +27,12 @@ const construction = (() => {
   let step = 0;
   let confirmed = new Set();
 
+  function instructionClip() {
+    const tool = method === "parallel" ? "ruler" : "compass";
+    return ["build-base", "build-protractor", "build-second-side", "build-choose", `build-${tool}-second`,
+      `build-${tool}-intersection`, confirmed.has(method) ? `build-${tool}-explain` : "build-property-question"][step];
+  }
+
   const polygon = (points, cls) => `<polygon class="${cls}" points="${points.map(svgPoint).join(", ")}"/>`;
   const dot = (p, cls) => `<circle class="${cls}" cx="${p[0]}" cy="${p[1]}" r="4"/>`;
   const cross = ([x, y], [u, v]) => x * v - y * u;
@@ -230,10 +236,17 @@ const construction = (() => {
   function advance() {
     const stage = step + 1;
     const duration = stage === 4 || stage === 5 ? 1550 : 700;
-    if (stage === 4 || stage === 5) say(methods[method].start);
+    const usingTool = stage === 4 || stage === 5;
+    if (usingTool) {
+      say(methods[method].start);
+      narration?.play(method === "parallel" ? "build-ruler-move" : "build-compass-move");
+    } else {
+      narration?.stop();
+    }
     animate(duration, (progress) => draw({ stage, progress }), () => {
       step = stage;
       render();
+      narration?.play(instructionClip(), usingTool);
       ($("build-action") || $("controls").querySelector("[data-property]"))?.focus({ preventScroll: true });
     });
   }
@@ -248,10 +261,14 @@ const construction = (() => {
       if (choices[Number(property)] === methods[method].property) {
         confirmed.add(method);
         render("正解！");
+        const clips = ["build-correct", instructionClip()];
+        if (confirmed.size === 2) clips.push("build-both");
+        narration?.play(clips);
         ($("next").querySelector("[data-method], [data-next]") || $("next").querySelector("[data-build-reset]"))?.focus({ preventScroll: true });
       } else {
         say(method === "parallel" ? "三角定規をすべらせたとき、2本の直線の向きはどうなっていたかな？" :
           "コンパスを動かしたとき、ひらきはどうなっていたかな？", true);
+        narration?.play(method === "parallel" ? "build-ruler-retry" : "build-compass-retry");
       }
       return true;
     }
@@ -268,6 +285,7 @@ const construction = (() => {
         confirmed = new Set();
       }
       render();
+      narration?.play(instructionClip());
       if (selectedMethod !== undefined) $("controls").querySelector(`[data-method="${method}"]`)?.focus({ preventScroll: true });
       if (button.hasAttribute("data-build-reset")) $("build-action")?.focus({ preventScroll: true });
     };
@@ -276,5 +294,5 @@ const construction = (() => {
     return true;
   }
 
-  return { render, click };
+  return { render, click, instructionClip };
 })();
