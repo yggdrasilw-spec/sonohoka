@@ -1,8 +1,9 @@
 "use strict";
 
-window.createGeometryNarration = function (lesson, instruction) {
+window.createGeometryNarration = function (lesson, instruction, assetVersion = "") {
   const recordings = new Set(window.GEOMETRY_RECORDINGS?.[lesson] || []);
   const directory = lesson === "para" ? "parallelogram-narration" : "rhombus-narration";
+  const assetQuery = assetVersion ? `?v=${encodeURIComponent(assetVersion)}` : "";
   const read = document.getElementById("read-instruction");
   const toggle = document.getElementById("toggle-narration");
   const audio = new Audio();
@@ -37,7 +38,7 @@ window.createGeometryNarration = function (lesson, instruction) {
     }
     audio.onended = () => { if (audio.ended) finish(); };
     audio.onerror = () => { if (audio.error) finish(); };
-    audio.src = `media/${directory}/${id}.mp3`;
+    audio.src = `media/${directory}/${id}.mp3${assetQuery}`;
     audio.play().catch(finish);
   }
 

@@ -27,7 +27,7 @@ const shikakukeiNarration = {
     'sorted-0': [70.735000, 4.420000],
     'sorted-1': [75.155000, 2.240000],
     'sorted-2': [77.395000, 3.220000],
-    'sort-done': [80.615000, 2.645000]
+    'sort-done': [80.615000, 2.375000]
   },
   sortGuideMp3: [
     'SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAwAAAAAAAAAAAAAAD/84TAAAAAAAAAAAAASW5mbwAAAA8AAADjAACrAAAEBggMDhATFhgaHSAiJSgq',

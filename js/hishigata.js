@@ -37,7 +37,7 @@ let copies = [];
 let checked = 0;
 let moving = false;
 let tilt = baseAngle;
-const narration = window.createGeometryNarration?.("rhombus", instructionClips);
+const narration = window.createGeometryNarration?.("rhombus", instructionClips, "20261129-trim");
 rodWorkshop.onNarration((clip) => narration?.play(clip));
 
 function instructionClips() {
