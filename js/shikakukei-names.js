@@ -17,6 +17,7 @@
   const parallelogram = { ...initialParallelogram };
   let study = 'trapezoid';
   let drag = null;
+  let resizePausedUntil = 0;
 
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
   const line = ([x1, y1], [x2, y2], color, width, extra = '') =>
@@ -99,14 +100,30 @@
   function setSideLength(length) {
     const cos = Math.cos(parallelogram.angle * Math.PI / 180);
     const space = cos < 0 ? base[0] - boardBounds.left : boardBounds.right - base[0] - parallelogram.width;
-    const limit = Math.min(base[1] - boardBounds.top, space / Math.abs(cos));
-    parallelogram.side = clamp(length, 42, limit);
+    const heightLimit = base[1] - boardBounds.top;
+    const limit = Math.abs(cos) < 1e-10 ? heightLimit : Math.min(heightLimit, space / Math.abs(cos));
+    resizeEdge('side', length, limit);
   }
 
   function setBaseWidth(width) {
     const shift = Math.cos(parallelogram.angle * Math.PI / 180) * parallelogram.side;
     const available = boardBounds.right - base[0] - Math.max(0, shift);
-    parallelogram.width = clamp(width, 85, Math.min(184, available));
+    resizeEdge('width', width, available);
+  }
+
+  function resizeEdge(edge, requested, limit) {
+    const now = performance.now();
+    if (now < resizePausedUntil) return;
+    const current = parallelogram[edge];
+    const match = edge === 'side' ? parallelogram.width : parallelogram.side;
+    const next = clamp(requested, 42, limit);
+    const reachesMatch = Math.abs(next - match) <= 2 || (current - match) * (next - match) < 0;
+    if (current !== match && match <= limit && reachesMatch) {
+      parallelogram[edge] = match;
+      resizePausedUntil = now + 1000;
+    } else if (current !== match || Math.abs(next - match) > 2) {
+      parallelogram[edge] = next;
+    }
   }
 
   function setAngle(angle) {
@@ -135,7 +152,22 @@
     } else {
       drawing += handle(d, 'side', '動かす頂点。矢印キーでも動かせます', '#6d28d9');
     }
-    return { drawing, message: '赤い辺どうしも、青い辺どうしも平行。いつでも平行四辺形だね！' };
+    return { drawing, ...parallelogramFeedback() };
+  }
+
+  function parallelogramFeedback() {
+    const rhombus = parallelogram.width === parallelogram.side;
+    return {
+      rhombus,
+      message: rhombus
+        ? '４つの辺が同じ長さ！ この平行四辺形には「ひし形」という名前もあるよ。'
+        : '赤い辺どうしも、青い辺どうしも平行。いつでも平行四辺形だね！'
+    };
+  }
+
+  function showFeedback(message, rhombus = false) {
+    result.toggleAttribute('data-rhombus', rhombus);
+    if (result.textContent !== message) result.textContent = message;
   }
 
   function updateParallelogram() {
@@ -158,14 +190,16 @@
     });
     rotor.querySelector('[data-handle="side"]').setAttribute('transform', `translate(${d.join(' ')})`);
     rotor.querySelector('[data-handle="base"]')?.setAttribute('transform', `translate(${b.join(' ')})`);
+    const { message, rhombus } = parallelogramFeedback();
+    showFeedback(message, rhombus);
   }
 
   function render(focusSelector = '') {
     if (drag) stopDrag();
     const isTrapezoid = study === 'trapezoid';
-    const { drawing, message } = isTrapezoid ? trapezoidDrawing() : parallelogramDrawing();
+    const { drawing, message, rhombus } = isTrapezoid ? trapezoidDrawing() : parallelogramDrawing();
     rotor.innerHTML = drawing;
-    if (result.textContent !== message) result.textContent = message;
+    showFeedback(message, rhombus);
     if (focusSelector) rotor.querySelector(focusSelector)?.focus({ preventScroll: true });
   }
 
@@ -333,7 +367,10 @@
   });
   find('name-reset').addEventListener('click', () => {
     if (study === 'trapezoid') Object.assign(trapezoid, { rows: [[], []], rotation: 0, focus: [0, 0] });
-    else Object.assign(parallelogram, initialParallelogram);
+    else {
+      Object.assign(parallelogram, initialParallelogram);
+      resizePausedUntil = 0;
+    }
     showRotation();
     setDragMode(parallelogram.dragMode);
   });
