@@ -4,14 +4,15 @@
   const panel = find('name-trapezoid-info');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const duration = 5;
+  const revealStarts = 4.28;
   let frame = 0;
   let wasVisible = false;
-  let sceneTime = 0;
   let angle = 0;
-  let contoursVisible = false;
-  let turning = false;
+  let ready = false;
+  let drag = null;
   const gallery = find('trapezoid-scenes');
   const replayButton = find('replay-trapezoid-scenes');
+  const instruction = find('trapezoid-turn-instruction');
   const turnButtons = [...panel.querySelectorAll('[data-scene-turn]')];
 
   const faces = [
@@ -38,7 +39,9 @@
       <path d="M${a.join(' ')} L${b.join(' ')} M${d.join(' ')} L${c.join(' ')}"
         fill="none" stroke="#b91c1c" stroke-width="3.2" stroke-linecap="round"/>`;
     svg.append(outline);
-    return { art, outline, origin, scale: 102 / (right - left) };
+    svg.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight');
+    svg.setAttribute('aria-describedby', instruction.id);
+    return { svg, art, outline, origin, scale: 102 / (right - left) };
   });
 
   const mouth = find('podium-mouth');
@@ -127,7 +130,6 @@
   }
 
   function draw(time, still = false) {
-    sceneTime = time;
     drawSpeaker(time, still);
     drawStep(time);
     drawPudding(time);
@@ -156,65 +158,143 @@
   }
 
   function updateControls() {
-    replayButton.hidden = reducedMotion.matches && !contoursVisible && !turning;
-    replayButton.textContent = contoursVisible || turning ? '↻ 場面に戻る' : '↻ もう一度見る';
+    gallery.toggleAttribute('data-ready', ready);
+    instruction.hidden = !ready;
+    replayButton.textContent = reducedMotion.matches ? (ready ? '場面を見る' : '輪郭を見る') : '↻ もう一度見る';
+    for (const { svg } of examples) svg.setAttribute('tabindex', ready ? '0' : '-1');
     for (const button of turnButtons) {
-      button.setAttribute('aria-disabled', turning);
-      button.setAttribute('aria-pressed', contoursVisible && Number(button.dataset.sceneTurn) === angle);
+      button.disabled = !ready;
+      button.setAttribute('aria-pressed', ready && Number(button.dataset.sceneTurn) === angle);
     }
+  }
+
+  function showOutlines() {
+    ready = true;
+    drawContours(1, 1, angle);
+    updateControls();
   }
 
   function replay() {
     cancelAnimationFrame(frame);
-    contoursVisible = false;
-    turning = false;
+    stopDrag();
+    ready = false;
     angle = 0;
     drawContours(0, 0, 0);
+    if (reducedMotion.matches) {
+      draw(duration, true);
+      showOutlines();
+      return;
+    }
     updateControls();
-    if (reducedMotion.matches) draw(duration, true);
-    else animate(duration, time => draw(time));
+    animate(duration, time => {
+      draw(time);
+      const progress = time - revealStarts;
+      drawContours(eased(progress / .27), eased((progress - .12) / .57), 0);
+    }, showOutlines);
+  }
+
+  const normalize = value => ((value % 360) + 360) % 360;
+  const shortestTurn = (from, to) => normalize(to - from + 180) - 180;
+
+  function setAngle(value) {
+    angle = normalize(value);
+    drawContours(1, 1, angle);
   }
 
   function turn(target) {
-    if (turning || angle === target) return;
+    if (!ready || angle === target) return;
+    stopDrag();
     const finish = () => {
-      contoursVisible = true;
-      turning = false;
-      angle = target;
-      drawContours(1, 1, angle);
+      setAngle(target);
       updateControls();
     };
     if (reducedMotion.matches) {
-      draw(duration, true);
       finish();
       return;
     }
-
-    turning = true;
-    updateControls();
-    const firstTurn = !contoursVisible;
-    const startTime = sceneTime;
-    const settle = firstTurn && startTime < 4.1 ? .48 : 0;
-    const reveal = firstTurn ? .56 : 0;
-    const rotationStarts = settle + reveal;
-    const rotationDuration = target === 180 && angle === 0 ? .72 : .52;
-    animate(rotationStarts + rotationDuration, elapsed => {
-      if (settle && elapsed <= settle) draw(mix(startTime, 4.1, eased(elapsed / settle)));
-      const focus = firstTurn ? eased((elapsed - settle) / .24) : 1;
-      const centered = firstTurn ? eased((elapsed - settle - .12) / .44) : 1;
-      const rotation = mix(angle, target, eased((elapsed - rotationStarts) / rotationDuration));
-      drawContours(focus, centered, rotation);
+    const start = angle;
+    const delta = shortestTurn(start, target);
+    const travel = delta === -180 ? 180 : delta;
+    const seconds = Math.abs(travel) > 135 ? .72 : .52;
+    animate(seconds, elapsed => {
+      setAngle(start + travel * eased(elapsed / seconds));
     }, finish);
+  }
+
+  function stopDrag() {
+    if (!drag) return;
+    const { svg, id } = drag;
+    drag = null;
+    gallery.removeAttribute('data-dragging');
+    if (svg.hasPointerCapture(id)) svg.releasePointerCapture(id);
+    updateControls();
+  }
+
+  function direction(x, y) {
+    return Math.atan2(y, x) * 180 / Math.PI;
+  }
+
+  for (const { svg } of examples) {
+    svg.addEventListener('pointerdown', event => {
+      if (!ready || drag || !event.isPrimary || event.button !== 0) return;
+      const box = svg.getBoundingClientRect();
+      const centerX = box.x + box.width / 2, centerY = box.y + box.height / 2;
+      const x = event.clientX - centerX, y = event.clientY - centerY;
+      cancelAnimationFrame(frame);
+      drag = {
+        svg, id: event.pointerId, centerX, centerY,
+        fromCenter: Math.hypot(x, y) < box.width * .14,
+        startX: x, startY: y, startAngle: angle,
+        degreesPerPixel: 200 / box.width,
+        previousDirection: direction(x, y)
+      };
+      svg.setPointerCapture(event.pointerId);
+      gallery.setAttribute('data-dragging', '');
+      event.preventDefault();
+    });
+    svg.addEventListener('pointermove', event => {
+      if (drag?.svg !== svg || drag.id !== event.pointerId) return;
+      const x = event.clientX - drag.centerX, y = event.clientY - drag.centerY;
+      if (drag.fromCenter) {
+        setAngle(drag.startAngle + ((x - drag.startX) - (y - drag.startY)) * drag.degreesPerPixel);
+      } else if (Math.hypot(x, y) >= 5) {
+        const current = direction(x, y);
+        setAngle(angle + shortestTurn(drag.previousDirection, current));
+        drag.previousDirection = current;
+      }
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      svg.addEventListener(type, event => {
+        if (drag?.id === event.pointerId && drag.svg === svg) stopDrag();
+      });
+    }
+    svg.addEventListener('keydown', event => {
+      if (!ready || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+      event.preventDefault();
+      cancelAnimationFrame(frame);
+      setAngle(angle + (event.key === 'ArrowRight' ? 5 : -5));
+      updateControls();
+    });
   }
 
   function updateVisibility() {
     const visible = !screen.classList.contains('hidden') && !panel.hidden;
     if (visible && !wasVisible) replay();
-    if (!visible) cancelAnimationFrame(frame);
+    if (!visible) {
+      cancelAnimationFrame(frame);
+      stopDrag();
+    }
     wasVisible = visible;
   }
 
-  replayButton.addEventListener('click', replay);
+  replayButton.addEventListener('click', () => {
+    if (reducedMotion.matches && ready) {
+      stopDrag();
+      ready = false;
+      drawContours(0, 0, 0);
+      updateControls();
+    } else replay();
+  });
   for (const button of turnButtons) {
     button.addEventListener('click', () => turn(Number(button.dataset.sceneTurn)));
   }
