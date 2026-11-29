@@ -4,6 +4,7 @@
   const dragModeButtons = find('screen-build').querySelectorAll('[data-drag-mode]');
   const board = find('name-board');
   const surface = find('name-board-surface');
+  const extendButton = find('name-extend-edges');
   const rotor = find('name-board-rotor');
   const result = find('name-result');
   const railY = [154, 286];
@@ -19,6 +20,9 @@
   let study = 'trapezoid';
   let drag = null;
   let resizePausedUntil = 0;
+  let extensionFrame = 0;
+  let extensionProgress = 0;
+  let showExtendedEdges = false;
 
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
   const line = ([x1, y1], [x2, y2], color, width, extra = '') =>
@@ -144,7 +148,7 @@
         <circle r="12" fill="white" stroke="${color}" stroke-width="3"/>
         <circle r="4" fill="${color}"/>
       </g>`;
-    let drawing = quadrilateral(vertices, true);
+    let drawing = '<g data-extended-edges pointer-events="none" aria-hidden="true"></g>' + quadrilateral(vertices, true);
     drawing += [a, b, c].map(([x, y]) =>
       `<circle data-vertex cx="${x}" cy="${y}" r="5" fill="${ink}"/>`).join('');
     if (parallelogram.dragMode === 'length') {
@@ -158,6 +162,10 @@
 
   function parallelogramFeedback() {
     const rhombus = parallelogram.width === parallelogram.side;
+    if (showExtendedEdges && extensionProgress === 1) {
+      const check = '赤い辺どうしも、青い辺どうしも、どこまでのばしても交わらないよ。';
+      return { rhombus, message: rhombus ? `４つの辺が同じ長さの「ひし形」だよ。${check}` : check };
+    }
     return {
       rhombus,
       message: rhombus
@@ -169,6 +177,56 @@
   function showFeedback(message, rhombus = false) {
     result.toggleAttribute('data-rhombus', rhombus);
     if (result.textContent !== message) result.textContent = message;
+  }
+
+  function extendFrom([x, y], [fromX, fromY], color, progress) {
+    const dx = x - fromX, dy = y - fromY;
+    const distanceToFrame = (coordinate, direction) => {
+      if (direction === 0) return Infinity;
+      return ((direction > 0 ? 430 : 10) - coordinate) / direction;
+    };
+    const length = Math.min(distanceToFrame(x, dx), distanceToFrame(y, dy)) * progress;
+    return line([x, y], [x + dx * length, y + dy * length], color, 3,
+      'stroke-dasharray="6 7"');
+  }
+
+  function updateExtensions(vertices = parallelogramVertices()) {
+    const layer = rotor.querySelector('[data-extended-edges]');
+    if (!layer) return;
+    const [a, b, c, d] = vertices;
+    const redProgress = clamp(extensionProgress / .78, 0, 1);
+    const blueProgress = clamp((extensionProgress - .22) / .78, 0, 1);
+    const pair = (start, end, color, progress) => progress > 0
+      ? extendFrom(start, end, color, progress) + extendFrom(end, start, color, progress)
+      : '';
+    layer.innerHTML = pair(a, b, red, redProgress) + pair(d, c, red, redProgress)
+      + pair(a, d, blue, blueProgress) + pair(b, c, blue, blueProgress);
+  }
+
+  function setExtensions(visible) {
+    cancelAnimationFrame(extensionFrame);
+    showExtendedEdges = visible;
+    extendButton.setAttribute('aria-pressed', visible);
+    extensionProgress = visible && matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0;
+    updateExtensions();
+    if (study === 'parallelogram') {
+      const { message, rhombus } = parallelogramFeedback();
+      showFeedback(message, rhombus);
+    }
+    if (!visible || extensionProgress === 1) return;
+
+    const started = performance.now();
+    function tick(now) {
+      extensionProgress = clamp((now - started) / 850, 0, 1);
+      updateExtensions();
+      if (extensionProgress < 1) {
+        extensionFrame = requestAnimationFrame(tick);
+      } else if (study === 'parallelogram') {
+        const { message, rhombus } = parallelogramFeedback();
+        showFeedback(message, rhombus);
+      }
+    }
+    extensionFrame = requestAnimationFrame(tick);
   }
 
   function updateParallelogram() {
@@ -191,6 +249,7 @@
     });
     rotor.querySelector('[data-handle="side"]').setAttribute('transform', `translate(${d.join(' ')})`);
     rotor.querySelector('[data-handle="base"]')?.setAttribute('transform', `translate(${b.join(' ')})`);
+    if (showExtendedEdges) updateExtensions(vertices);
     const { message, rhombus } = parallelogramFeedback();
     showFeedback(message, rhombus);
   }
@@ -200,6 +259,7 @@
     const isTrapezoid = study === 'trapezoid';
     const { drawing, message, rhombus } = isTrapezoid ? trapezoidDrawing() : parallelogramDrawing();
     rotor.innerHTML = drawing;
+    if (!isTrapezoid && showExtendedEdges) updateExtensions();
     showFeedback(message, rhombus);
     if (focusSelector) rotor.querySelector(focusSelector)?.focus({ preventScroll: true });
   }
@@ -358,6 +418,7 @@
   }
   find('name-turn').addEventListener('click', () => rotate(90));
   find('name-flip').addEventListener('click', () => rotate(180));
+  extendButton.addEventListener('click', () => setExtensions(!showExtendedEdges));
   find('name-offset').addEventListener('click', () => {
     trapezoid.rows = [[9, 12], [0, 5]];
     render();
@@ -371,6 +432,7 @@
     else {
       Object.assign(parallelogram, initialParallelogram);
       resizePausedUntil = 0;
+      setExtensions(false);
     }
     showRotation();
     setDragMode(parallelogram.dragMode);
