@@ -4,6 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const diagram = $("diagram");
   const tool = $("tool");
+  const compassCanvas = $("compass-canvas");
   const methods = [...document.querySelectorAll("[data-method]")];
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const unit = 25;
@@ -47,15 +48,81 @@
       ${route.points.slice(1).map((p) => dot(p, 4, `fill="#fff" stroke="${route.color}" stroke-width="2.5"`)).join("")}`;
   }).join("") + dot(start, 5.5, 'fill="#294638" stroke="#fff" stroke-width="2"');
 
-  // compass_pattern.html のヒンジ計算と、平行四辺形教材の compassPose を 2D の地図に合わせた形。
+  let compass3d;
+  let currentCompassPose;
+
+  function setupCompassRenderer() {
+    if (typeof THREE === "undefined" || typeof createCompassModel !== "function") return null;
+    const options = { alpha: true, antialias: true };
+    try {
+      const context = compassCanvas.getContext("webgl2", options) || compassCanvas.getContext("webgl", options);
+      if (!context) return null;
+      const renderer = new THREE.WebGLRenderer({ canvas: compassCanvas, context, ...options });
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      const scene = new THREE.Scene();
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x8fa0b8, .8));
+      const sunlight = new THREE.DirectionalLight(0xffffff, .55);
+      sunlight.position.set(-14, 32, 16);
+      scene.add(sunlight);
+      const model = createCompassModel(THREE);
+      scene.add(model.group);
+
+      // 真上からの平行投影で、用紙面の XZ 座標を SVG の座標に一致させる。
+      const { width, height } = diagram.viewBox.baseVal;
+      const worldWidth = width / unit;
+      const worldHeight = height / unit;
+      const camera = new THREE.OrthographicCamera(-worldWidth / 2, worldWidth / 2, worldHeight / 2, -worldHeight / 2, .5, 100);
+      camera.position.set(worldWidth / 2, 50, worldHeight / 2);
+      camera.up.set(0, 0, -1);
+      camera.lookAt(worldWidth / 2, 0, worldHeight / 2);
+      let screenWidth = 0;
+      let screenHeight = 0;
+      return function draw([x, y], rotation, span, lift) {
+        if (context.isContextLost()) return false;
+        compassCanvas.hidden = false;
+        if (screenWidth !== compassCanvas.clientWidth || screenHeight !== compassCanvas.clientHeight) {
+          screenWidth = compassCanvas.clientWidth;
+          screenHeight = compassCanvas.clientHeight;
+          renderer.setSize(screenWidth, screenHeight, false);
+        }
+        model.pose(x / unit, y / unit, span / unit, rotation * Math.PI / 180, -26, lift);
+        // 真上からでも持ち上げたことが見えるように、影から少し離す。
+        compassCanvas.style.transform = `translateY(${-12 * lift / height * 100}%)`;
+        renderer.render(scene, camera);
+        return true;
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function redrawCompass() {
+    if (currentCompassPose) compassPose(...currentCompassPose);
+  }
+  const compassResize = new ResizeObserver(redrawCompass);
+  compassResize.observe(diagram);
+  for (const event of ["webglcontextlost", "webglcontextrestored"]) {
+    compassCanvas.addEventListener(event, () => requestAnimationFrame(redrawCompass));
+  }
+
   function compassPose(center, rotation, span, lift = 0) {
+    currentCompassPose = [center, rotation, span, lift];
+    if (compass3d === undefined) compass3d = setupCompassRenderer();
     const bend = Math.sqrt(208 ** 2 - (span / 2) ** 2);
     const y = -bend * .49;
     const x = span / 2;
+    const transform = `translate(${point(center)}) rotate(${rotation})`;
+    const shadow = lift ? `<path d="M0 2 L${x} ${y + 9} L${span} 2" fill="none" stroke="#21372e" stroke-width="7" opacity="${.15 * lift}"/>` : "";
+    if (compass3d?.(center, rotation, span, lift)) {
+      tool.innerHTML = shadow ? `<g transform="${transform}">${shadow}</g>` : "";
+      return;
+    }
+
+    // WebGL が使えない環境では同じ端点をもつ SVG のコンパスを表示する。
+    compassCanvas.hidden = true;
     const needle = pointBetween([0, 0], [x, y], .18);
     const pencil = pointBetween([span, 0], [x, y], .25);
-    const shadow = lift ? `<path d="M0 2 L${x} ${y + 9} L${span} 2" fill="none" stroke="#21372e" stroke-width="7" opacity="${.15 * lift}"/>` : "";
-    tool.innerHTML = `<g transform="translate(${point(center)}) rotate(${rotation})">
+    tool.innerHTML = `<g transform="${transform}">
       ${shadow}
       <g transform="translate(0 ${-12 * lift})">
         <path d="M0 0 L${x} ${y} L${span} 0" fill="none" stroke="#243952" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -69,18 +136,29 @@
     </g>`;
   }
 
-  // 「ものさし」の buildPlasticRulerSvg と同じく、mm・5mm・cm で目盛りの長さを変える。
+  // monosashi/index.html の plasticRulerSvg と buildPlasticRulerSvg を15cmに縮めて使用。
   function buildRuler() {
+    const pxPerMm = 17;
+    const margin = 102;
+    const totalMm = 150;
+    const width = 2 * margin + totalMm * pxPerMm;
+    const height = 240;
     const ticks = [];
-    for (let mm = 0; mm <= 150; mm++) {
-      const x = mm * unit / 10;
+    for (let mm = 0; mm <= totalMm; mm++) {
+      const x = margin + mm * pxPerMm;
       const isCm = mm % 10 === 0;
-      const y = isCm ? 13 : mm % 5 === 0 ? 9 : 5;
-      ticks.push(line([x, 0], [x, y], `stroke="#234f67" stroke-width="${isCm ? 1.3 : .7}"`));
-      if (isCm) ticks.push(label([x, 25], mm / 10, ""));
+      const tickHeight = mm === 0 ? height : isCm ? 66 : mm % 5 === 0 ? 40 : 28;
+      ticks.push(line([x, 0], [x, tickHeight], `stroke="#1a5276" stroke-width="${isCm ? 6 : 4}" stroke-linecap="square"`));
+      if (isCm) ticks.push(label([x, 121], mm / 10, "ruler-number"));
     }
-    return `<rect x="-9" y="0" width="${15 * unit + 18}" height="31" rx="4" fill="url(#plastic)" stroke="#547e94"/>
-      <g font-size="9.5">${ticks.join("")}</g>`;
+    const scale = unit / (10 * pxPerMm);
+    return `<g transform="scale(${scale}) translate(-${margin} 0)">
+      <defs><clipPath id="plasticRulerClip"><rect width="${width}" height="${height}" rx="12"/></clipPath></defs>
+      <rect width="${width}" height="${height}" rx="12" fill="url(#plasticGrad)" stroke="#5a9ac8" stroke-width="4"/>
+      <rect width="${width}" height="80" rx="12" fill="url(#plasticShine)" clip-path="url(#plasticRulerClip)"/>
+      ${line([0, 237], [width, 237], 'stroke="#4a8aba" stroke-width="4" clip-path="url(#plasticRulerClip)"')}
+      <g font-size="71">${ticks.join("")}</g>
+    </g>`;
   }
   const ruler = buildRuler();
   function rulerPose(center, rotation) {
@@ -171,6 +249,8 @@
     $("arc").innerHTML = "";
     $("reading").innerHTML = "";
     tool.innerHTML = "";
+    currentCompassPose = undefined;
+    compassCanvas.hidden = true;
 
     if (mode === "compass") {
       for (const completed of steps().slice(0, cursor)) {
@@ -239,6 +319,8 @@
     if (!edge) {
       tool.innerHTML = "";
       $("reading").innerHTML = "";
+      currentCompassPose = undefined;
+      compassCanvas.hidden = true;
       return;
     }
     const marks = [];
