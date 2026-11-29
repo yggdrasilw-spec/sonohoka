@@ -10,8 +10,8 @@
   const unit = 25;
   const start = [72, 247];
   const routes = [
-    { name: "赤", cls: "red", color: "#b52e39", points: [start, [147, 147], [227, 207], [347, 117]], row: 335 },
-    { name: "青", cls: "blue", color: "#205d9d", points: [start, [422, 247]], row: 384 },
+    { name: "赤", cls: "red", color: "#b52e39", points: [start, [142.5, 153], [218.5, 210], [350.5, 111]], row: 335 },
+    { name: "青", cls: "blue", color: "#205d9d", points: [start, [432, 247]], row: 384 },
   ];
   const edges = routes.flatMap((route) => {
     let copied = 0;
@@ -21,15 +21,23 @@
       const dy = b[1] - a[1];
       const span = Math.hypot(dx, dy);
       const edge = {
-        route, a, b, span, index, degrees: Math.atan2(dy, dx) * 180 / Math.PI,
+        route, a, b, span, index, mm: Math.round(span * 10 / unit), degrees: Math.atan2(dy, dx) * 180 / Math.PI,
         target: [start[0] + copied, route.row],
       };
       copied += span;
       return edge;
     });
   });
+  // 長さの計算は mm 単位の整数で行い、表示するときに cm と mm に分ける。
   const totals = routes.map((route) => edges.filter((edge) => edge.route === route)
-    .reduce((sum, edge) => sum + edge.span, 0));
+    .reduce((sum, edge) => sum + edge.mm, 0));
+  const redRemainders = edges.filter((edge) => edge.route === routes[0])
+    .reduce((sum, edge) => sum + edge.mm % 10, 0);
+  const formatLength = (mm) => {
+    const cm = Math.floor(mm / 10);
+    const rest = mm % 10;
+    return [cm ? `${cm}\u00a0cm` : "", rest ? `${rest}\u00a0mm` : ""].filter(Boolean).join("\u00a0") || "0\u00a0mm";
+  };
   const winner = routes[totals.indexOf(Math.max(...totals))];
   const swing = (edge) => Math.min(12, 1600 / edge.span);
   const mix = (a, b, t) => a + (b - a) * t;
@@ -197,10 +205,10 @@
   ]);
   const rulerSteps = edges.map((edge) => ({
     phase: "read", edge, title: "０を 道の はしに 合わせる",
-    text: "ものさしを 道の むきに そろえます。もう一方の はしに ある 目もりを 読みます。",
+    text: "ものさしを 道の むきに そろえます。長い目もりで cm を 読み、その先は mm まで 読みます。",
   }));
   rulerSteps.push({ phase: "add", title: "ひと区切りずつの 長さを 足す",
-    text: "赤の道は、３つの長さを 足します。青の道は、まっすぐな １つの長さです。" });
+    text: `赤の mm を 足すと ${redRemainders}\u00a0mm。これは ${formatLength(redRemainders)} なので、cm の 分も 合わせて 足します。` });
   const conclusion = `${winner.name}の道の ほうが 長い！`;
   compassSteps.push({ phase: "compare", title: conclusion, text: "左の はしを そろえると、右の はしが 先まで とどいているのは 赤の道です。" });
   rulerSteps.push({ phase: "compare", title: conclusion, text: "それぞれの 長さが 出たので、あとは 数を くらべます。" });
@@ -231,14 +239,14 @@
       dot(end, 3, `fill="#fff" stroke="${edge.route.color}" stroke-width="2"`);
   }
   function compareEnds() {
-    const [red, blue] = totals.map((total) => start[0] + total);
+    const [red, blue] = totals.map((total) => start[0] + total * unit / 10);
     return `<path d="M${blue} 384V322M${red} 335V314" fill="none" stroke="#526b5d" stroke-width="1.5" stroke-dasharray="3 4"/>
       <path d="M${blue} 315H${red}M${blue} 311v8M${red} 311v8" fill="none" stroke="#8f3438" stroke-width="2"/>`;
   }
   function showReading(edge) {
     const end = offset(edge.b, polar(15, edge.degrees + 90));
     return line(edge.b, end, 'stroke="#932d39" stroke-width="2.5"') +
-      label(offset(edge.b, [-6, -13]), `${edge.span / unit} cm`, "reading-label");
+      label(offset(edge.b, [-18, -13]), formatLength(edge.mm), "reading-label");
   }
   function renderDrawing() {
     const action = last();
@@ -280,7 +288,7 @@
     if (action) {
       const { edge } = action;
       const prefix = edge ? `${edge.route.name}の道 ${edge.index + 1}つ目 · ` : "";
-      const text = action.phase === "read" ? `道の はしは ${edge.span / unit} cm の 目もりです。` : action.text;
+      const text = action.phase === "read" ? `道の はしは ${formatLength(edge.mm)} の 目もりです。` : action.text;
       showCue(prefix + action.title, text);
     } else if (mode === "compass") {
       showCue("長さを 直線に うつそう", "道を まがりかどで 分けます。ひと区切りずつ、コンパスで 長さを うつしましょう。");
@@ -289,12 +297,12 @@
     }
     routes.forEach((route, index) => {
       const values = completed.filter((step) => step.edge?.route === route &&
-        step.phase === (mode === "compass" ? "mark" : "read")).map((step) => step.edge.span / unit);
+        step.phase === (mode === "compass" ? "mark" : "read")).map((step) => step.edge.mm);
       let text = "—";
       if (values.length) {
-        text = mode === "compass" ? `${values.length}つ うつした` : values.map((value) => `${value} cm`).join(" ＋ ");
+        text = mode === "compass" ? `${values.length}つ うつした` : values.map(formatLength).join(" ＋ ");
         if (mode === "ruler" && values.length > 1 && completed.some((step) => step.phase === "add")) {
-          text += ` ＝ ${totals[index] / unit} cm`;
+          text += ` ＝ ${formatLength(totals[index])}`;
         }
       }
       $(`${route.cls}-note`).textContent = text;
