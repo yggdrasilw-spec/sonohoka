@@ -261,6 +261,12 @@
       <!-- 1. 問題番号セレクタ (1)〜(9) -->
       <div class="bg-white rounded-2xl p-2 shadow-sm border-2 border-slate-200 shrink-0">
         <div class="grid grid-cols-9 gap-1" id="shape-selector-bar"></div>
+        <div class="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label="平行の たしかめ方">
+          <button type="button" id="method-ruler" onclick="selectCheckMethod('ruler')" aria-pressed="true"
+            class="rounded-lg px-1 py-2 text-xs sm:text-sm font-black text-slate-700 hover:bg-white aria-pressed:bg-blue-600 aria-pressed:text-white">三角定規で たしかめる</button>
+          <button type="button" id="method-extend" onclick="selectCheckMethod('extend')" aria-pressed="false"
+            class="rounded-lg px-1 py-2 text-xs sm:text-sm font-black text-slate-700 hover:bg-white aria-pressed:bg-blue-600 aria-pressed:text-white">辺を のばす</button>
+        </div>
       </div>
 
       <!-- 2. メイン判定表示カード（画面の中央で大きく視線を誘導） -->
@@ -592,6 +598,10 @@
       const v3 = intersectLines(r2a, r2b, b2a, b2b);
       const v4 = intersectLines(r2a, r2b, b1a, b1b);
       s.quadVertices = [v1, v2, v3, v4];
+      s.redLines = [{ p1: r1a, p2: r1b }, { p1: r2a, p2: r2b }];
+      s.blueLines = [{ p1: b1a, p2: b1b }, { p1: b2a, p2: b2b }];
+      s.redEdges = [{ p1: v1, p2: v2 }, { p1: v4, p2: v3 }];
+      s.blueEdges = [{ p1: v1, p2: v4 }, { p1: v2, p2: v3 }];
     });
 
     const RED_PLACE = 3;
@@ -604,6 +614,9 @@
       '赤い 辺に 三角定規を あてる', '赤い 辺の チェックで 三角定規を 動かす',
       '青い 辺に 三角定規を あてる', '青い 辺の チェックで 三角定規を 動かす', 'まとめ'
     ];
+    const rulerSteps = stepLabels.map((_, step) => step);
+    const extensionSteps = [0, 1, 2, RED_SLIDE, BLUE_SLIDE, SUMMARY];
+    const canvasViewBox = [-40, -40, 632, 632];
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     /**
@@ -611,6 +624,7 @@
      */
     const state = {
       mode: 'check',          // 'check' | 'sort'
+      checkMethod: 'ruler',
       currentIndex: 0,        // 0..8
       step: 0,
       animProgress: 1.0,      // 各ステップ内のアニメーション進行度 0..1
@@ -635,6 +649,9 @@
       screenSort: document.getElementById('screen-sort'),
       // チェック画面
       shapeSelectorBar: document.getElementById('shape-selector-bar'),
+      methodRuler: document.getElementById('method-ruler'),
+      methodExtend: document.getElementById('method-extend'),
+      mainSvg: document.getElementById('main-svg'),
       checkTopBanner: document.getElementById('check-top-banner'),
       canvasShapeNumber: document.getElementById('canvas-shape-number'),
       canvasLivePill: document.getElementById('canvas-live-pill'),
@@ -773,6 +790,7 @@
     function narrate(clip, interrupt = true) {
       if (!state.soundOn || !audioCtx || typeof shikakukeiNarration === 'undefined') return;
       if (interrupt) stopNarration();
+      if (!clip) return;
       narrationUntil = performance.now() + 8000;
       narrationQueue.push(clip);
       if (narrationAudio) {
@@ -802,7 +820,7 @@
         case BLUE_PLACE: return 'blue-place';
         case RED_SLIDE:
         case BLUE_SLIDE: {
-          if (state.animProgress < 1) return 'slide';
+          if (state.animProgress < 1) return state.checkMethod === 'extend' ? null : 'slide';
           const isRed = state.step === RED_SLIDE;
           const isParallel = isRed ? shape.redParallel : shape.blueParallel;
           return `${isRed ? 'red' : 'blue'}-${isParallel ? 'parallel' : 'not-parallel'}`;
@@ -1061,9 +1079,7 @@
     /**
      * グロウ発光する直線ペア（水平・垂直でも消えない多重レイヤー）
      */
-    function buildGlowingPair(seg1, seg2, mainColor, haloColor, filterId) {
-      const p1a = gridToPx(seg1.p1), p1b = gridToPx(seg1.p2);
-      const p2a = gridToPx(seg2.p1), p2b = gridToPx(seg2.p2);
+    function buildGlowingPair([{ p1: p1a, p2: p1b }, { p1: p2a, p2: p2b }], mainColor, haloColor, filterId) {
       return `
         <g filter="url(#${filterId})">
           <line x1="${p1a[0]}" y1="${p1a[1]}" x2="${p1b[0]}" y2="${p1b[1]}" stroke="${haloColor}" stroke-width="12" stroke-linecap="round" opacity="0.75" />
@@ -1076,9 +1092,7 @@
       `;
     }
 
-    function buildPlainPair(seg1, seg2, color, width) {
-      const p1a = gridToPx(seg1.p1), p1b = gridToPx(seg1.p2);
-      const p2a = gridToPx(seg2.p1), p2b = gridToPx(seg2.p2);
+    function buildPlainPair([{ p1: p1a, p2: p1b }, { p1: p2a, p2: p2b }], color, width) {
       return `
         <line x1="${p1a[0]}" y1="${p1a[1]}" x2="${p1b[0]}" y2="${p1b[1]}" stroke="${color}" stroke-width="${width}" stroke-linecap="round" />
         <line x1="${p2a[0]}" y1="${p2a[1]}" x2="${p2b[0]}" y2="${p2b[1]}" stroke="${color}" stroke-width="${width}" stroke-linecap="round" />
@@ -1088,16 +1102,56 @@
     /**
      * ① へいこうチェック画面の全体描画
      */
+    function renderExtensions(pair, color, progress) {
+      const intersection = intersectLines(pair[0].p1, pair[0].p2, pair[1].p1, pair[1].p2);
+      let extensions = '';
+      const draw = ([x, y], [endX, endY]) => {
+        const x2 = x + (endX - x) * progress;
+        const y2 = y + (endY - y) * progress;
+        extensions += `<line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="5" stroke-dasharray="8 9" stroke-linecap="round"/>`;
+      };
+      if (progress > 0) {
+        for (const { p1, p2 } of pair) {
+          const dx = p2[0] - p1[0], dy = p2[1] - p1[1];
+          if (intersection) {
+            const along = (intersection[0] - p1[0]) * dx + (intersection[1] - p1[1]) * dy;
+            draw(along < 0 ? p1 : p2, intersection);
+          } else {
+            const scale = 135 / Math.hypot(dx, dy);
+            draw(p1, [p1[0] - dx * scale, p1[1] - dy * scale]);
+            draw(p2, [p2[0] + dx * scale, p2[1] + dy * scale]);
+          }
+        }
+      }
+      if (intersection && progress >= 1) {
+        const [x, y] = intersection;
+        extensions += `<circle cx="${x}" cy="${y}" r="10" fill="${color}" stroke="white" stroke-width="3"/>`;
+      }
+      dom.layerCheckMarks.innerHTML = extensions;
+      if (!intersection) return canvasViewBox;
+
+      const [x, y] = intersection;
+      const left = Math.min(-40, x - 112), right = Math.max(592, x + 112);
+      const top = Math.min(-40, y - 112), bottom = Math.max(592, y + 112);
+      const size = Math.max(right - left, bottom - top);
+      return [(left + right - size) / 2, (top + bottom - size) / 2, size, size];
+    }
+
     function renderCheckScreen() {
       const s = SHAPES_DATA[state.currentIndex];
       const p = state.animProgress;
+      const extending = state.checkMethod === 'extend';
+      const steps = extending ? extensionSteps : rulerSteps;
 
       dom.canvasShapeNumber.textContent = s.label;
 
       // ステップドット描画
-      if (dom.stepDots.dataset.step !== String(state.step)) {
+      const stepKey = `${state.checkMethod}-${state.step}`;
+      if (dom.stepDots.dataset.step !== stepKey) {
         const restore = dom.stepDots.contains(document.activeElement);
-        dom.stepDots.innerHTML = stepLabels.map((label, i) => {
+        dom.stepDots.innerHTML = steps.map(i => {
+          const label = extending && i === RED_SLIDE ? '赤い 辺を のばす' :
+            extending && i === BLUE_SLIDE ? '青い 辺を のばす' : stepLabels[i];
           const active = i === state.step;
           const passed = i < state.step;
           return `
@@ -1106,8 +1160,8 @@
             </button>
           `;
         }).join('');
-        dom.stepDots.dataset.step = state.step;
-        if (restore) dom.stepDots.children[state.step].focus();
+        dom.stepDots.dataset.step = stepKey;
+        if (restore) dom.stepDots.children[steps.indexOf(state.step)].focus();
       }
 
       // 1. 水色塗りつぶし
@@ -1122,33 +1176,35 @@
       }
 
       // 2. 4本の直線描画
+      const redPair = extending && state.step >= 2 ? s.redEdges : s.redLines;
+      const bluePair = extending && state.step >= 2 ? s.blueEdges : s.blueLines;
       let linesHtml = '';
       if (state.step <= 1) {
-        linesHtml += buildPlainPair(s.redPair[0], s.redPair[1], '#1e293b', 4.5);
-        linesHtml += buildPlainPair(s.bluePair[0], s.bluePair[1], '#1e293b', 4.5);
+        linesHtml += buildPlainPair(redPair, '#1e293b', 4.5);
+        linesHtml += buildPlainPair(bluePair, '#1e293b', 4.5);
       } else if (state.step === 2) {
-        linesHtml += buildPlainPair(s.redPair[0], s.redPair[1], '#ef4444', 5.5);
-        linesHtml += buildPlainPair(s.bluePair[0], s.bluePair[1], '#2563eb', 5.5);
+        linesHtml += buildPlainPair(redPair, '#ef4444', 5.5);
+        linesHtml += buildPlainPair(bluePair, '#2563eb', 5.5);
       } else if (state.step <= RED_SLIDE) {
-        linesHtml += buildPlainPair(s.redPair[0], s.redPair[1], '#ef4444', 6.5);
-        linesHtml += buildPlainPair(s.bluePair[0], s.bluePair[1], '#93c5fd', 3.5);
+        linesHtml += buildPlainPair(redPair, '#ef4444', 6.5);
+        linesHtml += buildPlainPair(bluePair, '#93c5fd', 3.5);
       } else if (state.step <= BLUE_SLIDE) {
         if (s.redParallel) {
-          linesHtml += buildGlowingPair(s.redPair[0], s.redPair[1], '#ef4444', '#fca5a5', 'glow-red');
+          linesHtml += buildGlowingPair(redPair, '#ef4444', '#fca5a5', 'glow-red');
         } else {
-          linesHtml += buildPlainPair(s.redPair[0], s.redPair[1], '#1e293b', 4.2);
+          linesHtml += buildPlainPair(redPair, '#1e293b', 4.2);
         }
-        linesHtml += buildPlainPair(s.bluePair[0], s.bluePair[1], '#2563eb', 6.5);
+        linesHtml += buildPlainPair(bluePair, '#2563eb', 6.5);
       } else if (state.step === SUMMARY) {
         if (s.redParallel) {
-          linesHtml += buildGlowingPair(s.redPair[0], s.redPair[1], '#ef4444', '#fca5a5', 'glow-red');
+          linesHtml += buildGlowingPair(redPair, '#ef4444', '#fca5a5', 'glow-red');
         } else {
-          linesHtml += buildPlainPair(s.redPair[0], s.redPair[1], '#1e293b', 4.5);
+          linesHtml += buildPlainPair(redPair, '#1e293b', 4.5);
         }
         if (s.blueParallel) {
-          linesHtml += buildGlowingPair(s.bluePair[0], s.bluePair[1], '#2563eb', '#93c5fd', 'glow-blue');
+          linesHtml += buildGlowingPair(bluePair, '#2563eb', '#93c5fd', 'glow-blue');
         } else {
-          linesHtml += buildPlainPair(s.bluePair[0], s.bluePair[1], '#1e293b', 4.5);
+          linesHtml += buildPlainPair(bluePair, '#1e293b', 4.5);
         }
       }
       dom.layerLines.innerHTML = linesHtml;
@@ -1156,7 +1212,12 @@
       // 3. 三角定規をあててから、別の手順で動かす
       const placing = state.step === RED_PLACE || state.step === BLUE_PLACE;
       const sliding = state.step === RED_SLIDE || state.step === BLUE_SLIDE;
-      if (placing || sliding) {
+      let viewBox = canvasViewBox;
+      if (extending && sliding) {
+        const isRed = state.step === RED_SLIDE;
+        dom.layerRulers.setAttribute('opacity', '0');
+        viewBox = renderExtensions(isRed ? redPair : bluePair, isRed ? '#ef4444' : '#2563eb', p);
+      } else if (placing || sliding) {
         const isRed = state.step <= RED_SLIDE;
         const pair = isRed ? s.redPair : s.bluePair;
         const isParallel = isRed ? s.redParallel : s.blueParallel;
@@ -1181,11 +1242,14 @@
         dom.layerRulers.setAttribute('opacity', '0');
         dom.layerCheckMarks.innerHTML = '';
       }
+      dom.mainSvg.setAttribute('viewBox', viewBox.join(' '));
 
       // 4. 判定バナー・キャンバス内バッジ・ステータスカード更新
       updatePanelsAndBanner(s, placing, sliding, p >= 1);
       let nextLabel = 'つぎへ ▶';
-      if (state.step === 2 || state.step === RED_SLIDE) nextLabel = '① あてる ▶';
+      if (state.step === 2 || state.step === RED_SLIDE) {
+        nextLabel = extending ? (state.step === 2 ? '赤い 辺を のばす ▶' : '青い 辺を のばす ▶') : '① あてる ▶';
+      }
       if (placing) nextLabel = '② 動かす ▶';
       if (dom.btnNext.textContent !== nextLabel) dom.btnNext.textContent = nextLabel;
       dom.btnNext.setAttribute('aria-disabled', (placing || sliding) && p < 1);
@@ -1243,9 +1307,10 @@
       const ok = isRed ? s.redParallel : s.blueParallel;
       const showJudgment = sliding && animationDone;
       const judgment = ok ? '平行だね！ ⭕' : '平行じゃないね！ ❌';
+      const extending = state.checkMethod === 'extend';
 
       // キャンバス内のリアルタイム判定バッジ
-      if (showJudgment) {
+      if (showJudgment && !extending) {
         if (ok) {
           dom.canvasLivePill.className = 'animate-pop absolute px-4 py-1.5 rounded-full font-black text-base sm:text-lg shadow-lg border-2 whitespace-nowrap pointer-events-none bg-emerald-600 border-white text-white';
         } else {
@@ -1270,9 +1335,12 @@
         const edge = isRed ? '<span class="text-red-600">赤い 辺</span>' : '<span class="text-blue-600">青い 辺</span>';
         if (showJudgment) {
           dom.checkTopBanner.className = base + (ok ? 'animate-pop bg-emerald-50 border-emerald-500 text-emerald-900' : 'animate-pop bg-rose-50 border-rose-500 text-rose-900');
-          dom.checkTopBanner.innerHTML = `<span class="nobr">${edge}</span><br><span class="nobr">${judgment}</span>`;
+          const reason = ok ? 'どこまで のばしても 交わらない' : 'のばすと 交わったよ';
+          dom.checkTopBanner.innerHTML = extending
+            ? `<span class="text-sm sm:text-base">${reason}</span><span class="nobr">${judgment}</span>`
+            : `<span class="nobr">${edge}</span><br><span class="nobr">${judgment}</span>`;
         } else {
-          const action = placing ? '① 三角定規を あてる' : '② 三角定規を 動かす';
+          const action = extending ? 'のばすと 交わるかな？' : placing ? '① 三角定規を あてる' : '② 三角定規を 動かす';
           dom.checkTopBanner.className = base + (isRed ? 'bg-red-50 border-red-300 text-red-900' : 'bg-blue-50 border-blue-300 text-blue-900');
           dom.checkTopBanner.innerHTML = `<span class="nobr">${edge}の チェック</span><br><span class="nobr">${action}</span>`;
         }
@@ -1317,6 +1385,18 @@
     /**
      * ステップ操作ハンドラ
      */
+    function selectCheckMethod(method) {
+      if (state.checkMethod === method) return;
+      state.checkMethod = method;
+      state.autoPlay = false;
+      dom.methodRuler.setAttribute('aria-pressed', method === 'ruler');
+      dom.methodExtend.setAttribute('aria-pressed', method === 'extend');
+      updateAutoButton();
+      dom.layerExitingRulers.replaceChildren();
+      if (state.step > 2) jumpStep(2);
+      else renderCheckScreen();
+    }
+
     function selectShape(idx) {
       state.currentIndex = idx;
       state.step = 0;
@@ -1332,7 +1412,8 @@
 
     function jumpStep(stepNum) {
       dom.layerExitingRulers.replaceChildren();
-      if ((state.step === RED_SLIDE || state.step === BLUE_SLIDE) && state.step !== stepNum && !reducedMotion.matches) {
+      if (state.checkMethod === 'ruler' && dom.layerRulers.getAttribute('opacity') !== '0' &&
+          (state.step === RED_SLIDE || state.step === BLUE_SLIDE) && state.step !== stepNum && !reducedMotion.matches) {
         const leaving = dom.layerRulers.cloneNode(true);
         leaving.removeAttribute('id');
         leaving.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
@@ -1374,8 +1455,13 @@
 
     function handleNextStep() {
       if (state.step < SUMMARY && dom.btnNext.getAttribute('aria-disabled') !== 'true') {
-        jumpStep(state.step + 1);
+        advanceCheckStep();
       }
+    }
+
+    function advanceCheckStep() {
+      const steps = state.checkMethod === 'extend' ? extensionSteps : rulerSteps;
+      jumpStep(steps[steps.indexOf(state.step) + 1]);
     }
 
     function resetCurrentStep() {
@@ -1437,7 +1523,7 @@
           state.autoHoldTimer += dt;
           if (state.autoHoldTimer >= 1.05) {
             if (state.step < SUMMARY) {
-              jumpStep(state.step + 1);
+              advanceCheckStep();
             } else {
               state.autoPlay = false;
               updateAutoButton();
