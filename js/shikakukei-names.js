@@ -11,7 +11,7 @@
   const blue = '#1d4ed8';
   const ink = '#475569';
   const base = [127, 289];
-  const sideLength = { min: 42, max: 122 };
+  const boardBounds = { left: 24, right: 416, top: 24 };
   const initialParallelogram = { angle: 58, side: 82, width: 156, rotation: 0, dragMode: 'angle' };
   const trapezoid = { rows: [[], []], rotation: 0, focus: [0, 0] };
   const parallelogram = { ...initialParallelogram };
@@ -94,6 +94,26 @@
     const c = [b[0] + dx, b[1] + dy];
     const d = [base[0] + dx, base[1] + dy];
     return [base, b, c, d];
+  }
+
+  function setSideLength(length) {
+    const cos = Math.cos(parallelogram.angle * Math.PI / 180);
+    const space = cos < 0 ? base[0] - boardBounds.left : boardBounds.right - base[0] - parallelogram.width;
+    const limit = Math.min(base[1] - boardBounds.top, space / Math.abs(cos));
+    parallelogram.side = clamp(length, 42, limit);
+  }
+
+  function setBaseWidth(width) {
+    const shift = Math.cos(parallelogram.angle * Math.PI / 180) * parallelogram.side;
+    const available = boardBounds.right - base[0] - Math.max(0, shift);
+    parallelogram.width = clamp(width, 85, Math.min(184, available));
+  }
+
+  function setAngle(angle) {
+    const left = base[0] - boardBounds.left;
+    const right = boardBounds.right - base[0] - parallelogram.width;
+    const blockedAngle = space => Math.acos(Math.min(1, space / parallelogram.side)) * 180 / Math.PI;
+    parallelogram.angle = clamp(angle, Math.max(25, blockedAngle(right)), Math.min(155, 180 - blockedAngle(left)));
   }
 
   function parallelogramDrawing() {
@@ -235,10 +255,10 @@
       event.preventDefault();
       const name = handle.dataset.handle;
       const direction = key === 'ArrowRight' || key === 'ArrowUp' ? 1 : -1;
-      if (name === 'base') parallelogram.width = clamp(parallelogram.width + direction * 5, 85, 184);
+      if (name === 'base') setBaseWidth(parallelogram.width + direction * 5);
       else if (parallelogram.dragMode === 'length') {
-        parallelogram.side = clamp(parallelogram.side + direction * 5, sideLength.min, sideLength.max);
-      } else parallelogram.angle = clamp(parallelogram.angle - direction * 4, 25, 155);
+        setSideLength(parallelogram.side + direction * 5);
+      } else setAngle(parallelogram.angle - direction * 4);
       updateParallelogram();
     }
   });
@@ -278,14 +298,14 @@
     const dx = point.x - drag.offsetX - base[0];
     const dy = base[1] - (point.y - drag.offsetY);
     if (drag.name === 'base') {
-      parallelogram.width = clamp(dx, 85, 184);
+      setBaseWidth(dx);
     } else if (parallelogram.dragMode === 'length') {
       const radians = parallelogram.angle * Math.PI / 180;
       const length = dx * Math.cos(radians) + dy * Math.sin(radians);
-      parallelogram.side = clamp(length, sideLength.min, sideLength.max);
+      setSideLength(length);
     } else {
       if (Math.hypot(dx, dy) < 4) return;
-      parallelogram.angle = clamp(Math.atan2(Math.max(0, dy), dx) * 180 / Math.PI, 25, 155);
+      setAngle(Math.atan2(Math.max(0, dy), dx) * 180 / Math.PI);
     }
     updateParallelogram();
   });
