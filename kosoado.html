@@ -269,6 +269,7 @@ body{background:radial-gradient(900px 420px at 12% -8%,#fff 0,rgba(255,255,255,0
 </style></head>
 <body><div id="app"></div>
 <script src="js/kosoado-recordings.js?v=20261129-followup"></script>
+<script src="js/kosoado-dialogue-recordings.js?v=20261130-dialogue"></script>
 <script>
 /* ===== 1. 設定・言葉の系列 ===== */
 const APP_CONFIG={key:'kosoado_v1',mixCount:10};
@@ -1876,7 +1877,7 @@ const TTS=(()=>{const ss=window.speechSynthesis,native=!!ss&&typeof SpeechSynthe
    const my=tk;
    const play=i=>{
     if(my!==tk||i>=items.length)return;
-    const [text,pitch,rate]=items[i],next=()=>play(i+1);
+    const [text,pitch,rate,dialogueId]=items[i],next=()=>play(i+1);
     const speak=()=>{
      if(my!==tk)return;
      const reading=yomi(text);
@@ -1888,8 +1889,9 @@ const TTS=(()=>{const ss=window.speechSynthesis,native=!!ss&&typeof SpeechSynthe
       ss.resume?.();ss.speak(words);
      }catch(e){next()}
     };
-    if(!player||!Object.hasOwn(recorded,text))return setTimeout(speak,40);
-    const id=recorded[text],useStandby=standbyId===id&&!standby.error;
+    const id=dialogueId||(Object.hasOwn(recorded,text)?recorded[text]:null);
+    if(!player||!id)return setTimeout(speak,40);
+    const useStandby=standbyId===id&&!standby.error;
     if(useStandby){
      [player,standby]=[standby,player];
      standbyId=null;
@@ -1915,7 +1917,12 @@ const TTS=(()=>{const ss=window.speechSynthesis,native=!!ss&&typeof SpeechSynthe
  return T})();
 const readQ=(q,f)=>TTS.say([[q.sentence.replace('{b}','はてな'),1,.85]],f);
 function prepareNextQuestion(){TTS.prepare(S.queue[S.i+1]?.sentence.replace('{b}','はてな'))}
-const advIt=(q,k)=>[q.lines[k][1].replace(/\{(\d)\}/g,(_,d)=>S.fill[d-1]||'はてな'),q.lines[k][0]==='a'?.95:1.35,.88];
+const advIt=(q,k)=>{
+ const [slot,line]=q.lines[k],first=slot==='a';
+ const text=line.replace(/\{(\d)\}/g,(_,d)=>S.fill[d-1]||'はてな');
+ const speaker=(q.n||['ゆうと','さくら'])[first?0:1];
+ return [text,first?.95:1.35,.88,window.KOSOADO_DIALOGUE_RECORDINGS?.[speaker]?.[text]];
+};
 const rdBtn=()=>TTS.ok?'<button class="btn" id="rdq">よむ</button>':'';
 /* ===== 全場面の一覧(#gallery) ===== */
 function gallery(){let fl=0,hl=0;
