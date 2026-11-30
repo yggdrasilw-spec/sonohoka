@@ -66,13 +66,15 @@ document.addEventListener('DOMContentLoaded', () => {
   modalVideo.addEventListener('error',()=>{$('videoError').hidden=false});
   items.forEach(item=>{
     const card=item.card,link=card.querySelector('.actions a.primary, .actions a.secondary'),file=card.dataset.video;
-    const media=document.createElement(file?'button':'div');media.className='card-media'+(file?' has-video':'');if(file){media.type='button';media.setAttribute('aria-label',item.title+'の紹介動画を見る');media.setAttribute('aria-haspopup','dialog')}
+    const previewFile=card.dataset.videoPreview||file;
+    const withAudio=card.dataset.videoAudio==='on';
+    const media=document.createElement(file?'button':'div');media.className='card-media'+(file?' has-video':'');if(file){media.type='button';media.setAttribute('aria-label',item.title+'の紹介動画を見る'+(withAudio?'（音声付き）':''));media.setAttribute('aria-haspopup','dialog')}
     const img=document.createElement('img');img.loading='lazy';img.decoding='async';img.alt=item.title+(card.classList.contains('card-private')?'の紹介用作例':'の画面');img.src='media/'+(card.dataset.poster||(file?file.replace(/\.(mp4|webm)$/i,'.png'):''));img.addEventListener('error',()=>{img.remove();const fallback=document.createElement('span');fallback.className='media-fallback';fallback.textContent=item.title;media.prepend(fallback)});media.append(img);card.prepend(media);
     card.querySelectorAll('.actions a[target="_blank"]').forEach(a=>{a.setAttribute('aria-label',item.title+'：'+a.textContent.trim()+'（新しいタブ）');a.title='新しいタブで開きます'});
     if(!file)return;
     const video=document.createElement('video');video.muted=true;video.loop=true;video.playsInline=true;video.preload='none';video.setAttribute('aria-hidden','true');media.append(video);
     const stop=()=>{video.pause();media.classList.remove('is-hover')};
-    media.addEventListener('mouseenter',()=>{if(motion.matches||!matchMedia('(hover:hover)').matches)return;if(!video.getAttribute('src'))video.src='media/'+file;video.play().then(()=>{if(media.matches(':hover')&&!modal.open)media.classList.add('is-hover');else stop()}).catch(stop)});
+    media.addEventListener('mouseenter',()=>{if(motion.matches||!matchMedia('(hover:hover)').matches)return;if(!video.getAttribute('src'))video.src='media/'+previewFile;video.play().then(()=>{if(media.matches(':hover')&&!modal.open)media.classList.add('is-hover');else stop()}).catch(stop)});
     media.addEventListener('mouseleave',stop);video.addEventListener('error',stop);
     media.addEventListener('click',()=>{
       items.forEach(i=>{
@@ -91,7 +93,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       $('videoError').hidden=true;
       modalVideo.src='media/'+file;
-      modalVideo.muted=true;
+      modalVideo.muted=!withAudio;
       document.body.classList.add('modal-open');
       modal.showModal();
       modal.querySelector('.media-modal-close').focus();
