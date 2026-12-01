@@ -747,6 +747,7 @@ header {
   .q-text { font-size: 1.02rem; }
 }
 </style>
+<link rel="stylesheet" href="css/sansu3-explanations.css">
 </head>
 <body>
 
@@ -848,7 +849,7 @@ header {
     </div>
   </section>
   <footer id="lesson-footer">
-  <span data-edu-feedback="sansu3-fukushu" data-edu-title="小3算数 ふくしゅうドリル" data-edu-version="20261202"></span>
+  <span data-edu-feedback="sansu3-fukushu" data-edu-title="小3算数 ふくしゅうドリル" data-edu-version="20261202-2"></span>
   </footer>
 </div>
 
@@ -867,6 +868,8 @@ header {
   </div>
 </div>
 
+<script src="js/construction-compass.js"></script>
+<script src="js/sansu3-explanations.js"></script>
 <script>
 // ================================================================
 // 1. STATE, STORAGE & AUDIO UTILITIES
@@ -1035,8 +1038,8 @@ function makeClockSVG(hour, min, size = 138, highlight = false) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 140 140" class="${highlight?'clue-target':''}">
     <circle cx="${cx}" cy="${cy}" r="${r+4}" fill="#f8fafc" stroke="#2563eb" stroke-width="3.5"/>
     ${ticks}${nums}
-    <line x1="${cx}" y1="${cy}" x2="${hx.toFixed(1)}" y2="${hy.toFixed(1)}" stroke="#1e293b" stroke-width="4.5" stroke-linecap="round"/>
-    <line x1="${cx}" y1="${cy}" x2="${mx.toFixed(1)}" y2="${my.toFixed(1)}" stroke="#ef4444" stroke-width="2.8" stroke-linecap="round"/>
+    <line data-clock-hand="hour" x1="${cx}" y1="${cy}" x2="${hx.toFixed(1)}" y2="${hy.toFixed(1)}" stroke="#1e293b" stroke-width="4.5" stroke-linecap="round"/>
+    <line data-clock-hand="minute" x1="${cx}" y1="${cy}" x2="${mx.toFixed(1)}" y2="${my.toFixed(1)}" stroke="#ef4444" stroke-width="2.8" stroke-linecap="round"/>
     <circle cx="${cx}" cy="${cy}" r="3.5" fill="#1e293b"/>
   </svg>`;
 }
@@ -1220,6 +1223,7 @@ function genBigNum() {
     </svg>`;
     return {
       axis: 'calc', tag: '数直線の読み取り', type: 'choice',
+      solution: () => Sansu3Explanations.numberLine(svg, startBase, idx, x0, gap),
       prompt: `<ruby>次<rt>つぎ</rt></ruby>の<ruby>数直線<rt>すうちょくせん</rt></ruby>で、赤い<ruby>矢印<rt>やじるし</rt></ruby>（↓）のめもりが<ruby>表<rt>あらわ</rt></ruby>す<ruby>数<rt>かず</rt></ruby>はいくつですか。`,
       visual: `<div class="svg-wrap">${svg}</div>`,
       choices: opts,
@@ -1259,6 +1263,7 @@ function genCalc() {
     const a = b * q;
     return {
       axis: 'calc', tag: 'わり算（あまりなし）', type: 'number',
+      solution: () => Sansu3Explanations.division(a, b),
       prompt: `<ruby>次<rt>つぎ</rt></ruby>の<ruby>計算<rt>けいさん</rt></ruby>をしましょう。<div style="font-size:1.7rem; margin-top:8px;">${a} ÷ ${b} ＝ ？</div>`,
       answer: q, unit: '',
       hint: `${b}のだんの九九で、答えが ${a} になるものをさがそう。`,
@@ -1269,6 +1274,7 @@ function genCalc() {
     const a = b * q + r;
     return {
       axis: 'calc', tag: 'あまりのあるわり算', type: 'divrem',
+      solution: () => Sansu3Explanations.division(a, b, { explanation: `${a} ÷ ${b} ＝ ${q} あまり ${r}。あまりの ${r} は、わる数の ${b} より小さいです。` }),
       prompt: `<ruby>次<rt>つぎ</rt></ruby>の<ruby>計算<rt>けいさん</rt></ruby>をしましょう。わりきれないときはあまりも出しましょう。<div style="font-size:1.7rem; margin-top:8px;">${a} ÷ ${b}</div>`,
       ansQ: q, ansR: r,
       hint: `${b}のだんの九九で ${a} をこえない一番近い数をさがして、あまりが ${b} より小さくなるか確かめよう！`,
@@ -1309,21 +1315,21 @@ function genRule() {
     const ones = randInt(2, 5), rows = randInt(3, 6);
     const totalCols = 10 + ones;
     const askRow = randInt(0, 1) === 0; // true -> 10×rows + ones×□, false -> 10×rows + □×rows
-    let dots = '';
+    const dots = ['', ''];
     const r = 6, sp = 18;
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < totalCols; x++) {
         const cx = 24 + x * sp + (x >= 10 ? 12 : 0);
         const cy = 24 + y * sp;
-        dots += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${x<10?'#3b82f6':'#f59e0b'}"/>`;
+        dots[Number(x >= 10)] += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${x<10?'#3b82f6':'#f59e0b'}"/>`;
       }
     }
     const splitX = 24 + 9.5 * sp + 6;
     const h = 24 + rows * sp + 12;
     const w = 24 + totalCols * sp + 26;
     const svg = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
-      ${dots}
-      <line x1="${splitX}" y1="10" x2="${splitX}" y2="${h-10}" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="5,4"/>
+      <g data-array-part>${dots[0]}</g><g data-array-part>${dots[1]}</g>
+      <line data-array-cut x1="${splitX}" y1="10" x2="${splitX}" y2="${h-10}" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="5,4"/>
     </svg>`;
     const ans = askRow ? rows : ones;
     const eqHtml = askRow
@@ -1331,6 +1337,7 @@ function genRule() {
       : `${totalCols} × ${rows} の答えは、10 × ${rows} と <span style="color:#dc2626;">□</span> × ${rows} の答えをあわせた数です。`;
     return {
       axis: 'calc', tag: 'ドット図とかけ算のきまり', type: 'number',
+      solution: () => Sansu3Explanations.array(svg, 10, ones, rows, ans),
       prompt: `下の図を見て、<span style="color:#dc2626;">□</span> にあてはまる<ruby>数<rt>かず</rt></ruby>を書きましょう。<div style="margin-top:8px;">${eqHtml}</div>`,
       visual: `<div class="svg-wrap">${svg}</div>`,
       answer: ans, unit: '',
@@ -1341,21 +1348,22 @@ function genRule() {
     // 8×6 = 3×6 + □×6
     const a = randInt(7, 9), b = randInt(4, 8);
     const p1 = randInt(2, a - 2), p2 = a - p1;
-    let dots = '';
+    const dots = ['', ''];
     const sp = 20;
     for (let y = 0; y < a; y++) {
       for (let x = 0; x < b; x++) {
-        dots += `<circle cx="${26+x*sp}" cy="${22+y*sp+(y>=p1?10:0)}" r="6.5" fill="${y<p1?'#10b981':'#8b5cf6'}"/>`;
+        dots[Number(y >= p1)] += `<circle cx="${26+x*sp}" cy="${22+y*sp+(y>=p1?10:0)}" r="6.5" fill="${y<p1?'#10b981':'#8b5cf6'}"/>`;
       }
     }
     const splitY = 22 + (p1 - 0.5) * sp + 5;
     const w = 36 + b * sp, h = 44 + a * sp;
     const svg = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
-      ${dots}
-      <line x1="12" y1="${splitY}" x2="${w-12}" y2="${splitY}" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="5,4"/>
+      <g data-array-part>${dots[0]}</g><g data-array-part>${dots[1]}</g>
+      <line data-array-cut x1="12" y1="${splitY}" x2="${w-12}" y2="${splitY}" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="5,4"/>
     </svg>`;
     return {
       axis: 'calc', tag: 'かけ算のきまり（分配法則）', type: 'number',
+      solution: () => Sansu3Explanations.array(svg, p1, p2, b, p2, true),
       prompt: `<ruby>次<rt>つぎ</rt></ruby>の文の <span style="color:#dc2626;">□</span> にあてはまる<ruby>数<rt>かず</rt></ruby>を書きましょう。<div style="margin-top:8px;"><strong>${a} × ${b}</strong> の答えは、<strong>${p1} × ${b}</strong> と <strong><span style="color:#dc2626;">□</span> × ${b}</strong> の答えをあわせた数です。</div>`,
       visual: `<div class="svg-wrap">${svg}</div>`,
       answer: p2, unit: '',
@@ -1401,6 +1409,8 @@ function genMeaning() {
     const sc = pick(scenes);
     return {
       axis: 'explain', weakKey: 'rem', tag: 'わり算の式と答え（あまり）', type: 'eq_and_ans',
+      solution: () => Sansu3Explanations.division(a, b, { item: sc.unit === '本' ? 'cm' : 'まい', group: sc.unit,
+        explanation: `のこりの ${r}${sc.unit === '本' ? 'cm' : 'まい'} では、もう1${sc.unit}分に足りません。答えは ${q}${sc.unit} です。` }),
       prompt: sc.prompt + `<br><strong><ruby>式<rt>しき</rt></ruby></strong> と <strong><ruby>答<rt>こた</rt></ruby>え</strong> を書きましょう。`,
       ansA: a, ansOp: '/', ansB: b, ansVal: q, unit: sc.unit,
       hint: `式は「全部の数 ÷ 1つ分」だよ。あまった ${r} では、もう1${sc.unit}できるかな？できないかな？`,
@@ -1492,6 +1502,7 @@ function genUnit() {
     </div>`;
     return {
       axis: 'unit', tag: '時刻と時間の計算', type: 'number',
+      solution: () => Sansu3Explanations.clock(makeClockSVG, sh * 60 + sm, dur),
       prompt: `<ruby>午前<rt>ごぜん</rt></ruby><strong>${sh}時${sm}分</strong> から <ruby>午前<rt>ごぜん</rt></ruby><strong>${eh}時${em}分</strong> までの<ruby>時間<rt>じかん</rt></ruby>は<ruby>何分<rt>なんぷん</rt></ruby>ですか。`,
       visual, answer: dur, unit: '分',
       hint: `まず「${eh}時ちょうど」まで ${60-sm}分。そこからさらに ${em}分すすむよ！`,
@@ -1629,6 +1640,7 @@ function genCircle() {
       prompt: `コンパスで図の赤いカーブをかくとき、<ruby>針<rt>はり</rt></ruby>をさす点は①〜④のどれですか。`,
       visual: `<div class="svg-wrap" id="gen-compass-figure">${renderCompassNeedleSVG(pattern)}</div>`,
       checkedVisual: () => renderCompassNeedleSVG(pattern, true),
+      solution: () => Sansu3Explanations.needle(renderCompassNeedleSVG, pattern),
       choiceLabelsInText: true,
       choices: pattern.points.map((_, idx) => ({ text: `${labels[idx]} の点`, ok: idx === pattern.centerIndex })),
       hint: `赤いカーブの両はしの「＋」を見よう。それぞれから、方眼の線にそってたてか横に2マス進んでぶつかる青い点をさがそう。2本の線の間に赤いカーブがあるかな？`,
@@ -1679,6 +1691,7 @@ function renderCompassNeedleSVG(pattern, showSolution = false) {
   const bulgeY = pattern.start[1] + pattern.end[1];
   const direction = `${bulgeX > 0 ? '右' : '左'}${bulgeY > 0 ? '下' : '上'}`;
   return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img"
+      data-center-x="${cx}" data-center-y="${cy}" data-radius="${radius}"
       aria-labelledby="compass-needle-title compass-needle-desc">
     <title id="compass-needle-title">方眼の円弧と4つの候補点</title>
     <desc id="compass-needle-desc">赤いカーブの両はしは、方眼の左上から横に${(sx-margin)/cell}マス、下に${(sy-margin)/cell}マスの点と、横に${(ex-margin)/cell}マス、下に${(ey-margin)/cell}マスの点。カーブは両はしを結ぶ直線より${direction}側にふくらむ。${positions}。${showSolution ? `中心は${labels[pattern.centerIndex]}。半径は2マス。` : ''}</desc>
@@ -1823,6 +1836,9 @@ function checkGenAnswer() {
   fb.className = 'feedback-box show ' + (isOk ? 'ok' : 'ng');
   fb.innerHTML = `<div class="feedback-title">${isOk ? '⭕ せいかい！バッチリ！' : '❌ おしい！ここをかくにんしよう'}</div>
     <div>${q.explain}</div>`;
+  if (q.solution && typeof Sansu3Explanations !== 'undefined') {
+    Sansu3Explanations.mount(fb, q.solution());
+  }
   document.getElementById('gen-check-btn').style.display = 'none';
   document.getElementById('gen-next-btn').style.display = 'inline-flex';
 }
@@ -2055,6 +2071,7 @@ const MS_PROBLEMS = [
   // ---- ★重点③：わり算のあまりの処理・切り上げ／切り捨て ----
   {
     id: 'ms6', star: true, weakKey: 'rem', axis: 'explain',
+    solution: p => Sansu3Explanations.division(p.ansA, p.ansB, { extra: true, item: '人', group: 'はり' }),
     category: '★あまりの処理',
     title: 'キャンプのテントはいくつ必要？',
     askHtml: `3年生27人がキャンプをします。全員がテントに入るには、<span class="q-highlight-ask">テントはいくつ必要ですか。式と答え</span>を書きましょう。`,
@@ -2088,6 +2105,7 @@ const MS_PROBLEMS = [
   },
   {
     id: 'ms7', star: true, weakKey: 'rem', axis: 'explain',
+    solution: p => Sansu3Explanations.division(p.ansA, p.ansB, { extra: true, group: '箱' }),
     category: '★あまりの処理',
     title: '工作キットをぜんぶ箱に入れよう',
     askHtml: `工作キットが38こあります。全部の工作キットを箱に入れるには、<span class="q-highlight-ask">箱はいくつ必要ですか。式と答え</span>を書きましょう。`,
@@ -2118,6 +2136,7 @@ const MS_PROBLEMS = [
   },
   {
     id: 'ms8', star: true, weakKey: 'rem', axis: 'explain',
+    solution: p => Sansu3Explanations.division(p.ansA, p.ansB, { group: 'ふくろ' }),
     category: '★あまりの処理',
     title: '5こ入りの景品ふくろは何ふくろできる？',
     askHtml: `ビー玉が33こあります。1ふくろに5こずつ入れて景品を作ります。<span class="q-highlight-ask">5こ入りのふくろは何ふくろできますか。式と答え</span>を書きましょう。`,
@@ -2349,6 +2368,7 @@ const MS_PROBLEMS = [
   // ---- 時刻表(メモ)＋アナログ時計 ----
   {
     id: 'ms15', star: false, axis: 'source',
+    solution: () => Sansu3Explanations.clock(makeClockSVG, 9 * 60 + 35, 40, true),
     category: '複数資料：予定表＋時計',
     title: '科学館の工作教室はいつ終わる？',
     askHtml: `時計の時刻に「スライムづくり」を始めました。<span class="q-highlight-ask">終わる時刻は午前何時何分ですか</span>。`,
@@ -2381,6 +2401,7 @@ const MS_PROBLEMS = [
   },
   {
     id: 'ms16', star: false, axis: 'source',
+    solution: () => Sansu3Explanations.clock(makeClockSVG, 10 * 60 + 45, 35, true),
     category: '複数資料：仕事メモ＋時計',
     title: '給食室のスープはいつできあがる？',
     askHtml: `時計の時刻にスープを「にこむ」作業を始めました。<span class="q-highlight-ask">できあがる時刻は午前何時何分ですか</span>。`,
@@ -2414,6 +2435,7 @@ const MS_PROBLEMS = [
   // ---- 表と棒グラフ読み取り＆インタラクティブ作図 ----
   {
     id: 'ms17', star: false, axis: 'source',
+    solution: p => Sansu3Explanations.bar(renderBarSVG, p, ['サッカー', '水泳', 20, 12]),
     category: '複数資料：表と棒グラフ作図',
     title: '3年生のすきなスポーツをグラフに完成させよう！',
     askHtml: `表と棒グラフを見て、下の3つの問いに答え、<span class="q-highlight-ask">「ドッジボール」の棒をかいてグラフを完成</span>させましょう。`,
@@ -2444,6 +2466,7 @@ const MS_PROBLEMS = [
   },
   {
     id: 'ms18', star: false, axis: 'source',
+    solution: p => Sansu3Explanations.bar(renderBarSVG, p, ['5月', '9月', 50, 25]),
     category: '複数資料：表と棒グラフ作図',
     title: '図書館でかりた本の数をグラフにしよう！',
     askHtml: `表と棒グラフを見て、下の問いに答え、<span class="q-highlight-ask">「7月」の棒をかいてグラフを完成</span>させましょう。`,
@@ -2476,6 +2499,7 @@ const MS_PROBLEMS = [
   // ---- インタラクティブ・コンパス体験 ----
   {
     id: 'ms19', star: false, axis: 'shape',
+    solution: p => Sansu3Explanations.equalDistance(renderCompassCircleSVG, p),
     category: '図形体験：コンパスで等距離さがし',
     title: '宝さがしマップで同じきょりの目印を見つけよう',
     askHtml: `「ひろば」から宝物がある目印までのきょりは、<strong>「ひろば」から「大木」までのきょりと同じ</strong>です。<span class="q-highlight-ask">下のコンパスボタンを使って、宝物がある目印をえらびましょう</span>。`,
@@ -2497,6 +2521,7 @@ const MS_PROBLEMS = [
   },
   {
     id: 'ms20', star: false, axis: 'shape',
+    solution: p => Sansu3Explanations.route(renderCompassPathSVG, p),
     category: '図形体験：折れ線の道のり比較',
     title: 'コンパスで2つの道の長さを比べよう',
     askHtml: `駅から「あおいさんの家（アの道）」と「はるきさんの家（イの道）」までの道のりでは、<span class="q-highlight-ask">どちらのほうが長いですか</span>。コンパスで長さをうつして比べよう！`,
@@ -2793,7 +2818,7 @@ function renderBarSVG(p, editTicks) {
     const bw = colW - 20;
     const by = top + plotH - bh;
     const fill = d.editable ? '#f59e0b' : '#3b82f6';
-    bars += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" fill="${fill}" stroke="${d.editable?'#b45309':'#1d4ed8'}" stroke-width="1.5" rx="3"/>`;
+    bars += `<rect ${d.editable ? 'data-edit-bar' : ''} x="${bx}" y="${by}" width="${bw}" height="${bh}" fill="${fill}" stroke="${d.editable?'#b45309':'#1d4ed8'}" stroke-width="1.5" rx="3"/>`;
     bars += `<text x="${bx+bw/2}" y="${top+plotH+16}" text-anchor="middle" font-size="11" font-weight="800" fill="#1e293b">${d.name}</text>`;
   });
   return `<svg width="305" height="202" viewBox="0 0 305 202">
@@ -2821,7 +2846,7 @@ function renderCompassCircleSVG(p, drawn) {
     <text x="${t.x}" y="${t.y+21}" text-anchor="middle" font-size="12" font-weight="800" fill="#1e293b">${t.label}</text>
   `).join('');
   return `<svg width="360" height="225" viewBox="0 0 360 225" style="background:#f0fdf4;">
-    ${drawn ? `<circle cx="${c.x}" cy="${c.y}" r="${r.toFixed(1)}" fill="rgba(37,99,235,0.08)" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="6,4"/>
+    ${drawn ? `<circle data-distance-circle cx="${c.x}" cy="${c.y}" r="${r.toFixed(1)}" fill="rgba(37,99,235,0.08)" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="6,4"/>
                <line x1="${c.x}" y1="${c.y}" x2="${rPt.x}" y2="${rPt.y}" stroke="#2563eb" stroke-width="2"/>` : ''}
     <circle cx="${c.x}" cy="${c.y}" r="9" fill="#dc2626"/>
     <text x="${c.x}" y="${c.y+23}" text-anchor="middle" font-size="12" font-weight="900" fill="#dc2626">★ ${c.label}</text>
@@ -2861,16 +2886,16 @@ function renderCompassPathSVG(p, showA, showB) {
     <text x="14" y="180" font-size="12" font-weight="900" fill="#dc2626">ア</text>
     <text x="14" y="214" font-size="12" font-weight="900" fill="#16a34a">イ</text>
     ${showA ? `
-      <line x1="40" y1="176" x2="${40+a1}" y2="176" stroke="#dc2626" stroke-width="6"/>
-      <line x1="${40+a1}" y1="176" x2="${40+a1+a2}" y2="176" stroke="#f87171" stroke-width="6"/>
-      <line x1="${40+a1}" y1="168" x2="${40+a1}" y2="184" stroke="#7f1d1d" stroke-width="2"/>
-      <circle cx="${40+a1+a2}" cy="176" r="5" fill="#dc2626"/>
+      <line data-route-piece="1" x1="40" y1="176" x2="${40+a1}" y2="176" stroke="#dc2626" stroke-width="6"/>
+      <line data-route-piece="2" x1="${40+a1}" y1="176" x2="${40+a1+a2}" y2="176" stroke="#f87171" stroke-width="6"/>
+      <line data-route-piece="2" x1="${40+a1}" y1="168" x2="${40+a1}" y2="184" stroke="#7f1d1d" stroke-width="2"/>
+      <circle data-route-piece="2" cx="${40+a1+a2}" cy="176" r="5" fill="#dc2626"/>
     ` : '<text x="150" y="172" font-size="11" fill="#94a3b8">（ボタンをおしてうつそう）</text>'}
     ${showB ? `
-      <line x1="40" y1="210" x2="${40+b1}" y2="210" stroke="#16a34a" stroke-width="6"/>
-      <line x1="${40+b1}" y1="210" x2="${40+b1+b2}" y2="210" stroke="#4ade80" stroke-width="6"/>
-      <line x1="${40+b1}" y1="202" x2="${40+b1}" y2="218" stroke="#14532d" stroke-width="2"/>
-      <circle cx="${40+b1+b2}" cy="210" r="5" fill="#16a34a"/>
+      <line data-route-piece="3" x1="40" y1="210" x2="${40+b1}" y2="210" stroke="#16a34a" stroke-width="6"/>
+      <line data-route-piece="4" x1="${40+b1}" y1="210" x2="${40+b1+b2}" y2="210" stroke="#4ade80" stroke-width="6"/>
+      <line data-route-piece="4" x1="${40+b1}" y1="202" x2="${40+b1}" y2="218" stroke="#14532d" stroke-width="2"/>
+      <circle data-route-piece="4" cx="${40+b1+b2}" cy="210" r="5" fill="#16a34a"/>
     ` : '<text x="150" y="206" font-size="11" fill="#94a3b8">（ボタンをおしてうつそう）</text>'}
   </svg>`;
 }
@@ -2973,6 +2998,9 @@ function checkMsAnswer() {
   fb.className = 'feedback-box show ' + (isOk ? 'ok' : 'ng');
   fb.innerHTML = `<div class="feedback-title">${isOk ? '⭕ せいかい！資料をしっかりつなげたね！' : '❌ おしい！ここをかくにんしよう'}</div>
     <div>${p.explain}</div>`;
+  if (p.solution && typeof Sansu3Explanations !== 'undefined') {
+    Sansu3Explanations.mount(fb, p.solution(p));
+  }
 }
 
 function prevMs() {
