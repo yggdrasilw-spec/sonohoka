@@ -8,6 +8,7 @@ export async function connect({admin = false} = {}) {
     import(cdn + 'firebase-firestore-lite.js'),
     import(cdn + 'firebase-auth.js')
   ]);
+  db.setLogLevel('silent');
   const name = admin ? 'edu-feedback-admin' : 'edu-feedback-public';
   const app = sdk.getApps().find(item => item.name === name) || sdk.initializeApp(firebaseConfig, name);
   return {db, store:db.getFirestore(app), auth, session:auth.getAuth(app)};

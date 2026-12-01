@@ -1,14 +1,16 @@
-import {enabled, firebaseConfig} from './config.mjs';
-
 const origin = new URL('.', import.meta.url);
-const available = enabled && Boolean(firebaseConfig?.projectId);
 const style = `
 :host{display:inline-block;font:15px/1.5 system-ui,sans-serif;color:#172638;text-align:start}
+:host([hidden]){display:none!important}
 button,textarea{font:inherit;color:inherit}
 button{min-height:44px;border:1px solid #8a9db0;border-radius:8px;background:#fff;padding:5px 12px;cursor:pointer}
 button:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #0969b0;outline-offset:2px}
 button:disabled{opacity:.65;cursor:default}
-.trigger{display:inline-flex;align-items:center;gap:6px;background:#f5faff;color:#163454;white-space:nowrap}
+.trigger{display:inline-flex;align-items:center;gap:6px;background:#f5faff;color:#163454}
+:host([data-edu-compact]) .trigger{min-width:44px;justify-content:center;padding-inline:0}
+:host([data-edu-icon-only]){vertical-align:middle;flex:none}
+:host([data-edu-icon-only]) .trigger{display:inline-grid;place-items:center;padding:0;width:var(--edu-icon-target,30px);min-width:0;height:var(--edu-icon-target,30px);min-height:0;border:0;background:transparent;border-radius:4px}
+:host([data-edu-icon-only]) .trigger svg{width:62%;height:62%;filter:drop-shadow(0 0 1px white)}
 :host(.edu-layer){display:contents} svg{width:20px;height:20px;flex:none}
 dialog{box-sizing:border-box;width:min(520px,calc(100% - 24px));max-height:calc(100% - 24px);max-height:calc(100dvh - 24px);overflow:auto;margin:auto;padding:18px;border:1px solid #8599ac;border-radius:14px;box-shadow:0 12px 45px #091c3c44;background:#fff;color:#172638;font:15px/1.5 system-ui,sans-serif;text-align:start}
 dialog::backdrop{background:#0b192766}
@@ -40,12 +42,45 @@ function withTimeout(promise, ms = 12000) {
 
 function install(node) {
   const { eduFeedback: app, eduTitle: title, eduVersion: version } = node.dataset;
-  if (node.shadowRoot || !title || !(app === 'overview' || /^[a-z][a-z0-9-]{4,79}$/.test(app))) return;
+  if (node.shadowRoot || !title || !/^[a-z][a-z0-9-]{4,79}$/.test(app)) return;
   const overview = app === 'edu-overview';
   const shadow = node.attachShadow({ mode:'open' });
-  shadow.innerHTML = '<style>' + style + '</style><button class="trigger" type="button">' +
-    icon + (overview ? '最近の改善' : '先生向け ご意見') + '</button>';
+  shadow.innerHTML = '<style>' + style + '</style><button class="trigger" type="button">' + icon + '</button>';
   const trigger = shadow.querySelector('button');
+  const label = overview ? '最近の改善' : '先生向け ご意見';
+  trigger.setAttribute('aria-label',label);
+  if (node.hasAttribute('data-edu-compact') || node.hasAttribute('data-edu-icon-only')) trigger.title = label;
+  else trigger.append(document.createTextNode(label));
+  if (node.hasAttribute('data-edu-icon-only')) {
+    const fitIconTarget = () => {
+      const scale = trigger.getBoundingClientRect().height / trigger.offsetHeight;
+      if (!Number.isFinite(scale) || scale <= 0) return;
+      node.style.setProperty('--edu-icon-target',Math.max(30,Math.ceil(25 / scale)) + 'px');
+    };
+    const schedule = () => requestAnimationFrame(() => requestAnimationFrame(fitIconTarget));
+    new ResizeObserver(fitIconTarget).observe(trigger);
+    window.addEventListener('resize',schedule,{passive:true});
+    window.addEventListener('load',schedule,{once:true});
+    schedule();
+  }
+  for (const type of ['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend']) {
+    trigger.addEventListener(type,event => event.stopPropagation());
+  }
+  if (node.dataset.eduTarget) {
+    const scope = node.previousElementSibling;
+    if (!scope) return;
+    const place = () => {
+      const destination = scope.querySelector(node.dataset.eduTarget);
+      if (destination && node.parentElement !== destination) {
+        destination.append(node);
+        node.hidden = false;
+      } else if (!destination) {
+        node.hidden = true;
+      }
+    };
+    new MutationObserver(place).observe(scope,{childList:true,subtree:true});
+    place();
+  }
   trigger.addEventListener('click', event => {
     event.stopPropagation();
     open();
@@ -57,8 +92,9 @@ function install(node) {
     if (!dialog) createDialog();
     (document.fullscreenElement || document.body).append(layer);
     dialog.showModal();
+    document.documentElement.setAttribute('data-edu-feedback-active','');
     select(overview);
-    if (!overview && available) void getBackend().catch(() => {});
+    if (!overview) void getBackend().catch(() => {});
     node.dispatchEvent(new CustomEvent('edu-feedback-open'));
   }
 
@@ -90,14 +126,10 @@ function install(node) {
     comment = dialog.querySelector('textarea');
     const send = dialog.querySelector('.send');
     const output = dialog.querySelector('output');
-    if (!available) {
-      comment.disabled = true;
-      output.textContent = '現在、ご意見の受付は停止中です。';
-    }
     comment.addEventListener('input', () => { send.disabled = !comment.value.trim(); });
     dialog.querySelector('form').addEventListener('submit', async event => {
       event.preventDefault();
-      if (!available || working || !comment.value.trim()) return;
+      if (working || !comment.value.trim()) return;
       pending ??= {
         id: crypto.randomUUID(),
         appId: app,
@@ -118,7 +150,12 @@ function install(node) {
         send.textContent = '送信';
         output.textContent = 'ご意見を受け付けました。';
       } catch (error) {
-        output.textContent = error.message === 'unavailable-config'
+        const disabled = error.message === 'unavailable-config';
+        if (disabled) {
+          pending = null;
+          comment.readOnly = false;
+        }
+        output.textContent = disabled
           ? '現在、ご意見の受付は停止中です。入力はこのページを開いている間保持されます。'
           : '送信を確認できませんでした。少し待ってから再試行してください。';
         send.textContent = '再試行';
@@ -134,6 +171,7 @@ function install(node) {
     dialog.addEventListener('close', () => {
       if (dialog.open) return;
       layer.remove();
+      document.documentElement.removeAttribute('data-edu-feedback-active');
       trigger.focus();
       node.dispatchEvent(new CustomEvent('edu-feedback-close'));
     });
@@ -164,7 +202,7 @@ function install(node) {
       if (selected && focusTab) tab.focus();
     }
     if (history) void loadHistory(false);
-    else if (!focusTab) (available ? comment : dialog.querySelector('.close')).focus();
+    else if (!focusTab) comment.focus();
   }
 
   let loading = false;
@@ -172,10 +210,6 @@ function install(node) {
     if (loading) return;
     const status = dialog.querySelector('#history [role=status]');
     const more = dialog.querySelector('.more');
-    if (!available) {
-      status.textContent = '現在、改善履歴の表示は停止中です。';
-      return;
-    }
     loading = more.disabled = true;
     status.textContent = '読み込み中…';
     try {

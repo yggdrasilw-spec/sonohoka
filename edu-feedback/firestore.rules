@@ -1,0 +1,136 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function admin() {
+      return signed() && request.auth.token.firebase.sign_in_provider != 'anonymous' &&
+        exists(/databases/$(database)/documents/adminUsers/$(request.auth.uid));
+    }
+    function bounded(n) { return request.query.limit is int && request.query.limit > 0 && request.query.limit <= n; }
+    function text(value, n) { return value is string && value.size() > 0 && value.size() <= n; }
+    function optionalText(d, key, n) { return !(key in d) || text(d[key], n); }
+    function appId(id) { return id is string && id.matches('^[a-z][a-z0-9-]{4,79}$'); }
+    function uuid(id) { return id is string && id.matches('^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'); }
+    function appPath(id) { return /databases/$(database)/documents/apps/$(id); }
+    function feedbackPath(id) { return /databases/$(database)/documents/feedback/$(id); }
+    function limitPath(uid) { return /databases/$(database)/documents/submissionLimits/$(uid); }
+    function receiptPath(id) { return /databases/$(database)/documents/receipts/$(id); }
+    function changePath(id) { return /databases/$(database)/documents/publicChangelog/$(id); }
+    function releaseLink(id) { return /databases/$(database)/documents/releaseLinks/$(id); }
+    function linkedRelease(id, publisher) {
+      let link = getAfter(releaseLink(id)).data;
+      let record = getAfter(feedbackPath(link.feedbackId)).data;
+      return record.status == 'released' && record.changeId == id && record.appId == publisher;
+    }
+    function receiving(id) {
+      return get(/databases/$(database)/documents/settings/feedback).data.accepting == true &&
+        get(appPath(id)).data.accepting == true;
+    }
+    function acceptedBatch(id) {
+      let gate = getAfter(limitPath(request.auth.uid)).data;
+      return gate.id == id && gate.at == request.time &&
+        getAfter(receiptPath(id)).data.uid == request.auth.uid;
+    }
+    function isNewSubmission(id) {
+      return !exists(feedbackPath(id)) && getAfter(feedbackPath(id)).data.uid == request.auth.uid &&
+        getAfter(feedbackPath(id)).data.createdAt == request.time;
+    }
+    function validSubmission(id) {
+      let d = request.resource.data;
+      return signed() && uuid(id) && d.keys().hasOnly(['appId','comment','uid','status','createdAt','version','screenId']) &&
+        d.keys().hasAll(['appId','comment','uid','status','createdAt']) &&
+        appId(d.appId) && d.uid == request.auth.uid && d.status == 'new' && d.createdAt == request.time &&
+        text(d.comment, 2000) && d.comment.matches('(?s).*[^\\s　].*') &&
+        optionalText(d,'version',120) &&
+        (!('screenId' in d) || (d.screenId is string && d.screenId.matches('^[a-zA-Z0-9_-]{1,60}$'))) &&
+        (request.auth.token.firebase.sign_in_provider == 'anonymous' || admin()) &&
+        receiving(d.appId) && acceptedBatch(id);
+    }
+    function transition(from, to) {
+      return from == to ||
+        (from == 'new' && to == 'triaged') ||
+        (from == 'triaged' && to == 'accepted') ||
+        (from == 'accepted' && to == 'in_progress') ||
+        (from == 'in_progress' && to == 'verified') ||
+        (from in ['held','duplicate','declined'] && to == 'triaged') ||
+        (from != 'released' && to in ['held','duplicate','declined']) ||
+        (from == 'verified' && to in ['released','in_progress']) ||
+        (from == 'released' && to == 'verified');
+    }
+    function validReview(id) {
+      let before = resource.data;
+      let d = request.resource.data;
+      return d.diff(before).affectedKeys().hasOnly(['status','category','priority','duplicateGroup','note','commit','verification','reviewedAt','changeId']) &&
+        transition(before.status, d.status) && d.reviewedAt == request.time &&
+        optionalText(d,'category',60) && optionalText(d,'duplicateGroup',120) &&
+        optionalText(d,'note',2000) && optionalText(d,'commit',200) && optionalText(d,'verification',2000) &&
+        (!('priority' in d) || d.priority in ['low','normal','high']) &&
+        (!(d.status in ['verified','released']) || ('commit' in d && 'verification' in d)) &&
+        (d.status == 'released'
+          ? ('changeId' in d && uuid(d.changeId) && getAfter(changePath(d.changeId)).data.appId == d.appId &&
+            getAfter(releaseLink(d.changeId)).data.feedbackId == id &&
+            (before.status != 'released' || d.changeId == before.changeId))
+          : !('changeId' in d) && (before.status != 'released' || !existsAfter(changePath(before.changeId))));
+    }
+
+    match /feedback/{id} {
+      allow create: if validSubmission(id);
+      allow get: if admin();
+      allow list: if admin() && bounded(50);
+      allow update: if admin() && validReview(id);
+      allow delete: if admin();
+    }
+    match /receipts/{id} {
+      allow get: if signed() && resource.data.uid == request.auth.uid;
+      allow create: if signed() && uuid(id) && request.resource.data.keys().hasOnly(['uid']) &&
+        request.resource.data.uid == request.auth.uid && isNewSubmission(id);
+      allow delete: if admin() && !existsAfter(feedbackPath(id));
+    }
+    match /submissionLimits/{uid} {
+      allow create, update: if signed() && uid == request.auth.uid &&
+        request.resource.data.keys().hasOnly(['id','at']) &&
+        request.resource.data.at == request.time && uuid(request.resource.data.id) &&
+        isNewSubmission(request.resource.data.id) &&
+        (!exists(limitPath(uid)) || resource.data.at + duration.value(30,'s') <= request.time);
+    }
+    match /apps/{id} {
+      allow get: if true;
+      allow list: if admin() && bounded(50);
+      allow create, update: if admin() && appId(id) &&
+        request.resource.data.keys().hasOnly(['name','url','accepting']) &&
+        text(request.resource.data.name,160) &&
+        text(request.resource.data.url,300) &&
+        request.resource.data.url.matches('^https://[^?# ]+$') &&
+        request.resource.data.accepting is bool;
+    }
+    match /settings/feedback {
+      allow get: if admin();
+      allow create, update: if admin() && request.resource.data.keys().hasOnly(['accepting']) &&
+        request.resource.data.accepting is bool;
+    }
+    match /adminUsers/{uid} {
+      allow get: if signed() && uid == request.auth.uid && admin();
+    }
+    match /releaseLinks/{id} {
+      allow get: if admin();
+      allow create: if admin() && uuid(id) && request.resource.data.keys().hasOnly(['feedbackId']) &&
+        uuid(request.resource.data.feedbackId) &&
+        get(feedbackPath(request.resource.data.feedbackId)).data.status == 'verified' &&
+        existsAfter(changePath(id)) &&
+        linkedRelease(id, getAfter(changePath(id)).data.appId);
+      allow delete: if admin() && (!existsAfter(changePath(id)) || !existsAfter(feedbackPath(resource.data.feedbackId)));
+    }
+    match /publicChangelog/{id} {
+      allow get: if true;
+      allow list: if bounded(10);
+      allow create: if admin() && uuid(id) &&
+        request.resource.data.keys().hasOnly(['appId','heading','summary','improvement','version','publishedAt']) &&
+        appId(request.resource.data.appId) && exists(appPath(request.resource.data.appId)) &&
+        text(request.resource.data.heading,120) && text(request.resource.data.improvement,1000) &&
+        optionalText(request.resource.data,'summary',500) && optionalText(request.resource.data,'version',120) &&
+        request.resource.data.publishedAt == request.time &&
+        !exists(releaseLink(id)) && linkedRelease(id, request.resource.data.appId);
+      allow delete: if admin() && !existsAfter(releaseLink(id));
+    }
+  }
+}
