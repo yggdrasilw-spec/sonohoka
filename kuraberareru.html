@@ -105,6 +105,12 @@ nav{gap:8px;padding:12px 0;background:transparent}nav button{min-height:44px;fon
 .visual-pen[data-colour="orange"] h3{color:#8a461a}
 .visual-pen svg{display:block;width:min(100%,250px);margin:auto;height:auto}
 .visual-pen p{font-size:clamp(13px,2.5vw,17px);font-weight:750}
+.rate-demo{display:grid;gap:10px;max-width:640px}
+.rate-demo h3{font-size:clamp(17px,2.8vw,20px)}
+.rate-demo .rate-pen svg{width:100%;max-width:270px}
+.rate-pen .tile-result{color:var(--ink);line-height:1.3}
+.rate-pen .tile-result strong{display:block;font-size:clamp(19px,3.2vw,26px)}
+.rate-pen .tile-result small{font-size:clamp(12px,2.3vw,15px);display:block;margin-top:3px}
 .visual-question{font-size:clamp(19px,3vw,24px);font-weight:800}
 .visual-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .visual-controls button{min-height:46px}
@@ -167,7 +173,7 @@ nav{gap:8px;padding:12px 0;background:transparent}nav button{min-height:44px;fon
 </section>
 </main>
 <footer id="teacher-tools">
-<span data-edu-feedback="kuraberareru" data-edu-title="単位量あたりの大きさ" data-edu-version="20261202-2"></span>
+<span data-edu-feedback="kuraberareru" data-edu-title="単位量あたりの大きさ" data-edu-version="20261203-1"></span>
 </footer>
 <script>
 const $=i=>document.getElementById(i);
@@ -209,7 +215,7 @@ let activeSpeech = null;
 const readings = {
  '1まい':'いちまい','2まい':'にまい','6まい':'ろくまい','8まい':'はちまい','10まい':'じゅうまい',
  '40円':'よんじゅうえん','120円':'ひゃくにじゅうえん','160円':'ひゃくろくじゅうえん',
- '1ひき':'いっぴき','1.5ひき':'いってんごひき','2ひき':'にひき','3ひき':'さんびき','5ひき':'ごひき','6ひき':'ろっぴき',
+ '0.5ひき':'れいてんごひき','1ひき':'いっぴき','1.5ひき':'いってんごひき','2ひき':'にひき','3ひき':'さんびき','5ひき':'ごひき','6ひき':'ろっぴき',
  '8ひき':'はっぴき','9ひき':'きゅうひき','18ひき':'じゅうはっぴき','24ひき':'にじゅうよんひき'
 };
 function yomi(text) {
@@ -387,7 +393,11 @@ $('ch').onclick=e=>{const b=e.target.closest('button');if(!b)return;const S=SR[c
 $('st').onclick=e=>{const g=e.target.closest('[data-i]'),S=SR[cur];if(!g||!S.pr||ph!=1)return;
  chooseIntroItem(Number(g.dataset.i));
 };
-const density = [{name:'小屋A',area:6,count:9,columns:3},{name:'小屋B',area:4,count:8,columns:2}];
+const density = [
+ {name:'小屋A',area:6,count:9,columns:3,groups:[3,3,3,0,0,0],fill:'#e3f3df',edge:'#176247'},
+ {name:'小屋B',area:4,count:8,columns:2,groups:[3,3,2,0],fill:'#fff0d7',edge:'#9a4f22'}
+];
+const unitAreaMethod=1;
 const penNarration=density.map(pen=>`${pen.name}は面積が${pen.area}㎡で、うさぎは${pen.count}ひき。`).join(' ');
 const visualPens=[
  {name:'みどりの小屋',colour:'green',fill:'#e3f3df',edge:'#176247',columns:2,groups:[3,3,1,1]},
@@ -433,7 +443,7 @@ const practice = [
 ];
 const sections={intro:'くらべられるかな？',density:'こみぐあい',practice:'いろいろな単位量あたりの大きさ'};
 const progress={
- density:{step:0,visual:{phase:0,done:false,equation:false,feedback:'',wrong:false},quantities:false,method:1,revealed:new Set(),solved:new Set(),feedback:'',wrong:false},
+ density:{step:0,visual:{phase:0,done:false,equation:false,feedback:'',wrong:false},quantities:false,method:unitAreaMethod,ratePhase:0,revealed:new Set(),solved:new Set(),feedback:'',wrong:false},
  practice:{step:0,questions:practice.map(()=>({basis:false,solved:false,feedback:'',wrong:false}))}
 };
 let lesson='';
@@ -448,32 +458,36 @@ function table(names, headings, columns) {
 function rabbitEmoji(x,y,size) {
  return `<text class="rabbit-picture" x="${x}" y="${y}" font-size="${size}" text-anchor="middle" dominant-baseline="central">🐇</text>`;
 }
+function rabbitPositions(groups,tile,slots) {
+ return groups.flatMap((n,cell)=>{
+  const [x,y]=tile(cell);
+  return slots.slice(0,n).map(([dx,dy])=>({x:x+dx,y:y+dy,cell}));
+ });
+}
+function placeRabbits(start,shown,animate,opacity) {
+ const sameSpot=(a,b)=>a.x===b.x&&a.y===b.y;
+ const moving=animate?start.filter(from=>!shown.some(to=>sameSpot(from,to))):[];
+ return shown.map(to=>{
+  const {x,y,cell,shared}=to;
+  const from=animate&&!start.some(origin=>sameSpot(origin,to))?moving.shift():null;
+  const shift=from?` class="rabbit-shuffle" style="--from-x:${from.x-x}px;--from-y:${from.y-y}px"`:'';
+  return `<g opacity="${opacity(to)}" data-tile="${cell}"${shared?' data-shared':''}><g transform="translate(${x},${y})"><g${shift}>${rabbitEmoji(0,0,29)}</g></g></g>`;
+ }).join('');
+}
 function visualPen(pen,phase,animate) {
  const unit=80, x0=(180-pen.columns*unit)/2, y0=8;
  const slots=[[22,21],[58,21],[22,59],[58,59]];
  const tile=(cell)=>[x0+(cell%pen.columns)*unit,y0+Math.floor(cell/pen.columns)*unit];
- const positions=groups=>groups.flatMap((n,cell)=>{
-  const [x,y]=tile(cell);
-  return slots.slice(0,n).map(([dx,dy])=>({x:x+dx,y:y+dy,cell}));
- });
- const start=positions(pen.groups);
- const finish=positions(pen.groups.map(()=>pen.perTile));
+ const start=rabbitPositions(pen.groups,tile,slots);
+ const finish=rabbitPositions(pen.groups.map(()=>pen.perTile),tile,slots);
  const shown=phase>=2?finish:start;
- const sameSpot=(a,b)=>a.x===b.x&&a.y===b.y;
- const moving=animate?start.filter(from=>!finish.some(to=>sameSpot(from,to))):[];
  const tiles=pen.groups.map((_,cell)=>{
   const [x,y]=tile(cell);
   const focus=phase===3&&cell===0;
   const dim=phase===3&&!focus;
   return `<rect x="${x}" y="${y}" width="${unit}" height="${unit}" fill="${pen.fill}" stroke="${pen.edge}" stroke-width="${focus?4:1.5}" opacity="${dim ? 0.28 : 1}"/>`;
  }).join('');
- const rabbits=shown.map(to=>{
-  const {x,y,cell}=to;
-  const from=animate&&!start.some(origin=>sameSpot(origin,to))?moving.shift():null;
-  const shift=from?` class="rabbit-shuffle" style="--from-x:${from.x-x}px;--from-y:${from.y-y}px"`:'';
-  const opacity=phase===3 && cell!==0 ? 0.22 : 1;
-  return `<g opacity="${opacity}" data-tile="${cell}"><g transform="translate(${x},${y})"><g${shift}>${rabbitEmoji(0,0,29)}</g></g></g>`;
- }).join('');
+ const rabbits=placeRabbits(start,shown,animate,({cell})=>phase===3&&cell!==0?0.22:1);
  return `<div class="visual-pen" data-colour="${pen.colour}">
  <h3>${pen.name}</h3><svg viewBox="0 0 180 176" ${phase===3?`role="img" aria-label="太いわくの中にうさぎが${pen.perTile}ひき"`:'aria-hidden="true"'}>
   ${phase===0?`<rect x="${x0}" y="${y0}" width="${pen.columns*unit}" height="${unit*2}" rx="9" fill="${pen.fill}" stroke="${pen.edge}" stroke-width="2.5"/>`:tiles}
@@ -505,12 +519,52 @@ function visualDensity(state,animate) {
 function penPicture(pen) {
  const unit=42;
  const tiles=Array.from({length:pen.area},(_,i)=>`<rect x="${4+i%pen.columns*unit}" y="${4+Math.floor(i/pen.columns)*unit}" width="${unit}" height="${unit}" fill="#faeacb" stroke="#a8753c"/>`).join('');
- const rabbits=Array.from({length:pen.count},(_,i)=>{
-  const cell=Math.floor(i/3);
-  const [dx,dy]=[[11,13],[30,13],[20,31]][i%3];
-  return rabbitEmoji(4+cell%pen.columns*unit+dx,4+Math.floor(cell/pen.columns)*unit+dy,15);
- }).join('');
+ const tile=cell=>[4+cell%pen.columns*unit,4+Math.floor(cell/pen.columns)*unit];
+ const rabbits=rabbitPositions(pen.groups,tile,[[11,13],[30,13],[20,31]])
+  .map(({x,y})=>rabbitEmoji(x,y,15)).join('');
  return `<div class="pen-card"><strong>${pen.name}　${pen.area}㎡・${pen.count}ひき</strong><svg viewBox="0 0 135 92" aria-hidden="true">${tiles}${rabbits}</svg></div>`;
+}
+function ratePen(pen,phase,animate) {
+ const unit=80, width=256, top=8, left=(width-pen.columns*unit)/2;
+ const tile=cell=>[left+cell%pen.columns*unit,top+Math.floor(cell/pen.columns)*unit];
+ const slots=[[22,32],[58,32],[40,60]];
+ const rate=pen.count/pen.area, whole=Math.floor(rate);
+ // Both pens have two rows. A boundary rabbit contributes 0.5 to each adjoining tile.
+ const shares=rate-whole===0.5?Array.from({length:pen.columns},(_,cell)=>({
+  x:tile(cell)[0]+unit/2,y:top+unit,cell,shared:true
+ })):[];
+ const start=rabbitPositions(pen.groups,tile,slots);
+ const shown=phase===0?start:[...rabbitPositions(pen.groups.map(()=>whole),tile,slots),...shares];
+ const highlight=phase===2;
+ const grid=pen.groups.map((_,cell)=>{
+  const [x,y]=tile(cell);
+  const opacity=highlight&&cell!==0?0.3:1;
+  return `<rect x="${x}" y="${y}" width="${unit}" height="${unit}" fill="${pen.fill}" stroke="${pen.edge}" stroke-width="1.5" opacity="${opacity}"/>`;
+ }).join('');
+ const frame=highlight?`<rect x="${left}" y="${top}" width="${unit}" height="${unit}" fill="none" stroke="${pen.edge}" stroke-width="4"/>`:'';
+ const rings=phase===0?'':shares.map(({x,y,cell})=>`<circle cx="${x}" cy="${y}" r="17" fill="#fffefa" stroke="${pen.edge}" stroke-width="2" stroke-dasharray="3 2" opacity="${highlight&&cell!==0?0.2:1}"/>`).join('');
+ const rabbits=placeRabbits(start,shown,animate,({cell})=>highlight&&cell!==0?0.2:1);
+ const description=highlight?`太いわくの1平方メートルあたり${rate}ひき。`:phase===0?`${pen.area}マスに${pen.count}ひき。`:
+  shares.length?'どのマスにも1ひき。上下のマスの境には、両方で半分ずつ数えるうさぎが1ひき。':'どのマスにも2ひき。';
+ return `<div class="visual-pen rate-pen"><h3>${pen.name}</h3>
+  <svg viewBox="0 0 ${width} 176" role="img" aria-label="${description}">${grid}${frame}${rings}${rabbits}</svg>
+  ${highlight?`<p class="tile-result">1㎡あたり<strong>${rate}ひき</strong>${shares.length?'<small>マスの中の1ひき ＋ 境の0.5ひき</small>':''}</p>`:
+   `<p>${pen.area}㎡に ${pen.count}ひき</p>`}</div>`;
+}
+const ratePrompts=[
+ '1マスは1㎡です。うさぎを小屋の中で動かして、ならしてみよう。',
+ '点線の丸の中には、うさぎが1ひき。上と下のマスで、0.5ひき分ずつ数えます。',
+ '太いわくの1㎡を比べよう。'
+];
+function rateDiagram(phase,animate) {
+ return `<section class="rate-demo" aria-labelledby="rate-title"><h3 id="rate-title">うさぎを ならして見る</h3>
+  <div class="pens visual-pens">${density.map(pen=>ratePen(pen,phase,animate)).join('')}</div>
+  <p data-rate-summary tabindex="-1">${ratePrompts[phase]}</p>
+  <div class="visual-controls answers">
+   ${phase===0?'<button class="step-action" data-action="rate-spread">うさぎを ならす</button>':''}
+   ${phase===1?'<button class="step-action" data-action="rate-compare">1㎡ずつ 見くらべる</button>':''}
+   ${phase>0?'<button data-action="rate-spread">もう一度ならす</button><button data-action="rate-reset">もとの場所に戻す</button>':''}
+  </div></section>`;
 }
 function densityLesson(state,animate) {
  if(state.step===0) return visualDensity(state.visual,animate);
@@ -533,6 +587,7 @@ function densityLesson(state,animate) {
    <p class="question">${story}</p>
    <div class="method-picker" role="group" aria-label="比べ方">${methods.map((option,index)=>`<button data-action="method" data-value="${index}" aria-pressed="${index===state.method}">${option.title}</button>`).join('')}</div>
    <div class="comparison" aria-label="${method.title}">
+   ${state.method===unitAreaMethod?rateDiagram(state.ratePhase,animate):''}
    <p class="question">${method.unit}の大きさを求めよう。</p>
    ${revealed?`<div class="calc-grid">${density.map((pen,index)=>`<div class="calc-card"><strong>${pen.name}</strong><p class="formula">${method.equation(pen)}</p>
     <div aria-hidden="true"><div class="rate-track"><span style="width:${100*method.values[index]/method.scale}%"></span></div>
@@ -541,8 +596,12 @@ function densityLesson(state,animate) {
     ${answerButtons(names,'density-answer',solved?'小屋B':'')}`:'<div><button class="step-action" data-action="reveal">式と大きさをたしかめる</button></div>'}
    </div>`;
   story=penNarration+' '+story+' '+method.title+'。';
-  if(revealed) story+=density.map(pen=>pen.name+'。 '+method.reading(pen)).join(' ')+method.rule+' どちらの小屋がこんでいる？';
-  if(solved && state.method===1) html+='<p class="feedback">1㎡あたりのうさぎの数や、1ひきあたりの面積のように、2つの量を組み合わせて表した大きさを <strong>単位量あたりの大きさ</strong> といいます。</p>';
+  if(state.method===unitAreaMethod) story+=' '+ratePrompts[state.ratePhase];
+  if(state.method===unitAreaMethod && state.ratePhase===2){
+   story+=' 小屋Aは1ひきと、境のうさぎの0.5ひき分で、1.5ひき。小屋Bは2ひき。';
+  }
+  if(revealed) story+=' '+density.map(pen=>pen.name+'。 '+method.reading(pen)).join(' ')+method.rule+' どちらの小屋がこんでいる？';
+  if(solved && state.method===unitAreaMethod) html+='<p class="feedback">1㎡あたりのうさぎの数や、1ひきあたりの面積のように、2つの量を組み合わせて表した大きさを <strong>単位量あたりの大きさ</strong> といいます。</p>';
  }
  return {html,story};
 }
@@ -579,7 +638,7 @@ function renderActivity(animate=false) {
  feedback.textContent=activeState.feedback;
  $('pg').textContent=`場面 ${step+1} / ${isDensity?3:2}`;
  $('bk').disabled=step===0;
- $('nx').disabled=visual?!visual.done:isDensity?(step===1?!state.quantities:!state.solved.has(1)):!state.solved;
+ $('nx').disabled=visual?!visual.done:isDensity?(step===1?!state.quantities:!state.solved.has(unitAreaMethod)):!state.solved;
  $('nx').textContent=visual?'つぎの小屋を比べる →':step<(isDensity?2:1)?'つぎへ →':isDensity?'いろいろな比べ方へ →':'目次へ →';
  narration=visual&&visual.done?visual.feedback+' '+story:story+' '+activeState.feedback;
  const bridge=$('activity').querySelector('.visual-bridge');
@@ -593,7 +652,7 @@ function renderActivity(animate=false) {
    if(bridge.open) speak();
   });
  }
- if(isDensity && step===2 && state.method===1 && state.solved.has(1)){
+ if(isDensity && step===2 && state.method===unitAreaMethod && state.solved.has(unitAreaMethod)){
   narration+=' 1平方メートルあたりのうさぎの数や、いっぴきあたりの面積のように、ふたつの量を組み合わせて表した大きさを、単位量あたりの大きさといいます。';
  }
  speak();
@@ -664,6 +723,19 @@ $('activity').onclick=event=>{
   case 'method':
    densityState.method=Number(value);
    toggleState(densityState,false,'');
+   break;
+  case 'rate-spread':
+   densityState.ratePhase=1;
+   animate=true;
+   focus='[data-action="rate-compare"]';
+   break;
+  case 'rate-compare':
+   densityState.ratePhase=2;
+   focus='[data-rate-summary]';
+   break;
+  case 'rate-reset':
+   densityState.ratePhase=0;
+   focus='[data-action="rate-spread"]';
    break;
   case 'reveal':
    densityState.revealed.add(densityState.method);
