@@ -5,11 +5,11 @@ const Sansu3Explanations = (() => {
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const replay = { duration: 850, easing: "ease-in-out" };
 
-  function mount(feedback, steps) {
+  function mount(feedback, steps, label = "図をうごかして、解き方を見る") {
     const demo = document.createElement("details");
     demo.className = "solution-demo";
     demo.innerHTML = `
-      <summary>図をうごかして、解き方を見る</summary>
+      <summary></summary>
       <div class="solution-scene"></div>
       <p class="solution-caption" role="status"></p>
       <div class="solution-controls">
@@ -18,6 +18,7 @@ const Sansu3Explanations = (() => {
         <button type="button" class="btn btn-primary btn-sm">つぎ</button>
         <span class="solution-count"></span>
       </div>`;
+    demo.querySelector("summary").textContent = label;
     const scene = demo.querySelector(".solution-scene");
     const caption = demo.querySelector(".solution-caption");
     const count = demo.querySelector(".solution-count");
@@ -63,6 +64,140 @@ const Sansu3Explanations = (() => {
       { strokeDasharray: `${length} ${length}`, strokeDashoffset: length },
       { strokeDasharray: `${length} ${length}`, strokeDashoffset: 0 }
     ], replay);
+  }
+
+  function written(a, b, sign) {
+    const places = ["一", "十", "百", "千"];
+    const digits = n => [...String(n)].reverse().map(Number);
+    const top = digits(a), bottom = digits(b);
+    const width = sign === "×" ? String(a * b).length : top.length;
+    const x = i => 37 + (width - i - 1) * 48;
+    const result = [];
+    const adjustments = Array(width).fill(null);
+    const subtracting = sign === "−";
+    const multiplying = sign === "×";
+    const baseTop = top.slice();
+    const steps = [];
+
+    function addStep(caption, column = -1) {
+      const textRow = (values, y, fill, size) => values.map((value, i) => value == null ? "" :
+        `<text x="${x(i)}" y="${y}" fill="${fill}" font-size="${size}"${y === 151 && i === column ? ' data-written-digit=""' : ''}>${value}</text>`).join("");
+      steps.push({
+        caption,
+        svg: `<svg viewBox="0 0 ${width * 48 + 28} 163" style="--solution-width:${width * 48 + 28}px">
+          ${column >= 0 ? `<rect x="${x(column) - 21}" y="29" width="42" height="128" rx="7" fill="#dbeafe"/>` : ""}
+          <g text-anchor="middle" font-weight="800">
+            ${textRow(places.slice(0, width), 22, "#475569", 14)}
+            ${textRow(adjustments, 53, "#9a3412", 17)}
+            ${textRow(baseTop, 83, "#172f52", 26)}
+            ${subtracting ? adjustments.map((value, i) => value == null ? "" :
+              `<path d="M ${x(i)-10} 86 l 20 -22" stroke="#9a3412" stroke-width="2"/>`).join("") : ""}
+            <text x="11" y="115" fill="#172f52" font-size="22">${sign}</text>
+            ${textRow(bottom, 115, "#172f52", 26)}
+            <path d="M 6 123 H ${width * 48 + 16}" stroke="#172f52" stroke-width="2"/>
+            ${textRow(result, 151, "#1d4ed8", 26)}
+          </g>
+        </svg>`,
+        play: column < 0 ? undefined : figure => figure.querySelector("[data-written-digit]")?.animate(
+          [{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], replay)
+      });
+    }
+
+    addStep(`位をそろえて ${a} と ${b} を書き、一の位から計算します。`);
+    let carry = 0;
+    for (let i = 0; i < top.length; i++) {
+      const right = multiplying ? b : (bottom[i] ?? 0);
+      const place = `${places[i]}の位`;
+      if (subtracting) {
+        let borrowed = "";
+        if (top[i] < right) {
+          let source = i + 1;
+          while (top[source] === 0) source++;
+          for (let j = source; j > i; j--) {
+            top[j] -= 1;
+            top[j - 1] += 10;
+            adjustments[j] = top[j];
+          }
+          adjustments[i] = top[i];
+          borrowed = source === i + 1
+            ? `${places[source]}の位から1くり下げて、${place}を ${top[i]} にします。`
+            : `${places[source]}の位から、間の位を通って順にくり下げ、${place}を ${top[i]} にします。`;
+        }
+        const value = top[i] - right;
+        if (i < top.length - 1 || value) result[i] = value;
+        addStep(`${borrowed}${place}は ${top[i]} − ${right} ＝ ${value}。${i === top.length - 1 && value === 0 ? "いちばん左の0は書きません。" : ""}`, i);
+      } else {
+        const current = top[i];
+        const value = (multiplying ? current * right : current + right) + carry;
+        const added = carry ? ` ＋ ${carry}` : "";
+        carry = Math.floor(value / 10);
+        result[i] = value % 10;
+        if (carry && i < top.length - 1) adjustments[i + 1] = carry;
+        if (carry && i === top.length - 1) result[i + 1] = carry;
+        const record = carry && i < top.length - 1 ? `${result[i]}を書き、左の位に${carry}をくり上げます。` : "";
+        addStep(`${place}は ${current} ${sign} ${right}${added} ＝ ${value}。${record}`, i);
+      }
+    }
+    return steps;
+  }
+
+  function seconds(minutes, rest, fromSeconds) {
+    const total = minutes * 60 + rest;
+    const width = 270, left = 14, track = 242;
+    const blocks = Array.from({ length: minutes }, (_, i) => ({ seconds: 60, start: i * 60 }));
+    blocks.push({ seconds: rest, start: minutes * 60 });
+    const early = fromSeconds ? "？秒" : `${rest}秒`;
+    const segments = result => blocks.map(({ seconds, start }, i) => {
+      const x = left + track * start / total;
+      const size = track * seconds / total;
+      const tail = i === minutes;
+      const label = tail ? (result ? `${rest}秒` : early) : (fromSeconds && result ? "1分" : "60秒");
+      return `<rect x="${x}" y="25" width="${size}" height="35" fill="${tail ? "#fef3c7" : "#dbeafe"}" stroke="#334155"/>
+        <text x="${x + size / 2}" y="${tail ? 74 : 47}">${label}</text>`;
+    }).join("");
+    const figure = result => `<svg viewBox="0 0 ${width} 77" style="--solution-width:320px">
+      <g text-anchor="middle" fill="#172f52" font-weight="800" font-size="11">${segments(result)}</g>
+    </svg>`;
+    return [
+      { svg: figure(false), caption: "60秒が1分です。60秒のまとまりに分けて考えます。" },
+      { svg: figure(true),
+        caption: fromSeconds
+          ? `${total} − 60 ＝ ${rest}。60秒は1分なので、答えは1分${rest}秒です。`
+          : `${blocks.map(block => block.seconds).join(" ＋ ")} ＝ ${total}。答えは${total}秒です。`,
+        play: svg => svg.querySelector("g").animate([{ opacity: 0.25 }, { opacity: 1 }], replay) }
+    ];
+  }
+
+  function ballBox(svg, diameter, count, horizontal) {
+    const x = 30, y = 32, size = 56;
+    const line = (x1, y1, x2, y2) =>
+      `<line data-ball-measure="" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#b91c1c" stroke-width="3"/>`;
+    const bars = horizontal ? Array.from({ length: count }, (_, i) => {
+      const start = x + i * size;
+      return line(start + 2, y + size / 2, start + size - 2, y + size / 2);
+    }).join("") : line(x + size / 2, y + 2, x + size / 2, y + size - 2);
+    const diameterLabel = `<text x="${x + size / 2 + (horizontal ? 0 : 11)}" y="${y + size / 2 - 6}"
+      text-anchor="${horizontal ? "middle" : "start"}" font-size="11" font-weight="800" fill="#9f1239">${diameter}cm</text>`;
+    const length = horizontal ? diameter * count : diameter;
+    const solved = svg.replace("？ cm", "？").replace(">？</text>", `>${length} cm</text>`);
+    const final = horizontal ? `${diameter}cm が横に ${count}つ分。${diameter} × ${count} ＝ ${length} なので、箱の横は ${length}cm です。`
+      : `箱のたてはボール1この直径と同じなので、${length}cm です。`;
+    return [
+      { svg: svg.replace("</svg>", `${bars}${diameterLabel}</svg>`), caption: "赤い線は、ボールのまん中を通る直径です。",
+        play: figure => figure.querySelectorAll("[data-ball-measure]").forEach(drawLine) },
+      { svg: solved.replace("</svg>", `${bars}${diameterLabel}</svg>`), caption: final }
+    ];
+  }
+
+  function sphereCut(svg) {
+    const face = `<svg viewBox="0 0 200 130" style="--solution-width:240px">
+      <ellipse cx="100" cy="65" rx="44" ry="44" fill="#fde68a" stroke="#b91c1c" stroke-width="2" style="transform-box:fill-box;transform-origin:center"/>
+    </svg>`;
+    return [
+      { svg, caption: "黄色い面が切り口です。ななめから見ると、細長く見えます。" },
+      { svg: face, caption: "切り口を正面から見ると円です。切る場所を変えると円の大きさが変わります。",
+        play: figure => figure.querySelector("ellipse").animate([{ transform: "scaleY(0.27)" }, { transform: "scaleY(1)" }], replay) }
+    ];
   }
 
   function numberLine(svg, start, ticks, x0, gap) {
@@ -284,5 +419,5 @@ const Sansu3Explanations = (() => {
     }));
   }
 
-  return { mount, numberLine, array, division, clock, needle, bar, equalDistance, route };
+  return { mount, written, seconds, ballBox, sphereCut, numberLine, array, division, clock, needle, bar, equalDistance, route };
 })();
