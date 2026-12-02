@@ -97,6 +97,8 @@ nav{gap:8px;padding:12px 0;background:transparent}nav button{min-height:44px;fon
 .pens,.calc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .pen-card,.calc-card{border:1px solid #ccdaca;border-radius:11px;padding:10px 12px;background:#fff;min-width:0}
 .pen-card strong,.calc-card strong{display:block;margin-bottom:4px}.pen-card svg{display:block;width:100%;height:auto;max-height:122px}
+.count-view{grid-template-columns:minmax(0,330px)}
+.count-view .pen-card svg{max-height:190px}
 .rabbit-picture{font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}
 .visual-pens{max-width:640px;width:100%}
 .visual-pen{padding:8px;text-align:center;border-radius:12px;border:1px solid var(--line);background:#fff}
@@ -108,6 +110,10 @@ nav{gap:8px;padding:12px 0;background:transparent}nav button{min-height:44px;fon
 .rate-demo{display:grid;gap:10px;max-width:640px}
 .rate-demo h3{font-size:clamp(17px,2.8vw,20px)}
 .rate-demo .rate-pen svg{width:100%;max-width:270px}
+.area-match .rate-pen svg{max-width:none}
+.pen-copy{animation:pen-copy .55s ease-out both}
+@keyframes pen-copy{from{opacity:0;transform:translateY(-12px)}}
+@media(max-width:670px){.area-match .visual-pens{grid-template-columns:minmax(0,1fr)}}
 .rate-pen .tile-result{color:var(--ink);line-height:1.3}
 .rate-pen .tile-result strong{display:block;font-size:clamp(19px,3.2vw,26px)}
 .rate-pen .tile-result small{font-size:clamp(12px,2.3vw,15px);display:block;margin-top:3px}
@@ -202,8 +208,9 @@ nav{gap:8px;padding:12px 0;background:transparent}nav button{min-height:44px;fon
 </section>
 </main>
 <footer id="teacher-tools">
-<span data-edu-feedback="kuraberareru" data-edu-title="単位量あたりの大きさ" data-edu-version="20261203-2"></span>
+<span data-edu-feedback="kuraberareru" data-edu-title="単位量あたりの大きさ" data-edu-version="20261203-3"></span>
 </footer>
+<script src="media/kuraberareru/narration.js?v=20261203-3"></script>
 <script>
 const $=i=>document.getElementById(i);
 const NM={n:'まい数',p:'ねだん',r:'うさぎの数',a:'ひろさ'},LT={c:['ア','イ','ウ'],r:['カ','キ','ク']};
@@ -238,9 +245,13 @@ const rx=c=>{const n=$('nv');n.setAttribute('class','');void n.getBoundingClient
 function cf(){const f=$('cf');f.replaceChildren();for(let i=0;i<30;i++){const e=document.createElement('i');e.style.cssText=`left:${Math.random()*100}%;background:${['#ef8a1f','#2e9e5b','#f2b705','#e8537a','#3a8fb7'][i%5]};animation-delay:${Math.random()*.5}s;animation-duration:${1.4+Math.random()}s`;f.appendChild(e)}afterEffect(()=>f.replaceChildren(),2800)}
 const ok=big=>{bp(880,.15);afterEffect(()=>bp(1320,.25),130);rx('jmp');if(big)cf()},ng=()=>{bp(220,.2,'sine');rx('shk')};
 const synth = window.speechSynthesis;
-let voiceOn = Boolean(synth && window.SpeechSynthesisUtterance);
+const canSynthesize = Boolean(synth && window.SpeechSynthesisUtterance);
+const recordings = globalThis.kuraberareruRecordings || {};
+const voicePlayer = Object.keys(recordings).length ? new Audio() : null;
+let voiceOn = Boolean(voicePlayer || canSynthesize);
 let narration = '';
 let activeSpeech = null;
+let speechRun = 0;
 const readings = {
  '1まい':'いちまい','2まい':'にまい','6まい':'ろくまい','8まい':'はちまい','10まい':'じゅうまい',
  '40円':'よんじゅうえん','120円':'ひゃくにじゅうえん','160円':'ひゃくろくじゅうえん',
@@ -262,16 +273,32 @@ function voiceStatus(message='') {
  $('sound-status').textContent=message;
  $('sound-status').hidden=!message;
 }
+function narrationParts(text) {
+ const parts=text.match(/[^。！？]+[。！？]*/g)?.map(part=>part.trim()).filter(Boolean) || [];
+ const joined=[];
+ for(let i=0;i<parts.length;i++){
+  const part=parts[i];
+  joined.push(/^(?:小屋|シール|田)[AB]。$/.test(part)&&parts[i+1]?part+' '+parts[++i]:part);
+ }
+ return joined;
+}
 function stopSpeech() {
+ speechRun++;
+ if(voicePlayer){
+  voicePlayer.onended=null;
+  voicePlayer.onerror=null;
+  voicePlayer.pause();
+ }
  activeSpeech=null;
  if(synth?.speaking || synth?.pending) synth.cancel();
 }
-function speak() {
- if(!voiceOn || !narration) return;
- stopSpeech();
- voiceStatus();
+function speakNative(text) {
+ if(!canSynthesize){
+  voiceStatus('音声を再生できませんでした。「もう一度聞く」で試せます。');
+  return;
+ }
  try {
-  const utterance = new SpeechSynthesisUtterance(yomi(narration));
+  const utterance = new SpeechSynthesisUtterance(yomi(text));
   utterance.lang='ja-JP';
   utterance.rate=.88;
   const available=synth.getVoices();
@@ -294,6 +321,33 @@ function speak() {
   activeSpeech=null;
   voiceStatus('この端末で読み上げを再生できませんでした。');
  }
+}
+function speak() {
+ if(!voiceOn || !narration) return;
+ stopSpeech();
+ voiceStatus();
+ if(!voicePlayer){speakNative(narration);return}
+ const parts=narrationParts(narration);
+ const run=speechRun;
+ function playPart(index) {
+  if(run!==speechRun || index===parts.length) return;
+  const id=Object.hasOwn(recordings,parts[index])?recordings[parts[index]]:null;
+  const fallback=()=>speakNative(parts.slice(index).join(' '));
+  if(!id){fallback();return}
+  let settled=false;
+  const finish=next=>{
+   if(run!==speechRun || settled) return;
+   settled=true;
+   voicePlayer.onended=null;
+   voicePlayer.onerror=null;
+   next();
+  };
+  voicePlayer.onended=()=>finish(()=>playPart(index+1));
+  voicePlayer.onerror=()=>finish(fallback);
+  voicePlayer.src=`media/kuraberareru/${id}.mp3`;
+  voicePlayer.play().catch(()=>finish(fallback));
+ }
+ playPart(0);
 }
 function refreshAudioButtons() {
  $('bs').textContent=`効果音 ${snd?'ON':'OFF'}`;
@@ -426,6 +480,8 @@ const density = [
  {name:'小屋A',area:6,count:9,columns:3,groups:[3,3,3,0,0,0],fill:'#e3f3df',edge:'#176247'},
  {name:'小屋B',area:4,count:8,columns:2,groups:[3,3,2,0],fill:'#fff0d7',edge:'#9a4f22'}
 ];
+const commonAreaMethod=0;
+const commonArea=12;
 const unitAreaMethod=1;
 const areaPerRabbitMethod=2;
 const penNarration=density.map(pen=>`${pen.name}は面積が${pen.area}㎡で、うさぎは${pen.count}ひき。`).join(' ');
@@ -444,8 +500,8 @@ const visualSteps=[
  {title:'同じ広さの 1マスを比べる',prompt:'うさぎが多いのは、どちらの1マス？'}
 ];
 const methods = [
- {title:'面積を12㎡にそろえる',unit:'12㎡あたり',lower:'area',target:12,
-  reading:pen=>`12わる${pen.area}は${12/pen.area}。面積を${12/pen.area}倍にすると、うさぎの数も${12/pen.area}倍。${pen.count}かける${12/pen.area}は${pen.count*12/pen.area}ひき。`,
+ {title:`面積を${commonArea}㎡にそろえる`,unit:`${commonArea}㎡あたり`,lower:'area',target:commonArea,
+  reading:pen=>`${commonArea}わる${pen.area}は${commonArea/pen.area}。面積を${commonArea/pen.area}倍にすると、うさぎの数も${commonArea/pen.area}倍。${pen.count}かける${commonArea/pen.area}は${pen.count*commonArea/pen.area}ひき。`,
   rule:'同じ面積にそろえると、うさぎの数が多いほうがこんでいます。'},
  {title:'1㎡あたりの数で比べる',unit:'1㎡あたり',lower:'area',target:1,
   reading:pen=>`1平方メートルあたりの数を何びきかとすると、その数かける${pen.area}は${pen.count}。${pen.count}わる${pen.area}は${pen.count/pen.area}ひき。`,
@@ -457,20 +513,20 @@ const methods = [
 const practice = [
  {title:'シール1まいあたりのねだん',story:'同じシールを売っています。1まいあたりのねだんが安いのはどちら？',
   labels:['シールA','シールB'],heads:['まい数','ねだん'],divisors:[6,10],totals:[180,250],divUnit:'まい',unit:'円',basis:'1まい',choose:'シールB',
-  before:'はじめに、どちらの量を1にそろえますか？',correctBasis:'まい数',wrongBasis:'ねだん',
+  before:'どちらのお店も、シール何まい分のねだんを比べる？',basisOptions:['1まい分','6まい分'],correctBasis:'1まい分',
   basisHint:'「シール1まいあたり」を求めるので、まい数を1まいにそろえます。ねだんをまい数でわりましょう。',
   hint:'合計のねだんでなく、1まいあたりのねだんが小さいほうをえらびましょう。',
   result:'25円は30円より安いので、シールBのほうがお買い得です。'},
  {title:'田1 aあたりの米のとれぐあい',story:'同じ種類の米を育てています。田の広さのわりに、米がよくとれたのはどちら？',
   labels:['田A','田B'],heads:['面積','米の重さ'],divisors:[8,12],totals:[480,660],divUnit:' a',unit:'kg',basis:'1 a',choose:'田A',
-  before:'はじめに、どちらの量を1にそろえますか？',correctBasis:'面積',wrongBasis:'米の重さ',
+  before:'同じ広さで比べよう。どちらの田も、何アール分の米を比べる？',basisOptions:['1アール分','8アール分'],correctBasis:'1アール分',
   basisHint:'「田1 aあたり」を求めるので、面積を1 aにそろえます。米の重さを面積でわりましょう。',
   hint:'1 aあたりの米の重さが大きいほうをえらびましょう。',
   result:'1 aあたり60kgとれる田Aのほうが、1 aあたり55kgの田Bよりよくとれました。'}
 ];
 const sections={intro:'くらべられるかな？',density:'こみぐあい',practice:'いろいろな単位量あたりの大きさ'};
 const progress={
- density:{step:0,visual:{phase:0,done:false,equation:false,feedback:'',wrong:false},quantities:false,method:unitAreaMethod,demoPhases:[0,0,0],revealed:new Set(),solved:new Set(),feedback:'',wrong:false},
+ density:{step:0,visual:{phase:0,done:false,equation:false,feedback:'',wrong:false},countStep:0,method:unitAreaMethod,demoPhases:[0,0,0],revealed:new Set(),solved:new Set(),feedback:'',wrong:false},
  practice:{step:0,questions:practice.map(()=>({basis:false,modelShown:false,solved:false,feedback:'',wrong:false}))}
 };
 let lesson='';
@@ -543,14 +599,19 @@ function visualDensity(state,animate) {
    `${step.title} ${step.prompt} ${readPens} ${step.button||''}`,
   extra:`ぜんぶのうさぎをマスの数で分けると、1マス分の数が分かります。 ${numbers}`};
 }
-function penPicture(pen) {
+function penPicture(pen,showTotals=true,highlightArea=false) {
  const unit=42;
- const tiles=Array.from({length:pen.area},(_,i)=>`<rect x="${4+i%pen.columns*unit}" y="${4+Math.floor(i/pen.columns)*unit}" width="${unit}" height="${unit}" fill="#faeacb" stroke="#a8753c"/>`).join('');
+ const tiles=Array.from({length:pen.area},(_,i)=>`<rect x="${4+i%pen.columns*unit}" y="${4+Math.floor(i/pen.columns)*unit}" width="${unit}" height="${unit}" fill="${highlightArea?'#e3f3df':'#faeacb'}" stroke="${highlightArea?'#176247':'#a8753c'}" stroke-width="${highlightArea?1.8:1}"/>`).join('');
  const tile=cell=>[4+cell%pen.columns*unit,4+Math.floor(cell/pen.columns)*unit];
  const rabbits=rabbitPositions(pen.groups,tile,[[11,13],[30,13],[20,31]])
   .map(({x,y})=>rabbitEmoji(x,y,15)).join('');
- return `<div class="pen-card"><strong>${pen.name}　${pen.area}㎡・${pen.count}ひき</strong><svg viewBox="0 0 135 92" aria-hidden="true">${tiles}${rabbits}</svg></div>`;
+ const totals=showTotals?`　${pen.area}㎡・${pen.count}ひき`:'';
+ return `<div class="pen-card"><strong>${pen.name}${totals}</strong><svg viewBox="0 0 135 92" role="img" aria-label="同じ広さの${pen.area}マスに、うさぎが${pen.count}ひき">${tiles}<g opacity="${highlightArea?0.5:1}">${rabbits}</g></svg></div>`;
 }
+const countChecks=[
+ {prompt:'小屋Aに、うさぎは何ひきいる？',options:['8ひき','9ひき'],answer:'9ひき',hint:'うさぎの絵を、1ひきずつ数えてみよう。'},
+ {prompt:'1マスは1㎡。小屋Aには、マスが何こある？',options:['6こ','9こ'],answer:'6こ',hint:'うさぎがいない場所も、小屋の広さです。下の段のマスも数えよう。'}
+];
 function rabbitYard(pen) {
  const unit=80, width=256, top=8, left=(width-pen.columns*unit)/2;
  const tile=(cell,height=unit)=>[left+cell%pen.columns*unit,top+Math.floor(cell/pen.columns)*height];
@@ -607,6 +668,29 @@ function areaPerRabbitPen(pen,phase,animate) {
   ${highlight?`<p class="tile-result">1ひきあたり<strong>${amount}</strong><small>${pen.area} ÷ ${pen.count} ${area===rounded?'＝':'≒'} ${rounded}</small></p>`:
    `<p>${pen.area}㎡に ${pen.count}ひき</p>`}</div>`;
 }
+function commonAreaPen(pen,phase,animate) {
+ const {unit,top,slots}=rabbitYard(pen);
+ const left=8, rows=2, width=commonArea/rows*unit;
+ const blockWidth=pen.columns*unit;
+ const copies=phase===0?1:commonArea/pen.area;
+ const tile=cell=>[left+cell%pen.columns*unit,top+Math.floor(cell/pen.columns)*unit];
+ const squares=pen.groups.map((_,cell)=>{
+  const [x,y]=tile(cell);
+  return `<rect data-square x="${x}" y="${y}" width="${unit}" height="${unit}" fill="${pen.fill}" stroke="${pen.edge}" stroke-width="1"/>`;
+ }).join('');
+ const rabbits=rabbitPositions(pen.groups,tile,slots).map(({x,y})=>rabbitEmoji(x,y,29)).join('');
+ const blocks=Array.from({length:copies},(_,i)=>`<g data-copy transform="translate(${i*blockWidth},0)"><g${animate&&i>0?` class="pen-copy" style="animation-delay:${70+(i-1)*260}ms"`:''}>
+  ${squares}<rect x="${left}" y="${top}" width="${blockWidth}" height="${unit*rows}" fill="none" stroke="${pen.edge}" stroke-width="3"/>${rabbits}</g></g>`).join('');
+ const frame=phase===2?`<rect data-common-frame x="${left}" y="${top}" width="${width}" height="${unit*rows}" fill="none" stroke="${pen.edge}" stroke-width="5"/>`:'';
+ const total=copies*pen.count;
+ const description=phase===0?`${pen.area}平方メートルに${pen.count}ひき。`:
+  `${pen.area}平方メートルに${pen.count}ひきいる小屋を${copies}つ並べた図。${commonArea}平方メートルに${total}ひき。`;
+ const caption=phase===2?`<p class="tile-result">${commonArea}㎡に<strong>${total}ひき</strong><small>${pen.count} × ${copies} ＝ ${total}</small></p>`:
+  phase===1?`<p class="tile-result">${pen.area}㎡の小屋を${copies}つ<strong>${pen.area}㎡ × ${copies} ＝ ${commonArea}㎡</strong></p>`:
+  `<p>${pen.area}㎡に ${pen.count}ひき</p>`;
+ return `<div class="visual-pen rate-pen"><h3>${pen.name}</h3>
+  <svg viewBox="0 0 ${width+2*left} 176" role="img" aria-label="${description}">${blocks}${frame}</svg>${caption}</div>`;
+}
 const ratePrompts=[
  '1マスは1㎡です。うさぎを小屋の中で動かして、ならしてみよう。',
  '点線の丸の中には、うさぎが1ひき。上と下のマスで、0.5ひき分ずつ数えます。',
@@ -618,6 +702,11 @@ const areaPerRabbitPrompts=[
  '太いわくの1ひき分を比べよう。どちらのうさぎが使える場所がせまい？'
 ];
 const densityDiagrams={
+ [commonAreaMethod]:{title:`同じ小屋を並べて${commonArea}㎡にする`,style:'area-match',draw:commonAreaPen,
+  prompts:['同じ広さで、うさぎも同じ数の小屋を、となりに並べたと考えよう。',`小屋Aは2つ、小屋Bは3つ並べると、どちらも${commonArea}㎡になります。`,
+   `太いわくは、どちらも${commonArea}㎡です。うさぎの数を比べよう。`],
+  spread:'同じ小屋を 並べる',compare:`${commonArea}㎡ずつ 見くらべる`,repeat:'もう一度並べる',reset:'もとの小屋に戻す',
+  reading:`${commonArea}平方メートルに、小屋Aは18ひき、小屋Bは24ひきです。`},
  [unitAreaMethod]:{title:'うさぎを ならして見る',draw:ratePen,prompts:ratePrompts,spread:'うさぎを ならす',compare:'1㎡ずつ 見くらべる',repeat:'もう一度ならす',
   reading:'小屋Aは1ひきと、境のうさぎの0.5ひき分で、1.5ひき。小屋Bは2ひき。'},
  [areaPerRabbitMethod]:{title:'うさぎ1ひき分の広さを見る',draw:areaPerRabbitPen,prompts:areaPerRabbitPrompts,
@@ -625,13 +714,13 @@ const densityDiagrams={
   reading:'1ひき分の広さは、小屋Aがおよそ0.67平方メートル、小屋Bが0.5平方メートルです。'}
 };
 function rateDiagram(demo,phase,animate) {
- return `<section class="rate-demo" aria-labelledby="rate-title"><h3 id="rate-title">${demo.title}</h3>
+ return `<section class="rate-demo${demo.style?' '+demo.style:''}" aria-labelledby="rate-title"><h3 id="rate-title">${demo.title}</h3>
   <div class="pens visual-pens">${density.map(pen=>demo.draw(pen,phase,animate)).join('')}</div>
   <p data-rate-summary tabindex="-1">${demo.prompts[phase]}</p>
   <div class="visual-controls answers">
    ${phase===0?`<button class="step-action" data-action="rate-spread">${demo.spread}</button>`:''}
    ${phase===1?`<button class="step-action" data-action="rate-compare">${demo.compare}</button>`:''}
-   ${phase>0?`<button data-action="rate-spread">${demo.repeat}</button><button data-action="rate-reset">もとの場所に戻す</button>`:''}
+   ${phase>0?`<button data-action="rate-spread">${demo.repeat}</button><button data-action="rate-reset">${demo.reset||'もとの場所に戻す'}</button>`:''}
   </div></section>`;
 }
 function numberLinePanel(pen,method,revealed) {
@@ -692,11 +781,12 @@ function densityLesson(state,animate) {
  let story;
  let html;
  if(state.step===1){
-  const prompt='1マスが1㎡です。面積もうさぎの数もちがうとき、何をもとに こみぐあいを考えますか？';
-  story=penNarration+' '+prompt;
-  html=`<h2>面積も数もちがう小屋</h2><div class="pens">${density.map(penPicture).join('')}</div>
-   <p class="question">${prompt}</p>
-   ${answerButtons(['うさぎの数だけ','面積だけ','面積と うさぎの数'],'quantity',state.quantities?'面積と うさぎの数':'')}`;
+  const check=countChecks[state.countStep];
+  story=check?check.prompt:penNarration+' 同じ広さにそろえると、比べられそうだね。';
+  html=`<h2>${check?'小屋Aを数えてみよう':'面積も数もちがう小屋'}</h2>
+   <div class="pens visual-pens${check?' count-view':''}">${check?penPicture(density[0],false,state.countStep===1):density.map(pen=>penPicture(pen)).join('')}</div>
+   ${check?`<p class="question">${check.prompt}</p>${answerButtons(check.options,'count-check','')}`:
+    '<p class="question">同じ広さにそろえると、比べられそうだね。</p>'}<div data-feedback-slot></div>`;
  } else {
   const method=methods[state.method];
   const demo=densityDiagrams[state.method], phase=state.demoPhases[state.method];
@@ -751,7 +841,7 @@ function practiceLesson(step,state,animate) {
  const problem=practice[step];
  let story=problem.story+' '+problem.labels.map((label,i)=>`${label}は${problem.divisors[i]}${problem.divUnit}で、${problem.totals[i]}${problem.unit}。`).join(' ');
  let html=`<h2>${problem.title}</h2><p>${problem.story}</p>${table(problem.labels,problem.heads,[problem.divisors.map(value=>value+problem.divUnit),problem.totals.map(value=>value+problem.unit)])}
- <p class="question">${problem.before}</p>${answerButtons(problem.heads,'basis',state.basis?problem.correctBasis:'')}`;
+ <p class="question">${problem.before}</p>${answerButtons(problem.basisOptions,'basis',state.basis?problem.correctBasis:'')}`;
  if(state.basis){
   const equations=problem.totals.map((value,i)=>`${value} ÷ ${problem.divisors[i]} ＝ ${value/problem.divisors[i]}${problem.unit}`);
   const model=practiceDiagram(problem,equations,step===0,state.modelShown,animate);
@@ -781,9 +871,10 @@ function renderActivity(animate=false) {
  feedback.textContent=activeState.feedback;
  $('pg').textContent=`場面 ${step+1} / ${isDensity?3:2}`;
  $('bk').disabled=step===0;
- $('nx').disabled=visual?!visual.done:isDensity?(step===1?!state.quantities:!state.solved.has(unitAreaMethod)):!state.solved;
+ $('nx').disabled=visual?!visual.done:isDensity?(step===1?state.countStep<countChecks.length:!state.solved.has(unitAreaMethod)):!state.solved;
  $('nx').textContent=visual?'つぎの小屋を比べる →':step<(isDensity?2:1)?'つぎへ →':isDensity?'いろいろな比べ方へ →':'目次へ →';
  narration=visual&&visual.done?visual.feedback+' '+story:story+' '+activeState.feedback;
+ if(isDensity && step===1 && !state.wrong) narration=state.feedback+' '+story;
  const bridge=$('activity').querySelector('.visual-bridge');
  if(bridge){
   const visualSummary=narration;
@@ -857,12 +948,14 @@ $('activity').onclick=event=>{
     ?`${visualPens.map(pen=>`${pen.name}は1マスに${pen.perTile}ひき`).join('、')}。${crowdedPen.name}のほうが こんでいます。`
     :'太いわくの中を見て、うさぎの数を数えてみよう。');
    break;
-  case 'quantity':
-   densityState.quantities=value==='面積と うさぎの数';
-   toggleState(densityState,!densityState.quantities,densityState.quantities
-    ?'そのとおり。2つの量のうち、どちらかをそろえて比べよう。'
-    :value==='うさぎの数だけ'?'数が多くても、小屋が広かったらどうかな？ 面積も見てみよう。':'面積が小さくても、うさぎが少なかったらどうかな？ 数も見てみよう。');
+  case 'count-check': {
+   const check=countChecks[densityState.countStep];
+   if(value===check.answer){
+    densityState.countStep++;
+    toggleState(densityState,false,densityState.countStep===1?'うさぎは9ひきだね。':'マスが6こだから、広さは6㎡だね。');
+   }else toggleState(densityState,true,check.hint);
    break;
+  }
   case 'method':
    densityState.method=Number(value);
    toggleState(densityState,false,'');
