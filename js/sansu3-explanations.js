@@ -200,8 +200,28 @@ const Sansu3Explanations = (() => {
     ];
   }
 
+  function numberGroups(number) {
+    const digits = String(number);
+    return `<div class="big-number-groups">
+      <div>万のまとまり<strong>${digits.slice(0, -4)}</strong></div>
+      <div>万より小さい数<strong>${digits.slice(-4)}</strong></div>
+    </div>`;
+  }
+
+  function placeTable(value) {
+    const digits = String(value).padStart(8, " ");
+    const places = ["千", "百", "十", "一"];
+    const headings = [...places, ...places].map((place, i) =>
+      `<th scope="col" aria-label="${place}${i < 4 ? "万" : ""}の位">${place}${i < 4 ? "<br>万" : ""}</th>`).join("");
+    const cells = [...digits].map(digit => `<td>${digit}</td>`).join("");
+    return `<table class="big-number-places">
+      <caption>位取り表</caption>
+      <thead><tr>${headings}</tr></thead>
+      <tbody><tr>${cells}</tr></tbody>
+    </table>`;
+  }
+
   function numberLine(svg, start, ticks, x0, gap) {
-    const format = n => n.toLocaleString("ja-JP");
     function mark(count) {
       const end = x0 + count * gap;
       return svg.replace("</svg>", `
@@ -209,8 +229,8 @@ const Sansu3Explanations = (() => {
         </svg>`);
     }
     return [
-      { svg: mark(10), caption: `${format(start)}から${format(start + 10000)}までが10めもりなので、1めもりは 1,000 です。` },
-      { svg: mark(ticks), caption: `赤い矢印までは ${ticks}めもり。1,000ずつ ${ticks}こ分進むので、${format(start)} ＋ ${format(ticks * 1000)} ＝ ${format(start + ticks * 1000)} です。`,
+      { svg: mark(10), caption: `${start}から${start + 10000}までが10めもりなので、1めもりは1000です。` },
+      { svg: mark(ticks), caption: `赤い矢印までは${ticks}めもり。1000ずつ${ticks}こ分進むので、${start} ＋ ${ticks * 1000} ＝ ${start + ticks * 1000} です。`,
         play: figure => drawLine(figure.querySelector("[data-count-line]")) }
     ];
   }
@@ -419,5 +439,5 @@ const Sansu3Explanations = (() => {
     }));
   }
 
-  return { mount, written, seconds, ballBox, sphereCut, numberLine, array, division, clock, needle, bar, equalDistance, route };
+  return { mount, written, seconds, ballBox, sphereCut, numberGroups, placeTable, numberLine, array, division, clock, needle, bar, equalDistance, route };
 })();
