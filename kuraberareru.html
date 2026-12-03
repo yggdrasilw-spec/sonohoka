@@ -81,7 +81,14 @@ h1,h2,h3,p{margin:0}h1{line-height:1.2}h2{line-height:1.35}
 #intro-data{display:none;padding:9px 12px;background:#fff5e4;gap:7px;flex-wrap:wrap;font-size:14px}
 #pn{padding:13px 16px;gap:12px}#nv{width:65px;height:65px}#msg{font-size:clamp(17px,2.5vw,22px)}
 #ch button,.answers button,.method-picker button,.step-action{font:inherit;font-size:16px;font-weight:700;padding:8px 13px;min-height:44px;border:1px solid var(--g);border-radius:9px;background:#fff;color:var(--g)}
-.answers button:hover,.method-picker button:hover,#ch button:hover{background:#e8f4e8}
+.answers button:hover,.method-picker button:hover,#ch button:hover,.density-example:hover{background:#e8f4e8}
+.density-example{font:inherit;font-weight:700;min-height:44px;padding:8px 13px;border:1px solid var(--g);border-radius:9px;background:#fff;color:var(--g)}
+#density-example-dialog{width:min(960px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--pn);color:var(--ink)}
+#density-example-dialog::backdrop{background:#14271fbb}
+.density-example-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.density-example-heading h2{font-size:clamp(16px,3vw,22px);line-height:1.35}
+.density-example-heading button{white-space:nowrap}
+#density-example-dialog img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 110px);margin:auto}
 .answers button[aria-pressed="true"],.method-picker button[aria-pressed="true"],.step-action{background:var(--g);color:#fff}
 #sound-status{width:min(1060px,calc(100% - 32px));margin:8px auto 0;font-size:14px;color:#743c19}
 nav{gap:8px;padding:12px 0;background:transparent}nav button{min-height:44px;font-size:16px;padding:8px 14px;border-radius:9px}
@@ -207,8 +214,16 @@ nav{gap:8px;padding:12px 0;background:transparent}nav button{min-height:44px;fon
 <nav aria-label="学習内の移動"><button id="bk">← もどる</button><button id="nx">つぎへ →</button></nav>
 </section>
 </main>
+<dialog id="density-example-dialog" aria-labelledby="density-example-title">
+ <div class="density-example-heading">
+  <h2 id="density-example-title">こんでいる・すいている</h2>
+  <form method="dialog"><button type="submit" class="step-action" autofocus>とじる</button></form>
+ </div>
+ <img src="media/kuraberareru/crowded-and-empty-trains.jpg" width="1280" height="714" loading="lazy"
+  alt="同じ広さの電車。左は人が多くてこんでいる。右は人が少なくてすいている。">
+</dialog>
 <footer id="teacher-tools">
-<span data-edu-feedback="kuraberareru" data-edu-title="単位量あたりの大きさ" data-edu-version="20261203-3"></span>
+<span data-edu-feedback="kuraberareru" data-edu-title="単位量あたりの大きさ" data-edu-version="20261203-4"></span>
 </footer>
 <script src="media/kuraberareru/narration.js?v=20261203-3"></script>
 <script>
@@ -224,6 +239,7 @@ const SC=[
 {k:'r',lb:'②-1',pr:[0,1],sh:'a',cm:'r',w:1,R:['キのほうが 1ひき おおい','カのほうが 1ひき おおい'],G:'ひろさは ぴったり おなじ',D:'うさぎの数は 1ひき ちがう'},
 {k:'r',lb:'②-2',pr:[1,2],sh:'r',cm:'a',w:2,R:['クのほうが せまい','キのほうが せまい'],G:'うさぎの数は おなじ 6ひき',D:'ひろさは しゃせんの ぶんだけ ちがう'}];
 const SR=[SC[0],SC[1],{m:1,k:'c'},SC[2],SC[3],{m:2,k:'r'},{e:1,k:'c'}];
+const densityExampleButton='<button type="button" class="density-example" data-action="density-example" aria-haspopup="dialog" aria-controls="density-example-dialog">電車の絵で見る</button>';
 let cur=0,ph=0,ht=0,ev=0,dc=-1,snd=true,ac;
 let introFeedback='';
 const completedIntro = new Set();
@@ -322,12 +338,11 @@ function speakNative(text) {
   voiceStatus('この端末で読み上げを再生できませんでした。');
  }
 }
-function speak() {
- if(!voiceOn || !narration) return;
+function speak(parts=narrationParts(narration)) {
+ if(!voiceOn || !parts.length) return;
  stopSpeech();
  voiceStatus();
- if(!voicePlayer){speakNative(narration);return}
- const parts=narrationParts(narration);
+ if(!voicePlayer){speakNative(parts.join(' '));return}
  const run=speechRun;
  function playPart(index) {
   if(run!==speechRun || index===parts.length) return;
@@ -348,6 +363,26 @@ function speak() {
   voicePlayer.play().catch(()=>finish(fallback));
  }
  playPart(0);
+}
+function updateNarration(text, mode='full') {
+ const previous=narrationParts(narration);
+ narration=text.trim();
+ if(mode==='silent'){
+  stopSpeech();
+  voiceStatus();
+  return;
+ }
+ const parts=narrationParts(narration);
+ if(mode==='full'){
+  speak(parts);
+  return;
+ }
+ const added=parts.filter(part=>!previous.includes(part));
+ if(added.length) speak(added);
+ else if(previous.length!==parts.length || previous.some((part,index)=>part!==parts[index])){
+  stopSpeech();
+  voiceStatus();
+ }
 }
 function refreshAudioButtons() {
  $('bs').textContent=`効果音 ${snd?'ON':'OFF'}`;
@@ -411,7 +446,7 @@ function draw(){
  $('st').setAttribute('aria-label',labels.join('。'));
  $('intro-data').innerHTML=labels.map(label => '<span>'+label+'</span>').join('');
 }
-function ui(){
+function ui(narrationMode='full'){
  const sc=SR[cur],S=sc.pr?sc:null,k=sc.k,A=S&&LT[k][S.pr[0]],B=S&&LT[k][S.pr[1]];
  let m='',c='';
  const q2=q=>`<span class="${q==S.sh?'g':'o'}">${NM[q]}</span>`,Q=k=='c'?'どっちが おとくかな？':'どっちが こんでいるかな？';
@@ -430,6 +465,7 @@ function ui(){
  else if(sc.m)m=sc.m==1?'アより イが、イより ウが おとくだね。<br>いちばん おとくなのは <span class="g">ウ</span>！':'カより キが、キより クが こんでいるね。<br>いちばん こんでいるのは <span class="g">ク</span>！';
  else{m='どちらか 1つが そろうと、くらべられたね。<br>では <b>アとウ</b>は？ まい数も ねだんも ちがうよ。くらべられるかな？ どうすれば くらべられるか、みんなで かんがえてみよう！';
   c='<button id="re">導入をはじめから</button>'}
+ if(sc===SC[2] && ph>0) c+=densityExampleButton;
  $('msg').innerHTML=m;$('ch').innerHTML=c;
  $('intro-feedback').hidden=!introFeedback;
  $('intro-feedback').textContent=introFeedback;
@@ -438,16 +474,15 @@ function ui(){
  $('nx').textContent=sc.e?'こみぐあいへ →':'つぎへ →';
  $('pg').textContent=`場面 ${cur+1} / ${SR.length}`;
  draw();
- narration=(m.replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,'')+' '+introFeedback).trim();
- speak();
+ updateNarration(m.replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,'')+' '+introFeedback,narrationMode);
 }
-function go(n){
+function go(n,narrationMode='full'){
  clearEffects();
  cur=n;ph=completedIntro.has(n)?3:0;ht=0;ev=ph===3?1:0;introFeedback='';
- ui();
+ ui(narrationMode);
 }
 function renderIntroAnswer() {
- ui();
+ ui('new');
  if($('ch').firstElementChild) $('ch').firstElementChild.focus();
  else $('nx').focus();
 }
@@ -460,7 +495,8 @@ function chooseIntroItem(i){
  renderIntroAnswer();
 }
 $('ch').onclick=e=>{const b=e.target.closest('button');if(!b)return;const S=SR[cur];
- if(b.id=='re'){completedIntro.clear();dc=-1;go(0);$('lesson-name').focus();return}
+ if(b.dataset.action==='density-example'){$('density-example-dialog').showModal();return}
+ if(b.id=='re'){completedIntro.clear();dc=-1;go(0,'silent');$('lesson-name').focus();return}
  if(b.dataset.i){chooseIntroItem(Number(b.dataset.i));return}
  clearEffects();
  if(b.id=='ev'){ev=1;introFeedback='';renderIntroAnswer();return}
@@ -592,6 +628,7 @@ function visualDensity(state,animate) {
   <p>${pen.total}ひき ÷ ${pen.groups.length}マス ＝ ${pen.perTile}ひき</p>
   <small>ぜんぶのうさぎ ÷ マスの数 ＝ 1マス分のうさぎ</small></div>`).join('')}</div></details>`:'';
  return {html:`<h2>${step.title}</h2><p class="visual-question">${step.prompt}</p>
+  ${phase===0?`<div>${densityExampleButton}</div>`:''}
   <div class="pens visual-pens">${visualPens.map(pen=>visualPen(pen,phase,animate)).join('')}</div>
   ${controls}<div data-feedback-slot></div>${bridge}
   ${phase>0?`<div class="visual-controls answers">${phase===2?'<button data-action="visual-repeat">もう一度ならす</button>':''}<button data-action="visual-back">図を1つもどす</button><button data-action="visual-restart">図をはじめから</button></div>`:''}`,
@@ -856,7 +893,7 @@ function toggleState(state, wrong, feedback){
  state.wrong=wrong;
  state.feedback=feedback;
 }
-function renderActivity(animate=false) {
+function renderActivity(animate=false,narrationMode='full') {
  const isDensity=lesson==='density';
  const {step}=progress[lesson];
  const state=isDensity?progress.density:progress.practice.questions[step];
@@ -873,23 +910,22 @@ function renderActivity(animate=false) {
  $('bk').disabled=step===0;
  $('nx').disabled=visual?!visual.done:isDensity?(step===1?state.countStep<countChecks.length:!state.solved.has(unitAreaMethod)):!state.solved;
  $('nx').textContent=visual?'つぎの小屋を比べる →':step<(isDensity?2:1)?'つぎへ →':isDensity?'いろいろな比べ方へ →':'目次へ →';
- narration=visual&&visual.done?visual.feedback+' '+story:story+' '+activeState.feedback;
- if(isDensity && step===1 && !state.wrong) narration=state.feedback+' '+story;
+ let nextNarration=visual&&visual.done?visual.feedback+' '+story:story+' '+activeState.feedback;
+ if(isDensity && step===1 && !state.wrong) nextNarration=state.feedback+' '+story;
  const bridge=$('activity').querySelector('.visual-bridge');
  if(bridge){
-  const visualSummary=narration;
-  if(bridge.open) narration+=' '+extra;
+  const visualSummary=nextNarration;
+  if(bridge.open) nextNarration+=' '+extra;
   bridge.addEventListener('toggle',()=>{
    if(!bridge.isConnected || visual.equation===bridge.open) return;
    visual.equation=bridge.open;
-   narration=visualSummary+(bridge.open?' '+extra:'');
-   if(bridge.open) speak();
+   updateNarration(visualSummary+(bridge.open?' '+extra:''),'new');
   });
  }
  if(isDensity && step===2 && state.method===unitAreaMethod && state.solved.has(unitAreaMethod)){
-  narration+=' 1平方メートルあたりのうさぎの数や、いっぴきあたりの面積のように、ふたつの量を組み合わせて表した大きさを、単位量あたりの大きさといいます。';
+  nextNarration+=' 1平方メートルあたりのうさぎの数や、いっぴきあたりの面積のように、ふたつの量を組み合わせて表した大きさを、単位量あたりの大きさといいます。';
  }
- speak();
+ updateNarration(nextNarration,narrationMode);
 }
 function openLesson(name) {
  clearEffects();
@@ -918,12 +954,14 @@ $('activity').onclick=event=>{
  const button=event.target.closest('button');
  if(!button) return;
  const {action,value}=button.dataset;
+ if(action==='density-example'){$('density-example-dialog').showModal();return}
  const densityState=progress.density;
  const visual=densityState.visual;
  const step=progress.practice.step;
  const practiceState=progress.practice.questions[step];
  let focus;
  let animate=false;
+ let narrationMode='new';
  switch(action){
   case 'visual-next':
    visual.phase++;
@@ -935,6 +973,7 @@ $('activity').onclick=event=>{
    break;
   case 'visual-back':
   case 'visual-restart':
+   narrationMode='silent';
    visual.phase=action==='visual-restart'?0:visual.phase-1;
    visual.done=false;
    visual.equation=false;
@@ -970,6 +1009,7 @@ $('activity').onclick=event=>{
    focus='[data-rate-summary]';
    break;
   case 'rate-reset':
+   narrationMode='silent';
    densityState.demoPhases[densityState.method]=0;
    focus='[data-action="rate-spread"]';
    break;
@@ -996,6 +1036,7 @@ $('activity').onclick=event=>{
    focus='[data-practice-summary]';
    break;
   case 'practice-model-reset':
+   narrationMode='silent';
    practiceState.modelShown=false;
    focus='[data-action="practice-model"]';
    break;
@@ -1004,7 +1045,7 @@ $('activity').onclick=event=>{
    toggleState(practiceState,!practiceState.solved,practiceState.solved?practice[step].result:practice[step].hint);
    break;
  }
- renderActivity(animate);
+ renderActivity(animate,narrationMode);
  const replacement=Array.from($('activity').querySelectorAll('button')).find(next=>next.dataset.action===action&&next.dataset.value===value);
  (focus?$('activity').querySelector(focus):!$('activity-feedback').hidden?$('activity-feedback'):replacement)?.focus();
 };
@@ -1040,9 +1081,9 @@ $('bv').onclick=()=>{
  if(voiceOn) speak();
  else{stopSpeech();voiceStatus()}
 };
-$('listen').onclick=speak;
+$('listen').onclick=()=>speak();
 document.addEventListener('keydown',event=>{
- if(!lesson || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+ if(!lesson || $('density-example-dialog').open || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
     event.target.closest('button,input,select,textarea,summary,[contenteditable]')) return;
  if(event.key==='ArrowRight') $('nx').click();
  if(event.key==='ArrowLeft') $('bk').click();
