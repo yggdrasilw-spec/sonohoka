@@ -93,8 +93,19 @@ async function checkNakama(page) {
 }
 
 async function checkWago(page, exhaustive) {
-  await page.evaluate(() => { window.spoken=[];speechSynthesis.speak=u=>spoken.push(u.text); });
+  const audio = () => page.evaluate(() => ({
+    src: narration.getAttribute('src'), paused: narration.paused, error: narration.error?.code
+  }));
+  const waitForAudio = async text => {
+    const clip = await page.evaluate(text => window.WAGO_AUDIO[text], text);
+    assert.ok(clip, text);
+    await page.waitForFunction(file => narration.src.endsWith('/' + file) && narration.currentTime > 0, clip);
+    assert.equal((await audio()).error, undefined, text);
+  };
+  await page.locator('#sp').click();
+  await waitForAudio(await page.evaluate(() => titleNarration));
   await page.locator('[data-m=s]').click();
+  assert((await audio()).paused);
   const slides = await page.locator('#slide option').count();
   for (let i=0;i<slides;i++) {
     await page.locator('#slide').selectOption(String(i));
@@ -105,23 +116,28 @@ async function checkWago(page, exhaustive) {
   await page.locator('#slide').selectOption('6');
   assert.match(await page.locator('#bd').innerText(), /ドリンクを オーダーする/);
   await page.locator('#sp').click();
-  assert.match(await page.evaluate(()=>spoken.pop()), /ドリンクを オーダーする/);
+  await waitForAudio(await page.evaluate(() => S[6].s));
   await page.locator('#hm').click();
   await page.locator('[data-k=b]').click();
   await page.evaluate(() => { Q2=[C[15]];show(); });
+  await page.locator('#sp').click();
+  await waitForAudio(await page.evaluate(() => questionNarration(C[15], true)));
+  const sceneAudio = (await audio()).src;
   await page.locator('[data-t=g]').click();
   assert.match(await page.locator('#fb').innerText(), /場面に 合う/);
   await page.locator('#bk').click();
   await page.waitForTimeout(400);
-  assert.deepEqual(await page.evaluate(()=>spoken), []);
+  assert.deepEqual(await audio(), { src: sceneAudio, paused: true, error: undefined });
   await page.locator('[data-k=a]').click();
   await page.evaluate(()=>{Q2=[Q[0],Q[1]];show();});
+  await page.locator('#sp').click();
+  await waitForAudio('やま');
   for (const [word, note] of [['山','漢字で 書いても'],['空','日本で むかしから']]) {
     await page.locator('[data-t=w]').click();
     assert.match(await page.locator('#fb').innerText(), new RegExp(word));
     assert.match(await page.locator('#fb').innerText(), new RegExp(note));
-    await page.waitForFunction(()=>spoken.length>0);
-    const speech=await page.evaluate(()=>spoken.pop());
+    const speech=await page.evaluate(()=>feedbackNarration(typeExplanation(Q2[qi]), true));
+    await waitForAudio(speech);
     assert.match(speech,new RegExp(note));
     if(word==='空'){
       assert.doesNotMatch(await page.locator('#fb').innerText(), /山/);
@@ -147,7 +163,7 @@ async function checkWago(page, exhaustive) {
   assert.equal(await page.locator('.result-review li:visible').count(),15);
   await page.locator('#nx').click();
   assert(await page.locator('#nx').isDisabled());
-  assert.deepEqual(await page.evaluate(()=>spoken), []);
+  assert((await audio()).paused);
   await page.locator('#bk').click();
   await page.locator('[data-k=b]').click();
   for(let n=0;n<6;n++){
