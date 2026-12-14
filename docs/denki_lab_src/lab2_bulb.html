@@ -1,0 +1,2382 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>💡 豆電球のひみつラボ（内部構造・側面と下面・ソケット＆自由配線実験）</title>
+  <style>
+    :root {
+      --bg-mat-deep: #0e241e;
+      --ui-bg: #f8fafc;
+      --card-bg: #ffffff;
+      --border: #cbd5e1;
+      --text-main: #0f172a;
+      --text-sub: #475569;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: "BIZ UDPGothic", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Meiryo", system-ui, sans-serif;
+      background: var(--bg-mat-deep);
+      color: var(--text-main);
+    }
+
+    ruby rt {
+      font-size: 0.58em;
+      color: #475569;
+      font-weight: 700;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 上部ヘッダーバー */
+    .top-header {
+      background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+      border-bottom: 2px solid var(--border);
+      padding: 5px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      z-index: 20;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 900;
+      font-size: 0.96rem;
+      color: #0f172a;
+      white-space: nowrap;
+    }
+
+    .grade-badge {
+      background: #fef3c7;
+      color: #92400e;
+      border: 1.5px solid #f59e0b;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 0.68rem;
+      font-weight: 800;
+    }
+
+    .preset-bar, .view-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1.5px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      font-family: inherit;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 5px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: transform 0.08s ease, background-color 0.15s ease, border-color 0.15s ease;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+      touch-action: manipulation;
+    }
+
+    .btn:hover { background: #f8fafc; border-color: #94a3b8; }
+    .btn:active { transform: scale(0.97); }
+
+    .btn-preset { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+    .btn-preset:hover { background: #dbeafe; }
+    .btn-preset.active { background: #2563eb; border-color: #1d4ed8; color: #ffffff; }
+
+    .btn-preset.danger { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+    .btn-preset.danger.active { background: #dc2626; border-color: #b91c1c; color: #ffffff; }
+
+    .btn-preset.socket-p { background: #ecfdf5; border-color: #6ee7b7; color: #047857; }
+    .btn-preset.socket-p.active { background: #059669; border-color: #047857; color: #ffffff; }
+
+    .btn-toggle.active {
+      background: #0f766e;
+      border-color: #0d9488;
+      color: #ffffff;
+    }
+
+    /* メインワークスペース（左サイドバー ＋ 中央SVGステージ） */
+    .workspace {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      position: relative;
+    }
+
+    .sidebar {
+      width: 248px;
+      max-width: 42vw;
+      background: var(--ui-bg);
+      border-right: 2px solid var(--border);
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow-y: auto;
+      scrollbar-width: auto;
+      scrollbar-color: #94a3b8 #e2e8f0;
+      z-index: 15;
+      box-shadow: 2px 0 8px rgba(0, 0, 0, 0.15);
+    }
+
+    .panel-card {
+      background: var(--card-bg);
+      border: 1.5px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 5px 7px;
+      flex: none;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+
+    .panel-title {
+      font-size: 0.72rem;
+      font-weight: 900;
+      color: #334155;
+      margin-bottom: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .mode-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+
+    .mode-btn {
+      flex-direction: column;
+      justify-content: center;
+      text-align: center;
+      padding: 3px 4px;
+      font-size: 0.72rem;
+      border-width: 2px;
+      line-height: 1.2;
+    }
+    .mode-btn.active { background: #eff6ff; border-color: #2563eb; color: #1d4ed8; }
+    .mode-btn.cut-mode.active { background: #fef2f2; border-color: #dc2626; color: #b91c1c; }
+
+    .color-swatches {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .swatch-btn {
+      flex: 1;
+      height: 22px;
+      border-radius: 7px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      font-size: 0.68rem;
+      font-weight: 800;
+      color: #ffffff;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+    }
+    .swatch-btn.active {
+      border-color: #0f172a;
+      transform: scale(1.05);
+      box-shadow: 0 0 0 2px #ffffff, 0 0 0 3.5px #2563eb;
+    }
+
+    .action-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .btn-socket-main {
+      background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+      border-color: #047857;
+      color: #ffffff;
+      justify-content: center;
+      padding: 5px 8px;
+      font-size: 0.75rem;
+    }
+    .btn-socket-main.attached {
+      background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+      border-color: #b45309;
+    }
+
+    /* 実験ミッションチェックリスト */
+    .mission-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .mission-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 5px;
+      border-radius: 7px;
+      border: 1px dashed #cbd5e1;
+      background: #f8fafc;
+      font-size: 0.66rem;
+      font-weight: 800;
+      color: #475569;
+      line-height: 1.25;
+      transition: all 0.2s ease;
+    }
+    .mission-item.done {
+      border-style: solid;
+      border-color: #22c55e;
+      background: #f0fdf4;
+      color: #166534;
+    }
+    .mission-check {
+      font-size: 0.85rem;
+      flex-shrink: 0;
+    }
+
+    .hint-box {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-radius: 8px;
+      padding: 5px 7px;
+      font-size: 0.66rem;
+      line-height: 1.32;
+      flex: none;
+      color: #78350f;
+    }
+
+    /* 中央SVGステージ */
+    .stage-wrap {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      background: radial-gradient(circle at 52% 48%, #1d473b 0%, #0f2922 100%);
+      touch-action: none;
+    }
+
+    #lab-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    .stage-wrap.mode-cut #lab-svg {
+      cursor: crosshair;
+    }
+
+    /* ショート警告バナー */
+    .short-banner {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(90deg, #991b1b, #dc2626, #991b1b);
+      color: #ffffff;
+      border: 2px solid #fef08a;
+      border-radius: 12px;
+      padding: 7px 14px;
+      font-weight: 900;
+      font-size: 0.82rem;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 6px 20px rgba(220, 38, 38, 0.6);
+      z-index: 15;
+      animation: pulseWarn 0.6s infinite alternate;
+      white-space: nowrap;
+      max-width: 95%;
+    }
+    .short-banner.visible { display: flex; }
+
+    @keyframes pulseWarn {
+      from { transform: translateX(-50%) scale(0.98); }
+      to   { transform: translateX(-50%) scale(1.02); }
+    }
+
+    .canvas-tip {
+      position: absolute;
+      bottom: 8px;
+      right: 10px;
+      background: rgba(15, 23, 42, 0.78);
+      color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 0.7rem;
+      pointer-events: none;
+    }
+
+    /* 下部ステータスバー */
+    .bottom-bar {
+      background: #ffffff;
+      border-top: 2px solid var(--border);
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      z-index: 20;
+      min-height: 46px;
+    }
+
+    .status-pill {
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 900;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .status-pill.lit    { background: #dcfce7; color: #166534; border: 1.5px solid #22c55e; }
+    .status-pill.short  { background: #fee2e2; color: #991b1b; border: 1.5px solid #ef4444; }
+    .status-pill.off    { background: #f1f5f9; color: #475569; border: 1.5px solid #cbd5e1; }
+
+    .status-explain {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.38;
+      flex: 1;
+    }
+
+    /* SVGインタラクション装飾 */
+    .terminal-hit { cursor: crosshair; }
+    .terminal-ring { transition: r 0.12s ease, stroke-width 0.12s ease; }
+    .terminal-group:hover .terminal-ring,
+    .terminal-group.snap-target .terminal-ring {
+      r: 14;
+      stroke-width: 3.5;
+    }
+
+    .battery-body { cursor: grab; }
+    .battery-body:active { cursor: grabbing; }
+
+    .wire-group { cursor: pointer; }
+    .mode-cut .wire-group:hover .wire-hover-halo {
+      stroke: rgba(239, 68, 68, 0.58);
+      stroke-width: 18;
+    }
+
+    @keyframes overheatPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.035); }
+    }
+    .overheat-shake { animation: overheatPulse 0.45s ease-in-out infinite; }
+
+    ruby { line-height: 1; ruby-align: start; }
+    ruby rt { font-size: 0.58em; font-weight: 700; line-height: 1; }
+    /* 電流の矢印・ラベル・トーストはクリックを奪わない（電池中心のクリック対策） */
+    #layer-particles, #layer-labels, #layer-fx { pointer-events: none; }
+    .sidebar-scroll-hint {
+      position: sticky; bottom: 0; flex: none; text-align: center;
+      background: #fef3c7; color: #92400e; border: 1.5px solid #f59e0b;
+      border-radius: 999px; font-size: 0.68rem; font-weight: 800;
+      padding: 3px 6px; display: none;
+    }
+    .sidebar-scroll-hint.visible { display: block; }
+
+    @media (max-height: 760px) {
+      .top-header { padding: 3px 8px; gap: 3px; }
+      .brand { font-size: 0.88rem; }
+      .grade-badge { display: none; }
+      .btn { font-size: 0.66rem; padding: 2px 5px; }
+      .sidebar { gap: 5px; padding: 5px; }
+      .panel-title { font-size: 0.68rem; margin-bottom: 3px; }
+      .mode-btn { flex-direction: row; padding: 4px 3px; }
+      .swatch-btn { height: 19px; }
+      .mission-item { padding: 2px 5px; font-size: 0.62rem; line-height: 1.2; }
+      .mission-list { gap: 3px; }
+      .hint-box { font-size: 0.62rem; line-height: 1.28; padding: 4px 6px; }
+    }
+    @media (max-width: 860px) {
+      .sidebar { width: 195px; padding: 6px; }
+      .btn { padding: 4px 6px; font-size: 0.68rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ===================================================================
+         上部ヘッダーバー
+         =================================================================== -->
+    <header class="top-header">
+      <div class="brand">
+        <span>💡 <ruby>豆電球<rt>まめでんきゅう</rt></ruby>のひみつラボ</span>
+        <span class="grade-badge">理科3年 電気の通り道</span>
+      </div>
+
+      <!-- 6つの実験プリセット -->
+      <div class="preset-bar" aria-label="実験プリセット">
+        <button class="btn btn-preset active" data-preset="free">🧪 自由実験（銅線＆直接つなぎ）</button>
+        <button class="btn btn-preset" data-preset="two_wires">✅ せいかい：<ruby>銅線<rt>どうせん</rt></ruby>2本（<ruby>側面<rt>そくめん</rt></ruby>と<ruby>下面<rt>かめん</rt></ruby>）</button>
+        <button class="btn btn-preset" data-preset="one_wire_direct">💡 教科書定番：<ruby>銅線<rt>どうせん</rt></ruby>1本＋直接くっつけ</button>
+        <button class="btn btn-preset danger" data-preset="short_side">⚠️ しっぱい：<ruby>側面<rt>そくめん</rt></ruby>どうし（ショート）</button>
+        <button class="btn btn-preset" data-preset="insulator">🚫 しっぱい：黒い<ruby>絶縁体<rt>ぜつえんたい</rt></ruby>（つかない）</button>
+        <button class="btn btn-preset socket-p" data-preset="socket_lit">🔌 ソケットをつけた回路</button>
+      </div>
+
+      <!-- 表示切替トグル -->
+      <div class="view-bar" aria-label="表示オプション">
+        <button id="toggle-xray" class="btn btn-toggle active">🔍 <ruby>内部<rt>ないぶ</rt></ruby>・<ruby>被覆<rt>ひふく</rt></ruby>を<ruby>透視<rt>とうし</rt></ruby></button>
+        <button id="toggle-arrows" class="btn btn-toggle active">▶ <ruby>電流<rt>でんりゅう</rt></ruby>の矢印</button>
+        <button id="toggle-labels" class="btn btn-toggle active">🏷️ 名前ラベル</button>
+      </div>
+    </header>
+
+    <!-- ===================================================================
+         メインワークスペース
+         =================================================================== -->
+    <div class="workspace">
+      <!-- 左サイドバー -->
+      <aside class="sidebar">
+        <!-- 操作モード切替 -->
+        <div class="panel-card">
+          <div class="panel-title"><span>🛠️ 操作モード</span></div>
+          <div class="mode-grid">
+            <button id="mode-wire" class="btn mode-btn active">
+              <span style="font-size:1.1rem;">✋</span>
+              <span>移動・<ruby>銅線<rt>どうせん</rt></ruby>をつなぐ</span>
+            </button>
+            <button id="mode-cut" class="btn mode-btn cut-mode">
+              <span style="font-size:1.1rem;">✂️</span>
+              <span><ruby>銅線<rt>どうせん</rt></ruby>を外す</span>
+            </button>
+          </div>
+          <button id="btn-clear-wires" class="btn" style="width:100%;justify-content:center;margin-top:5px;">
+            🧹 <ruby>銅線<rt>どうせん</rt></ruby>をすべて外す
+          </button>
+        </div>
+
+        <!-- 銅線の被覆カラー -->
+        <div class="panel-card">
+          <div class="panel-title"><span>🎨 <ruby>銅線<rt>どうせん</rt></ruby>の<ruby>被覆<rt>ひふく</rt></ruby>カラー</span></div>
+          <div class="color-swatches">
+            <button class="swatch-btn active" data-wire-color="#dc2626" style="background:#dc2626;">赤</button>
+            <button class="swatch-btn" data-wire-color="#1e293b" style="background:#1e293b;">黒</button>
+            <button class="swatch-btn" data-wire-color="#2563eb" style="background:#2563eb;">青</button>
+            <button class="swatch-btn" data-wire-color="#ca8a04" style="background:#ca8a04;">黄</button>
+          </div>
+        </div>
+
+        <!-- 乾電池＆ソケット操作 -->
+        <div class="panel-card">
+          <div class="panel-title"><span>🔋 乾電池・ソケット操作</span></div>
+          <div class="action-stack">
+            <button id="btn-rotate-bat" class="btn" style="justify-content:center;">
+              🔄 乾電池を90°回転
+            </button>
+            <button id="btn-toggle-socket" class="btn btn-socket-main">
+              🔌 ソケットをつける
+            </button>
+          </div>
+        </div>
+
+        <!-- やってみよう！実験ミッション -->
+        <div class="panel-card">
+          <div class="panel-title">
+            <span>🎯 やってみよう！実験ミッション</span>
+            <span id="mission-count" style="color:#059669;">0/4</span>
+          </div>
+          <div class="mission-list">
+            <div id="m-two-wires" class="mission-item">
+              <span class="mission-check">⬜</span>
+              <span><ruby>銅線<rt>どうせん</rt></ruby>2本で「<ruby>側面<rt>そくめん</rt></ruby>」と「<ruby>下面<rt>かめん</rt></ruby>」につないで光らせる</span>
+            </div>
+            <div id="m-one-direct" class="mission-item">
+              <span class="mission-check">⬜</span>
+              <span><ruby>銅線<rt>どうせん</rt></ruby>1本と「直接くっつけ」で光らせる</span>
+            </div>
+            <div id="m-short" class="mission-item">
+              <span class="mission-check">⬜</span>
+              <span>「<ruby>側面<rt>そくめん</rt></ruby>どうし」につないでショートを確かめる</span>
+            </div>
+            <div id="m-socket" class="mission-item">
+              <span class="mission-check">⬜</span>
+              <span>「ソケット」をつけて光らせる</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hint-box">
+          <strong>💡 つなぎ方のヒント</strong><br>
+          ・<strong><ruby>銅線<rt>どうせん</rt></ruby>をつなぐ：</strong><ruby>端子<rt>たんし</rt></ruby>（●）から指やマウスでなぞって別の<ruby>端子<rt>たんし</rt></ruby>へ！<br>
+          ・<strong>直接くっつける：</strong>乾電池をドラッグして豆電球の<ruby>下面<rt>かめん</rt></ruby>や<ruby>側面<rt>そくめん</rt></ruby>に近づけると「カチッ！」とくっつきます。
+        </div>
+        <div id="sidebar-scroll-hint" class="sidebar-scroll-hint">▼ したにもボタンがあるよ（スクロール）</div>
+      </aside>
+
+      <!-- 中央SVGステージ -->
+      <main id="stage-wrap" class="stage-wrap">
+        <div id="short-banner" class="short-banner">
+          <span>⚠️ きけん！ショート回路！フィラメントを通らずに電気が近道しているよ！</span>
+        </div>
+
+        <svg id="lab-svg" viewBox="0 0 960 620" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <!-- カッティングマット方眼 -->
+            <pattern id="grid-sm" width="20" height="20" patternUnits="userSpaceOnUse">
+              <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="1" />
+            </pattern>
+            <pattern id="grid-lg" width="100" height="100" patternUnits="userSpaceOnUse">
+              <rect width="100" height="100" fill="url(#grid-sm)" />
+              <path d="M 100 0 L 0 0 0 100" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1.2" />
+            </pattern>
+
+            <!-- 銅線グラデーション -->
+            <linearGradient id="copper-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#b45309" />
+              <stop offset="35%" stop-color="#f59e0b" />
+              <stop offset="50%" stop-color="#fde68a" />
+              <stop offset="70%" stop-color="#d97706" />
+              <stop offset="100%" stop-color="#92400e" />
+            </linearGradient>
+
+            <!-- ガラス球 -->
+            <radialGradient id="glass-grad" cx="38%" cy="32%" r="68%">
+              <stop offset="0%" stop-color="rgba(255,255,255,0.68)" />
+              <stop offset="55%" stop-color="rgba(226,232,240,0.22)" />
+              <stop offset="100%" stop-color="rgba(148,163,184,0.38)" />
+            </radialGradient>
+
+            <!-- 口金金属 -->
+            <linearGradient id="metal-cap-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#94a3b8" />
+              <stop offset="28%" stop-color="#f1f5f9" />
+              <stop offset="55%" stop-color="#cbd5e1" />
+              <stop offset="85%" stop-color="#64748b" />
+              <stop offset="100%" stop-color="#475569" />
+            </linearGradient>
+
+            <!-- 乾電池グラデーション -->
+            <linearGradient id="bat-gold" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#fde047" />
+              <stop offset="35%" stop-color="#f59e0b" />
+              <stop offset="85%" stop-color="#b45309" />
+              <stop offset="100%" stop-color="#78350f" />
+            </linearGradient>
+            <linearGradient id="bat-dark" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#475569" />
+              <stop offset="30%" stop-color="#1e293b" />
+              <stop offset="85%" stop-color="#0f172a" />
+              <stop offset="100%" stop-color="#020617" />
+            </linearGradient>
+
+            <!-- 発光グロー -->
+            <filter id="bulb-glow-filter" x="-90%" y="-90%" width="280%" height="280%">
+              <feGaussianBlur stdDeviation="11" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          <!-- 背景マット -->
+          <rect x="-1000" y="-1000" width="3000" height="3000" fill="url(#grid-lg)" />
+
+          <!-- レイヤー1: 拡大豆電球 -->
+          <g id="layer-bulb"></g>
+
+          <!-- レイヤー2: ソケット（装着時断面） -->
+          <g id="layer-socket"></g>
+
+          <!-- レイヤー3: 自由銅線（被覆・芯線・クリップ・ビニールテープ） -->
+          <g id="layer-wires"></g>
+
+          <!-- レイヤー4: 乾電池 -->
+          <g id="layer-battery"></g>
+
+          <!-- レイヤー5: 接続端子リング＆直接接触リング -->
+          <g id="layer-nodes"></g>
+
+          <!-- レイヤー6: 電流の矢印（▶）アニメーション -->
+          <g id="layer-particles"></g>
+
+          <!-- レイヤー7: 名前ラベル -->
+          <g id="layer-labels"></g>
+
+          <!-- レイヤー8: ドラッグ中のプレビュー線・火花・吸着エフェクト -->
+          <g id="layer-fx"></g>
+        </svg>
+
+        <div class="canvas-tip">
+          🖱️/👆 <ruby>端子<rt>たんし</rt></ruby>(●)からドラッグで<ruby>銅線<rt>どうせん</rt></ruby>接続 ／ 電池ドラッグで直接くっつけ ／ ハサミモードで<ruby>銅線<rt>どうせん</rt></ruby>削除
+        </div>
+      </main>
+    </div>
+
+    <!-- ===================================================================
+         下部ステータスバー
+         =================================================================== -->
+    <footer class="bottom-bar">
+      <span id="status-pill" class="status-pill off">⚪ ついていません</span>
+      <div id="status-explain" class="status-explain">
+        乾電池の＋極と－極を、豆電球の「<ruby>側面<rt>そくめん</rt></ruby>（ねじ山）」と「<ruby>下面<rt>かめん</rt></ruby>（おしり）」の2か所につないでみよう！
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 💡 豆電球のひみつラボ（自由銅線配線＆直接接触・内部構造可視化）
+     * =========================================================================
+     */
+    (function () {
+      "use strict";
+
+      const SVG_NS = "http://www.w3.org/2000/svg";
+
+      // 拡大豆電球の基準中心座標
+      const BULB = {
+        cx: 560,
+        cy: 255
+      };
+
+      // 豆電球側の端子定義（はだか時）
+      const BARE_TERMINALS = [
+        {
+          id: "bulb_side_L",
+          elecNode: "BULB_SIDE", // 側面（左）と側面（右）は同じ金属口金（同一電気ノード）
+          name: "口金の側面（左）",
+          x: BULB.cx - 56,
+          y: BULB.cy + 86,
+          ringColor: "#ef4444"
+        },
+        {
+          id: "bulb_side_R",
+          elecNode: "BULB_SIDE",
+          name: "口金の側面（右）",
+          x: BULB.cx + 56,
+          y: BULB.cy + 86,
+          ringColor: "#ef4444"
+        },
+        {
+          id: "bulb_insulator",
+          elecNode: "BULB_INSULATOR", // 電気を通さない絶縁体
+          name: "黒い絶縁体",
+          x: BULB.cx + 33,
+          y: BULB.cy + 129,
+          ringColor: "#94a3b8"
+        },
+        {
+          id: "bulb_bottom",
+          elecNode: "BULB_BOTTOM", // おしりの金属突起
+          name: "口金の下面（おしり）",
+          x: BULB.cx,
+          y: BULB.cy + 150,
+          ringColor: "#3b82f6"
+        }
+      ];
+
+      // ソケット装着時の端子定義（豆電球の側面・下面を覆い、左右の端子に引き出す）
+      const SOCKET_TERMINALS = [
+        {
+          id: "sock_t1",
+          elecNode: "BULB_SIDE", // ソケット内側のねじ受け金具経由で側面と導通
+          name: "ソケット端子1（側面とつながる）",
+          x: BULB.cx - 126,
+          y: BULB.cy + 124,
+          ringColor: "#ef4444"
+        },
+        {
+          id: "sock_t2",
+          elecNode: "BULB_BOTTOM", // ソケット底のバネ金具経由で下面と導通
+          name: "ソケット端子2（下面とつながる）",
+          x: BULB.cx + 126,
+          y: BULB.cy + 124,
+          ringColor: "#3b82f6"
+        }
+      ];
+
+      // アプリケーション状態
+      const state = {
+        mode: "wire", // "wire" | "cut"
+        wireColor: "#dc2626",
+        xray: true,
+        showArrows: true,
+        showLabels: true,
+
+        socketAttached: false,
+        socketAnim: 0, // 0 〜 1
+
+        battery: {
+          x: 210,
+          y: 340,
+          rotation: 0 // 0, 90, 180, 270
+        },
+
+        // 自由銅線配列:
+        // { id, startId, endId, waypoints: [{x,y}], color, sparkUntil }
+        wires: [],
+        nextWireId: 1,
+
+        // インタラクション
+        drag: null,
+        snapTerminalId: null,
+        fxToast: null, // { x, y, text, time }
+
+        // 回路評価結果
+        sim: {
+          status: "off", // "lit" | "short" | "off"
+          isShort: false,
+          isLit: false,
+          directContacts: [], // [{ x, y, batTermId, targetTermId }]
+          activeWireIds: new Set(),
+          shortWireIds: new Set(),
+          arrowLoops: [], // [{ points: [{x,y},...], isShort: bool }]
+          pillText: "⚪ ついていません",
+          explainHtml: ""
+        },
+
+        // 4つの実験ミッション達成フラグ
+        missions: {
+          twoWires: false,
+          oneDirect: false,
+          short: false,
+          socket: false
+        },
+
+        arrowPhase: 0,
+        lastTime: performance.now()
+      };
+
+      // DOM要素
+      const svg = document.getElementById("lab-svg");
+      const stageWrap = document.getElementById("stage-wrap");
+      const layerBulb = document.getElementById("layer-bulb");
+      const layerSocket = document.getElementById("layer-socket");
+      const layerWires = document.getElementById("layer-wires");
+      const layerBattery = document.getElementById("layer-battery");
+      const layerNodes = document.getElementById("layer-nodes");
+      const layerParticles = document.getElementById("layer-particles");
+      const layerLabels = document.getElementById("layer-labels");
+      const layerFx = document.getElementById("layer-fx");
+      const shortBanner = document.getElementById("short-banner");
+      const statusPill = document.getElementById("status-pill");
+      const statusExplain = document.getElementById("status-explain");
+      const btnToggleSocket = document.getElementById("btn-toggle-socket");
+
+      function createSvgEl(tag, attrs = {}) {
+        const el = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          el.setAttribute(k, String(v));
+        }
+        return el;
+      }
+
+      function clientToSvg(clientX, clientY) {
+        const pt = svg.createSVGPoint();
+        pt.x = clientX;
+        pt.y = clientY;
+        const ctm = svg.getScreenCTM();
+        if (!ctm) return { x: 0, y: 0 };
+        const t = pt.matrixTransform(ctm.inverse());
+        return { x: t.x, y: t.y };
+      }
+
+      function dist(a, b) {
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      }
+
+      // -----------------------------------------------------------------------
+      // 全端子（乾電池 ＋ 豆電球またはソケット）の取得
+      // -----------------------------------------------------------------------
+      function getBatteryTerminals() {
+        const rad = ((state.battery.rotation || 0) * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        return [
+          {
+            id: "bat_neg",
+            elecNode: "BAT_NEG",
+            name: "乾電池の－極",
+            x: state.battery.x - 66 * cos,
+            y: state.battery.y - 66 * sin,
+            ringColor: "#3b82f6",
+            isBattery: true
+          },
+          {
+            id: "bat_pos",
+            elecNode: "BAT_POS",
+            name: "乾電池の＋極",
+            x: state.battery.x + 66 * cos,
+            y: state.battery.y + 66 * sin,
+            ringColor: "#ef4444",
+            isBattery: true
+          }
+        ];
+      }
+
+      function getBulbOrSocketTerminals() {
+        return state.socketAttached ? SOCKET_TERMINALS : BARE_TERMINALS;
+      }
+
+      function getAllTerminals() {
+        return [...getBatteryTerminals(), ...getBulbOrSocketTerminals()];
+      }
+
+      function findTerminalById(id) {
+        return getAllTerminals().find((t) => t.id === id) || null;
+      }
+
+      // -----------------------------------------------------------------------
+      // フリーハンド曲線スムージング＆パス生成
+      // -----------------------------------------------------------------------
+      function simplifyWaypoints(rawPts, startPos, endPos) {
+        if (!rawPts || rawPts.length < 3) return [];
+        const sampled = [rawPts[0]];
+        for (let i = 1; i < rawPts.length - 1; i++) {
+          if (dist(rawPts[i], sampled[sampled.length - 1]) >= 28) {
+            sampled.push(rawPts[i]);
+          }
+        }
+        sampled.push(rawPts[rawPts.length - 1]);
+
+        const filtered = [sampled[0]];
+        for (let i = 1; i < sampled.length - 1; i++) {
+          const prev = filtered[filtered.length - 1];
+          const curr = sampled[i];
+          const next = sampled[i + 1];
+          const v1x = curr.x - prev.x;
+          const v1y = curr.y - prev.y;
+          const v2x = next.x - curr.x;
+          const v2y = next.y - curr.y;
+          const cross = Math.abs(v1x * v2y - v1y * v2x);
+          const len1 = Math.hypot(v1x, v1y);
+          const len2 = Math.hypot(v2x, v2y);
+          if (len1 > 0 && len2 > 0 && cross / (len1 * len2) > 0.15) {
+            filtered.push(curr);
+          }
+        }
+        filtered.push(sampled[sampled.length - 1]);
+
+        return filtered
+          .slice(1, -1)
+          .filter((p) => dist(p, startPos) > 26 && dist(p, endPos) > 26);
+      }
+
+      function getWirePoints(wire) {
+        const tA = findTerminalById(wire.startId);
+        const tB = findTerminalById(wire.endId);
+        if (!tA || !tB) return [];
+        const pts = [{ x: tA.x, y: tA.y }];
+        if (wire.waypoints && wire.waypoints.length > 0) {
+          for (const wp of wire.waypoints) pts.push({ x: wp.x, y: wp.y });
+        }
+        pts.push({ x: tB.x, y: tB.y });
+        return pts;
+      }
+
+      function buildRoundedPath(points, radius = 22) {
+        if (points.length === 0) return "";
+        if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+        if (points.length === 2) {
+          return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)} L ${points[1].x.toFixed(1)} ${points[1].y.toFixed(1)}`;
+        }
+        let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+        for (let i = 1; i < points.length - 1; i++) {
+          const prev = points[i - 1];
+          const curr = points[i];
+          const next = points[i + 1];
+          const d1 = dist(prev, curr);
+          const d2 = dist(curr, next);
+          const r = Math.min(radius, d1 * 0.42, d2 * 0.42);
+          if (r < 2) {
+            d += ` L ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`;
+          } else {
+            const t1 = r / d1;
+            const t2 = r / d2;
+            const p1x = curr.x - (curr.x - prev.x) * t1;
+            const p1y = curr.y - (curr.y - prev.y) * t1;
+            const p2x = curr.x + (next.x - curr.x) * t2;
+            const p2y = curr.y + (next.y - curr.y) * t2;
+            d += ` L ${p1x.toFixed(1)} ${p1y.toFixed(1)} Q ${curr.x.toFixed(1)} ${curr.y.toFixed(1)} ${p2x.toFixed(1)} ${p2y.toFixed(1)}`;
+          }
+        }
+        const last = points[points.length - 1];
+        d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+        return d;
+      }
+
+      // -----------------------------------------------------------------------
+      // 回路グラフ解析＆電流ルート構築エンジン（自由銅線＋直接接触対応）
+      // -----------------------------------------------------------------------
+      function evaluateCircuit() {
+        const batTerms = getBatteryTerminals();
+        const bulbTerms = getBulbOrSocketTerminals();
+        const allTerms = [...batTerms, ...bulbTerms];
+
+        // 電気的ノードグラフを構築
+        // グラフ頂点: "BAT_POS", "BAT_NEG", "BULB_SIDE", "BULB_BOTTOM", "BULB_INSULATOR"
+        // エッジ: { from, to, kind: 'wire'|'direct', wireId?, startTermId, endTermId, points }
+        const adj = new Map();
+        const elecKeys = ["BAT_POS", "BAT_NEG", "BULB_SIDE", "BULB_BOTTOM", "BULB_INSULATOR"];
+        for (const k of elecKeys) adj.set(k, []);
+
+        function addEdge(u, v, edgeData) {
+          adj.get(u).push({ to: v, ...edgeData, reverse: false });
+          adj.get(v).push({ to: u, ...edgeData, reverse: true });
+        }
+
+        // 1. 自由銅線エッジ登録
+        for (const w of state.wires) {
+          const tA = findTerminalById(w.startId);
+          const tB = findTerminalById(w.endId);
+          if (!tA || !tB) continue;
+          const pts = getWirePoints(w);
+          addEdge(tA.elecNode, tB.elecNode, {
+            kind: "wire",
+            wireId: w.id,
+            startTermId: tA.id,
+            endTermId: tB.id,
+            points: pts
+          });
+        }
+
+        // 2. 乾電池の極と豆電球／ソケット端子の直接接触チェック（距離 7px 以内）
+        const directContacts = [];
+        for (const bt of batTerms) {
+          for (const tt of bulbTerms) {
+            if (dist(bt, tt) <= 7) {
+              directContacts.push({
+                x: (bt.x + tt.x) * 0.5,
+                y: (bt.y + tt.y) * 0.5,
+                batTermId: bt.id,
+                targetTermId: tt.id,
+                elecNode: tt.elecNode
+              });
+              addEdge(bt.elecNode, tt.elecNode, {
+                kind: "direct",
+                startTermId: bt.id,
+                endTermId: tt.id,
+                points: [
+                  { x: bt.x, y: bt.y },
+                  { x: tt.x, y: tt.y }
+                ]
+              });
+            }
+          }
+        }
+
+        // 3. ショート判定：フィラメント（BULB_SIDE <-> BULB_BOTTOM）を通らずに BAT_POS から BAT_NEG へ到達できるかBFS探索
+        function findPathWithoutFilament() {
+          const queue = [{ node: "BAT_POS", pathEdges: [] }];
+          const visited = new Set(["BAT_POS"]);
+
+          while (queue.length > 0) {
+            const { node, pathEdges } = queue.shift();
+            if (node === "BAT_NEG") return pathEdges;
+
+            for (const edge of adj.get(node)) {
+              if (!visited.has(edge.to)) {
+                visited.add(edge.to);
+                queue.push({
+                  node: edge.to,
+                  pathEdges: [...pathEdges, edge]
+                });
+              }
+            }
+          }
+          return null;
+        }
+
+        // 4. 正常点灯判定：
+        // ルートA: BAT_POS -> BULB_SIDE -> (フィラメント) -> BULB_BOTTOM -> BAT_NEG
+        // ルートB: BAT_POS -> BULB_BOTTOM -> (フィラメント) -> BULB_SIDE -> BAT_NEG
+        function findSimplePath(startNode, goalNode, forbiddenNodes) {
+          const queue = [{ node: startNode, pathEdges: [] }];
+          const visited = new Set([startNode, ...forbiddenNodes]);
+
+          while (queue.length > 0) {
+            const { node, pathEdges } = queue.shift();
+            if (node === goalNode) return pathEdges;
+
+            for (const edge of adj.get(node)) {
+              if (!visited.has(edge.to)) {
+                visited.add(edge.to);
+                queue.push({
+                  node: edge.to,
+                  pathEdges: [...pathEdges, edge]
+                });
+              }
+            }
+          }
+          return null;
+        }
+
+        // 各エッジの実際の制御点列（向き補正済み）を取得するヘルパー
+        function getOrientedEdgePoints(edge) {
+          if (edge.kind === "wire") {
+            const w = state.wires.find((item) => item.id === edge.wireId);
+            const rawPts = w ? getWirePoints(w) : edge.points;
+            return edge.reverse ? [...rawPts].reverse() : [...rawPts];
+          }
+          return edge.reverse ? [...edge.points].reverse() : [...edge.points];
+        }
+
+        // ポリライン同士を重複端点を省いて滑らかに連結するヘルパー
+        function appendSegmentPoints(targetList, segPts) {
+          if (!segPts || segPts.length === 0) return;
+          if (targetList.length === 0) {
+            targetList.push(...segPts);
+            return;
+          }
+          const last = targetList[targetList.length - 1];
+          const first = segPts[0];
+          if (dist(last, first) < 2) {
+            targetList.push(...segPts.slice(1));
+          } else {
+            targetList.push(...segPts);
+          }
+        }
+
+        const sim = {
+          status: "off",
+          isShort: false,
+          isLit: false,
+          directContacts,
+          activeWireIds: new Set(),
+          shortWireIds: new Set(),
+          arrowLoops: [],
+          pillText: "⚪ ついていません",
+          explainHtml: ""
+        };
+
+        const shortEdges = findPathWithoutFilament();
+
+        if (shortEdges) {
+          // ショート回路発生！
+          sim.status = "short";
+          sim.isShort = true;
+          sim.pillText = "⚠️ ショートきけん！";
+          state.missions.short = true;
+
+          const loopPts = [];
+          for (const e of shortEdges) {
+            if (e.kind === "wire") sim.shortWireIds.add(e.wireId);
+            appendSegmentPoints(loopPts, getOrientedEdgePoints(e));
+          }
+
+          // 側面左と側面右をつないだ場合は口金の表面を通る視覚経路を補完
+          if (shortEdges.length >= 2) {
+            const firstEnd = shortEdges[0].reverse ? shortEdges[0].startTermId : shortEdges[0].endTermId;
+            const secondStart = shortEdges[1].reverse ? shortEdges[1].endTermId : shortEdges[1].startTermId;
+            if (firstEnd !== secondStart) {
+              const p1 = findTerminalById(firstEnd);
+              const p2 = findTerminalById(secondStart);
+              if (p1 && p2) {
+                const idx = shortEdges[0].points.length - 1;
+                loopPts.splice(idx + 1, 0, { x: BULB.cx, y: BULB.cy + 86 });
+              }
+            }
+          }
+
+          sim.arrowLoops.push({ points: loopPts, isShort: true });
+
+          const hitInsulator = adj.get("BULB_INSULATOR").length > 0;
+          sim.explainHtml =
+            "⚠️ <strong>ショート回路（短絡）です！</strong> 乾電池の＋極と－極が、フィラメントを通らず<strong>金属の近道だけ</strong>でつながっています。大電流が流れて電池が熱くなり、豆電球は光りません！";
+          if (hitInsulator) {
+            sim.explainHtml += "（黒い絶縁体は電気を通しません）";
+          }
+        } else {
+          // フィラメント経由の点灯ルートを探索
+          let leg1 = findSimplePath("BAT_POS", "BULB_SIDE", ["BAT_NEG", "BULB_BOTTOM"]);
+          let leg2 = leg1 ? findSimplePath("BULB_BOTTOM", "BAT_NEG", ["BAT_POS", "BULB_SIDE"]) : null;
+          let sideFirst = true;
+
+          if (!leg1 || !leg2) {
+            leg1 = findSimplePath("BAT_POS", "BULB_BOTTOM", ["BAT_NEG", "BULB_SIDE"]);
+            leg2 = leg1 ? findSimplePath("BULB_SIDE", "BAT_NEG", ["BAT_POS", "BULB_BOTTOM"]) : null;
+            sideFirst = false;
+          }
+
+          if (leg1 && leg2) {
+            // 点灯成功！
+            sim.status = "lit";
+            sim.isLit = true;
+            sim.pillText = "✅ 点灯中！";
+
+            const allLegEdges = [...leg1, ...leg2];
+            let wireCountUsed = 0;
+            let directCountUsed = 0;
+            for (const e of allLegEdges) {
+              if (e.kind === "wire") {
+                sim.activeWireIds.add(e.wireId);
+                wireCountUsed++;
+              } else if (e.kind === "direct") {
+                directCountUsed++;
+              }
+            }
+
+            // ミッション達成判定
+            if (state.socketAttached) {
+              state.missions.socket = true;
+            } else {
+              if (wireCountUsed >= 2 && directCountUsed === 0) state.missions.twoWires = true;
+              if (wireCountUsed >= 1 && directCountUsed >= 1) state.missions.oneDirect = true;
+            }
+
+            // 1) leg1（電池＋極 → 豆電球/ソケット入口端子）のすべての銅線・接触点を連結
+            const loopPts = [];
+            for (const e of leg1) {
+              appendSegmentPoints(loopPts, getOrientedEdgePoints(e));
+            }
+
+            // 2) ソケット内部金属 ＋ 豆電球内部（導入線・フィラメント）の経路を連結
+            const sideTermId = leg1[leg1.length - 1].reverse
+              ? leg1[leg1.length - 1].startTermId
+              : leg1[leg1.length - 1].endTermId;
+            const exitTermId = leg2[0].reverse ? leg2[0].endTermId : leg2[0].startTermId;
+
+            const sideX =
+              sideTermId === "bulb_side_R" || exitTermId === "bulb_side_R"
+                ? BULB.cx + 48
+                : BULB.cx - 48;
+
+            if (state.socketAttached) {
+              const socketAndBulbPts = sideFirst
+                ? [
+                    { x: BULB.cx - 126, y: BULB.cy + 124 }, // ソケット端子1（左）
+                    { x: BULB.cx - 64, y: BULB.cy + 124 },  // ねじ受け金具（下折れ）
+                    { x: BULB.cx - 64, y: BULB.cy + 86 },   // ねじ受け金具（立ち上がり）
+                    { x: BULB.cx - 57, y: BULB.cy + 86 },   // 口金側面との接触点
+                    { x: BULB.cx - 48, y: BULB.cy + 86 },   // 内部導線（側面側）起点
+                    { x: BULB.cx - 18, y: BULB.cy + 45 },
+                    { x: BULB.cx - 14, y: BULB.cy - 28 },
+                    { x: BULB.cx, y: BULB.cy - 38 },        // フィラメント頂点
+                    { x: BULB.cx + 14, y: BULB.cy - 28 },
+                    { x: BULB.cx + 18, y: BULB.cy + 45 },
+                    { x: BULB.cx + 18, y: BULB.cy + 95 },
+                    { x: BULB.cx, y: BULB.cy + 150 },       // 口金下面との接触点
+                    { x: BULB.cx, y: BULB.cy + 180 },       // 底のバネ金具
+                    { x: BULB.cx + 68, y: BULB.cy + 180 },
+                    { x: BULB.cx + 68, y: BULB.cy + 124 },
+                    { x: BULB.cx + 126, y: BULB.cy + 124 }  // ソケット端子2（右）
+                  ]
+                : [
+                    { x: BULB.cx + 126, y: BULB.cy + 124 }, // ソケット端子2（右）
+                    { x: BULB.cx + 68, y: BULB.cy + 124 },
+                    { x: BULB.cx + 68, y: BULB.cy + 180 },
+                    { x: BULB.cx, y: BULB.cy + 180 },       // 底のバネ金具
+                    { x: BULB.cx, y: BULB.cy + 150 },       // 口金下面との接触点
+                    { x: BULB.cx + 18, y: BULB.cy + 95 },
+                    { x: BULB.cx + 18, y: BULB.cy + 45 },
+                    { x: BULB.cx + 14, y: BULB.cy - 28 },
+                    { x: BULB.cx, y: BULB.cy - 38 },        // フィラメント頂点
+                    { x: BULB.cx - 14, y: BULB.cy - 28 },
+                    { x: BULB.cx - 18, y: BULB.cy + 45 },
+                    { x: BULB.cx - 48, y: BULB.cy + 86 },
+                    { x: BULB.cx - 57, y: BULB.cy + 86 },   // 口金側面との接触点
+                    { x: BULB.cx - 64, y: BULB.cy + 86 },
+                    { x: BULB.cx - 64, y: BULB.cy + 124 },
+                    { x: BULB.cx - 126, y: BULB.cy + 124 }  // ソケット端子1（左）
+                  ];
+              appendSegmentPoints(loopPts, socketAndBulbPts);
+            } else {
+              const bareBulbPts = sideFirst
+                ? [
+                    { x: sideX, y: BULB.cy + 86 },
+                    { x: BULB.cx - 18, y: BULB.cy + 45 },
+                    { x: BULB.cx - 14, y: BULB.cy - 28 },
+                    { x: BULB.cx, y: BULB.cy - 38 },
+                    { x: BULB.cx + 14, y: BULB.cy - 28 },
+                    { x: BULB.cx + 18, y: BULB.cy + 45 },
+                    { x: BULB.cx + 18, y: BULB.cy + 95 },
+                    { x: BULB.cx, y: BULB.cy + 150 }
+                  ]
+                : [
+                    { x: BULB.cx, y: BULB.cy + 150 },
+                    { x: BULB.cx + 18, y: BULB.cy + 95 },
+                    { x: BULB.cx + 18, y: BULB.cy + 45 },
+                    { x: BULB.cx + 14, y: BULB.cy - 28 },
+                    { x: BULB.cx, y: BULB.cy - 38 },
+                    { x: BULB.cx - 14, y: BULB.cy - 28 },
+                    { x: BULB.cx - 18, y: BULB.cy + 45 },
+                    { x: sideX, y: BULB.cy + 86 }
+                  ];
+              appendSegmentPoints(loopPts, bareBulbPts);
+            }
+
+            // 3) leg2（豆電球/ソケット出口端子 → 電池－極）のすべての銅線・接触点を連結
+            for (const e of leg2) {
+              appendSegmentPoints(loopPts, getOrientedEdgePoints(e));
+            }
+
+            sim.arrowLoops.push({ points: loopPts, isShort: false });
+
+            if (state.socketAttached) {
+              sim.explainHtml =
+                "✅ <strong>ソケットを使って点灯中！</strong> ソケットの「ねじ受け金具」が口金の側面と、「底のバネ金具」が下面と自動で接触しているので、2つの端子に銅線をつなぐだけで確実にフィラメントへ電気が流れます！";
+            } else {
+              sim.explainHtml =
+                "✅ <strong>豆電球が明るく点灯中！</strong> 口金の<strong>「側面（ねじ山）」</strong>と<strong>「下面（おしり）」</strong>の2か所につないだため、内部の2本の導入線を通って<strong>フィラメント</strong>に一本の輪で電気が流れています！";
+            }
+          } else {
+            // 未接続 or 絶縁体接続
+            sim.status = "off";
+            sim.pillText = "⚪ ついていません";
+            const insulatorConnected = adj.get("BULB_INSULATOR").length > 0;
+            if (insulatorConnected) {
+              sim.explainHtml =
+                "🚫 <strong>電気が流れていません：</strong>口金の底にある<strong>「黒い<ruby>絶縁体<rt>ぜつえんたい</rt></ruby>」</strong>は電気を通さないため、ここで電気がせき止められています。「側面」と「下面」につなぎ直そう！";
+            } else {
+              sim.explainHtml =
+                "⚪ <strong>まだ1つの輪になっていません：</strong>乾電池の＋極と－極を、豆電球の<strong>「側面（ねじ山）」</strong>と<strong>「下面（おしり）」</strong>の2か所にそれぞれつなぎましょう！";
+            }
+          }
+        }
+
+        state.sim = sim;
+      }
+
+      // -----------------------------------------------------------------------
+      // SVG レンダリング関数群
+      // -----------------------------------------------------------------------
+      function renderAll() {
+        evaluateCircuit();
+        renderBulb();
+        renderSocket();
+        renderWires();
+        renderBattery();
+        renderNodes();
+        renderLabels();
+        updateUI();
+      }
+
+      /** 1. 拡大豆電球 */
+      function renderBulb() {
+        layerBulb.innerHTML = "";
+        const isLit = state.sim.isLit;
+
+        // 点灯ハロー
+        if (isLit) {
+          const grad = createSvgEl("radialGradient", { id: "lit-halo-grad" });
+          grad.appendChild(createSvgEl("stop", { offset: "0%", "stop-color": "#ffffff", "stop-opacity": "0.95" }));
+          grad.appendChild(createSvgEl("stop", { offset: "36%", "stop-color": "#fef08a", "stop-opacity": "0.72" }));
+          grad.appendChild(createSvgEl("stop", { offset: "72%", "stop-color": "#facc15", "stop-opacity": "0.26" }));
+          grad.appendChild(createSvgEl("stop", { offset: "100%", "stop-color": "#f59e0b", "stop-opacity": "0" }));
+          layerBulb.appendChild(grad);
+
+          layerBulb.appendChild(createSvgEl("circle", {
+            cx: BULB.cx,
+            cy: BULB.cy - 45,
+            r: 195,
+            fill: "url(#lit-halo-grad)"
+          }));
+        }
+
+        // 口金の下面（おしり）
+        layerBulb.appendChild(createSvgEl("path", {
+          d: `M ${BULB.cx - 22} ${BULB.cy + 136} L ${BULB.cx + 22} ${BULB.cy + 136} L ${BULB.cx + 15} ${BULB.cy + 151} Q ${BULB.cx} ${BULB.cy + 156} ${BULB.cx - 15} ${BULB.cy + 151} Z`,
+          fill: "#fde047",
+          stroke: "#92400e",
+          "stroke-width": 2.2
+        }));
+
+        // 黒い絶縁体
+        layerBulb.appendChild(createSvgEl("path", {
+          d: `M ${BULB.cx - 46} ${BULB.cy + 120} L ${BULB.cx + 46} ${BULB.cy + 120} L ${BULB.cx + 30} ${BULB.cy + 137} L ${BULB.cx - 30} ${BULB.cy + 137} Z`,
+          fill: "#111827",
+          stroke: "#374151",
+          "stroke-width": 2
+        }));
+
+        // 口金の側面（ねじ山）
+        const capOpacity = state.xray ? 0.54 : 0.98;
+        layerBulb.appendChild(createSvgEl("rect", {
+          x: BULB.cx - 54,
+          y: BULB.cy + 52,
+          width: 108,
+          height: 68,
+          rx: 6,
+          fill: "url(#metal-cap-grad)",
+          "fill-opacity": capOpacity,
+          stroke: "#475569",
+          "stroke-width": 2.2
+        }));
+
+        for (let row = 0; row < 3; row++) {
+          const sy = BULB.cy + 67 + row * 19;
+          layerBulb.appendChild(createSvgEl("path", {
+            d: `M ${BULB.cx - 57} ${sy} Q ${BULB.cx} ${sy + 7} ${BULB.cx + 57} ${sy - 3}`,
+            fill: "none",
+            stroke: "#334155",
+            "stroke-width": 3,
+            "stroke-linecap": "round",
+            opacity: String(capOpacity)
+          }));
+        }
+
+        // ガラス球
+        layerBulb.appendChild(createSvgEl("path", {
+          d: `M ${BULB.cx - 52} ${BULB.cy + 54}
+              C ${BULB.cx - 58} ${BULB.cy + 20}, ${BULB.cx - 108} ${BULB.cy - 2}, ${BULB.cx - 108} ${BULB.cy - 62}
+              A 108 108 0 1 1 ${BULB.cx + 108} ${BULB.cy - 62}
+              C ${BULB.cx + 108} ${BULB.cy - 2}, ${BULB.cx + 58} ${BULB.cy + 20}, ${BULB.cx + 52} ${BULB.cy + 54} Z`,
+          fill: isLit ? "rgba(254, 249, 195, 0.42)" : "url(#glass-grad)",
+          stroke: isLit ? "#facc15" : "#cbd5e1",
+          "stroke-width": 2.8
+        }));
+
+        layerBulb.appendChild(createSvgEl("path", {
+          d: `M ${BULB.cx - 78} ${BULB.cy - 92} A 78 78 0 0 1 ${BULB.cx - 25} ${BULB.cy - 142}`,
+          fill: "none",
+          stroke: "rgba(255,255,255,0.7)",
+          "stroke-width": 5,
+          "stroke-linecap": "round"
+        }));
+
+        // 内部構造（ガラスステム・2本の導入線・フィラメント）
+        const intG = createSvgEl("g", { opacity: state.xray ? "1" : "0.24" });
+
+        intG.appendChild(createSvgEl("path", {
+          d: `M ${BULB.cx - 22} ${BULB.cy + 54} L ${BULB.cx - 14} ${BULB.cy + 6} L ${BULB.cx + 14} ${BULB.cy + 6} L ${BULB.cx + 22} ${BULB.cy + 54} Z`,
+          fill: "rgba(186, 230, 253, 0.35)",
+          stroke: "#7dd3fc",
+          "stroke-width": 1.5
+        }));
+
+        // 内部導線A（側面行き）
+        intG.appendChild(createSvgEl("path", {
+          d: `M ${BULB.cx - 14} ${BULB.cy - 28} L ${BULB.cx - 18} ${BULB.cy + 45} L ${BULB.cx - 50} ${BULB.cy + 86}`,
+          fill: "none",
+          stroke: "#f59e0b",
+          "stroke-width": 4.2,
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round"
+        }));
+        intG.appendChild(createSvgEl("circle", {
+          cx: BULB.cx - 50,
+          cy: BULB.cy + 86,
+          r: 5.5,
+          fill: "#fbbf24",
+          stroke: "#78350f",
+          "stroke-width": 1.5
+        }));
+
+        // 内部導線B（下面行き）
+        intG.appendChild(createSvgEl("path", {
+          d: `M ${BULB.cx + 14} ${BULB.cy - 28} L ${BULB.cx + 18} ${BULB.cy + 45} L ${BULB.cx + 18} ${BULB.cy + 95} L ${BULB.cx} ${BULB.cy + 145}`,
+          fill: "none",
+          stroke: "#38bdf8",
+          "stroke-width": 4.2,
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round"
+        }));
+        intG.appendChild(createSvgEl("circle", {
+          cx: BULB.cx,
+          cy: BULB.cy + 145,
+          r: 5.5,
+          fill: "#38bdf8",
+          stroke: "#0c4a6e",
+          "stroke-width": 1.5
+        }));
+
+        // フィラメント
+        intG.appendChild(createSvgEl("path", {
+          d: `M ${BULB.cx - 14} ${BULB.cy - 28}
+              L ${BULB.cx - 10} ${BULB.cy - 38}
+              L ${BULB.cx - 5} ${BULB.cy - 28}
+              L ${BULB.cx} ${BULB.cy - 39}
+              L ${BULB.cx + 5} ${BULB.cy - 28}
+              L ${BULB.cx + 10} ${BULB.cy - 38}
+              L ${BULB.cx + 14} ${BULB.cy - 28}`,
+          fill: "none",
+          stroke: isLit ? "#ffffff" : "#fb923c",
+          "stroke-width": isLit ? 5.2 : 3.2,
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          filter: isLit ? "url(#bulb-glow-filter)" : ""
+        }));
+
+        layerBulb.appendChild(intG);
+      }
+
+      /** 2. ソケット断面表示 */
+      function renderSocket() {
+        layerSocket.innerHTML = "";
+        if (!state.socketAttached) return;
+
+        // 絶縁樹脂ケース（断面）
+        layerSocket.appendChild(createSvgEl("path", {
+          d: `M ${BULB.cx - 84} ${BULB.cy + 64}
+              L ${BULB.cx - 64} ${BULB.cy + 64}
+              L ${BULB.cx - 64} ${BULB.cy + 160}
+              L ${BULB.cx + 64} ${BULB.cy + 160}
+              L ${BULB.cx + 64} ${BULB.cy + 64}
+              L ${BULB.cx + 84} ${BULB.cy + 64}
+              L ${BULB.cx + 84} ${BULB.cy + 196}
+              L ${BULB.cx - 84} ${BULB.cy + 196} Z`,
+          fill: "rgba(30, 41, 59, 0.92)",
+          stroke: "#64748b",
+          "stroke-width": 2.2,
+          "stroke-linejoin": "round"
+        }));
+
+        // ねじ受け金具（側面と接触 → ソケット端子1）
+        layerSocket.appendChild(createSvgEl("path", {
+          d: `M ${BULB.cx - 57} ${BULB.cy + 66}
+              L ${BULB.cx - 64} ${BULB.cy + 66}
+              L ${BULB.cx - 64} ${BULB.cy + 124}
+              L ${BULB.cx - 126} ${BULB.cy + 124}`,
+          fill: "none",
+          stroke: "#ef4444",
+          "stroke-width": 6,
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round"
+        }));
+        layerSocket.appendChild(createSvgEl("circle", {
+          cx: BULB.cx - 57,
+          cy: BULB.cy + 86,
+          r: 6,
+          fill: "#fef08a",
+          stroke: "#dc2626",
+          "stroke-width": 2
+        }));
+
+        // 底のバネ金具（下面と接触 → ソケット端子2）
+        layerSocket.appendChild(createSvgEl("path", {
+          d: `M ${BULB.cx} ${BULB.cy + 152}
+              L ${BULB.cx - 10} ${BULB.cy + 159}
+              L ${BULB.cx + 10} ${BULB.cy + 166}
+              L ${BULB.cx - 10} ${BULB.cy + 173}
+              L ${BULB.cx} ${BULB.cy + 180}
+              L ${BULB.cx + 68} ${BULB.cy + 180}
+              L ${BULB.cx + 68} ${BULB.cy + 124}
+              L ${BULB.cx + 126} ${BULB.cy + 124}`,
+          fill: "none",
+          stroke: "#3b82f6",
+          "stroke-width": 5.5,
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round"
+        }));
+        layerSocket.appendChild(createSvgEl("circle", {
+          cx: BULB.cx,
+          cy: BULB.cy + 152,
+          r: 6,
+          fill: "#fef08a",
+          stroke: "#2563eb",
+          "stroke-width": 2
+        }));
+
+        // 左右端子台座
+        layerSocket.appendChild(createSvgEl("rect", {
+          x: BULB.cx - 138, y: BULB.cy + 112, width: 24, height: 24, rx: 5,
+          fill: "#dc2626", stroke: "#ffffff", "stroke-width": 1.8
+        }));
+        layerSocket.appendChild(createSvgEl("rect", {
+          x: BULB.cx + 114, y: BULB.cy + 112, width: 24, height: 24, rx: 5,
+          fill: "#2563eb", stroke: "#ffffff", "stroke-width": 1.8
+        }));
+      }
+
+      /** 3. 自由銅線（被覆・銅線芯・両端クリップ＆ビニールテープ） */
+      function renderWires() {
+        layerWires.innerHTML = "";
+
+        for (const w of state.wires) {
+          const pts = getWirePoints(w);
+          if (pts.length < 2) continue;
+
+          const pathD = buildRoundedPath(pts, 22);
+          const isShortWire = state.sim.shortWireIds.has(w.id);
+
+          const wg = createSvgEl("g", {
+            class: "wire-group",
+            "data-wire-id": w.id
+          });
+
+          // 切断・クリック用透明太線
+          wg.appendChild(createSvgEl("path", {
+            d: pathD,
+            fill: "none",
+            stroke: "transparent",
+            "stroke-width": 22,
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+            class: "wire-hover-halo"
+          }));
+
+          // 芯線（銅線）
+          wg.appendChild(createSvgEl("path", {
+            d: pathD,
+            fill: "none",
+            stroke: isShortWire ? "#fef08a" : "url(#copper-grad)",
+            "stroke-width": isShortWire ? 6.5 : 5,
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round"
+          }));
+
+          // ビニール被覆（両端のむき出し銅線部分を残す）
+          const sheathOpacity = state.xray ? 0.28 : 0.96;
+          wg.appendChild(createSvgEl("path", {
+            d: pathD,
+            pathLength: "100",
+            fill: "none",
+            stroke: isShortWire ? "#ef4444" : w.color,
+            "stroke-width": 9.2,
+            "stroke-opacity": sheathOpacity,
+            "stroke-dasharray": "0 6 88 6",
+            "stroke-linecap": "butt",
+            "stroke-linejoin": "round"
+          }));
+
+          // 両端の金属クリップ＆ビニールテープ表現
+          const ends = [pts[0], pts[pts.length - 1]];
+          ends.forEach((ep, idx) => {
+            const adj = idx === 0 ? pts[1] : pts[pts.length - 2];
+            const deg = (Math.atan2(adj.y - ep.y, adj.x - ep.x) * 180) / Math.PI;
+            const eg = createSvgEl("g", {
+              transform: `translate(${ep.x}, ${ep.y}) rotate(${deg})`
+            });
+
+            // むき出し銅線＆ワニ口金具
+            eg.appendChild(createSvgEl("polygon", {
+              points: "0,0 13,-4.5 13,4.5",
+              fill: "#fde68a",
+              stroke: "#92400e",
+              "stroke-width": 1.2
+            }));
+
+            // ビニールテープ巻き
+            eg.appendChild(createSvgEl("rect", {
+              x: 12,
+              y: -5.2,
+              width: 13,
+              height: 10.4,
+              rx: 2.5,
+              fill: "#111827",
+              "fill-opacity": state.xray ? 0.3 : 0.95,
+              stroke: w.color,
+              "stroke-width": 1.2
+            }));
+
+            wg.appendChild(eg);
+          });
+
+          layerWires.appendChild(wg);
+        }
+      }
+
+      /** 4. 乾電池 (1.5V) */
+      function renderBattery() {
+        layerBattery.innerHTML = "";
+        const { x, y, rotation } = state.battery;
+
+        const g = createSvgEl("g", {
+          transform: `translate(${x}, ${y}) rotate(${rotation})`,
+          class: "battery-body",
+          "data-drag-battery": "1"
+        });
+
+        const body = createSvgEl("g", {
+          class: state.sim.isShort ? "overheat-shake" : ""
+        });
+
+        body.appendChild(createSvgEl("rect", {
+          x: -58, y: -24, width: 116, height: 52, rx: 8,
+          fill: "rgba(0,0,0,0.38)"
+        }));
+
+        // マイナス極突起 (-66)
+        body.appendChild(createSvgEl("rect", {
+          x: -66, y: -14, width: 12, height: 28, rx: 3,
+          fill: "#cbd5e1", stroke: "#475569", "stroke-width": 1.8
+        }));
+
+        // 黒ボディ + 金トップ
+        body.appendChild(createSvgEl("rect", {
+          x: -56, y: -26, width: 78, height: 52, rx: 5,
+          fill: "url(#bat-dark)", stroke: "#0f172a", "stroke-width": 1.8
+        }));
+        body.appendChild(createSvgEl("rect", {
+          x: 20, y: -26, width: 34, height: 52, rx: 4,
+          fill: "url(#bat-gold)", stroke: "#92400e", "stroke-width": 1.8
+        }));
+
+        // プラス極突起 (+66)
+        body.appendChild(createSvgEl("rect", {
+          x: 54, y: -11, width: 12, height: 22, rx: 3,
+          fill: "#e2e8f0", stroke: "#475569", "stroke-width": 1.8
+        }));
+
+        const tPlus = createSvgEl("text", {
+          x: 37, y: 7, "text-anchor": "middle",
+          fill: "#7f1d1d", "font-weight": "900", "font-size": "20"
+        });
+        tPlus.textContent = "＋";
+        body.appendChild(tPlus);
+
+        const tMinus = createSvgEl("text", {
+          x: -38, y: 7, "text-anchor": "middle",
+          fill: "#93c5fd", "font-weight": "900", "font-size": "20"
+        });
+        tMinus.textContent = "－";
+        body.appendChild(tMinus);
+
+        const tVolt = createSvgEl("text", {
+          x: -2, y: 5, "text-anchor": "middle",
+          fill: "#f8fafc", "font-weight": "800", "font-size": "13"
+        });
+        tVolt.textContent = "1.5V";
+        body.appendChild(tVolt);
+
+        if (state.sim.isShort) {
+          body.appendChild(createSvgEl("rect", {
+            x: -58, y: -28, width: 116, height: 56, rx: 8,
+            fill: "rgba(239, 68, 68, 0.42)",
+            stroke: "#fef08a",
+            "stroke-width": 2.5
+          }));
+        }
+
+        g.appendChild(body);
+        layerBattery.appendChild(g);
+      }
+
+      /** 5. 全接続端子（●）＆直接接触リング */
+      function renderNodes() {
+        layerNodes.innerHTML = "";
+        const allTerms = getAllTerminals();
+
+        // 直接接触の通電リング
+        for (const dc of state.sim.directContacts) {
+          const cg = createSvgEl("g", { transform: `translate(${dc.x}, ${dc.y})` });
+          cg.appendChild(createSvgEl("circle", {
+            r: 17,
+            fill: state.sim.isLit ? "rgba(16, 185, 129, 0.28)" : "rgba(56, 189, 248, 0.22)",
+            stroke: state.sim.isLit ? "#facc15" : "#38bdf8",
+            "stroke-width": 3
+          }));
+          layerNodes.appendChild(cg);
+        }
+
+        // 各端子リング
+        for (const t of allTerms) {
+          const isSnap = state.snapTerminalId === t.id;
+          const tg = createSvgEl("g", {
+            transform: `translate(${t.x}, ${t.y})`,
+            class: `terminal-group ${isSnap ? "snap-target" : ""}`,
+            "data-term-id": t.id
+          });
+
+          tg.appendChild(createSvgEl("circle", {
+            r: isSnap ? 18 : 13,
+            fill: isSnap ? "rgba(250, 204, 21, 0.4)" : "transparent",
+            class: "terminal-hit"
+          }));
+
+          tg.appendChild(createSvgEl("circle", {
+            r: 8.5,
+            fill: "#fef3c7",
+            stroke: t.ringColor,
+            "stroke-width": 2.8,
+            class: "terminal-ring terminal-hit"
+          }));
+
+          tg.appendChild(createSvgEl("circle", {
+            r: 2.8,
+            fill: "#78350f",
+            class: "terminal-hit"
+          }));
+
+          layerNodes.appendChild(tg);
+        }
+      }
+
+      /** 6. ふりがな付き名前ラベル */
+      function renderLabels() {
+        layerLabels.innerHTML = "";
+        if (!state.showLabels) return;
+
+        const specs = [
+          {
+            tx: BULB.cx - 195,
+            ty: BULB.cy - 110,
+            px: BULB.cx - 96,
+            py: BULB.cy - 82,
+            title: "ガラス球（きゅう）",
+            sub: "電気を通さない",
+            color: "#e2e8f0"
+          },
+          {
+            tx: BULB.cx + 215,
+            ty: BULB.cy - 60,
+            px: BULB.cx + 12,
+            py: BULB.cy - 34,
+            title: "フィラメント",
+            sub: "電気が流れると光る！",
+            color: "#fde047"
+          },
+          {
+            tx: BULB.cx - 210,
+            ty: BULB.cy + 20,
+            px: BULB.cx - 32,
+            py: BULB.cy + 62,
+            title: "2本の内部導線",
+            sub: "側面と下面へつながる",
+            color: "#fdba74"
+          },
+          {
+            tx: BULB.cx - 210,
+            ty: BULB.cy + 86,
+            px: BULB.cx - 56,
+            py: BULB.cy + 86,
+            title: "口金の側面（ねじ山）",
+            sub: "金属・電気を通す",
+            color: "#fca5a5"
+          }
+        ];
+
+        if (!state.socketAttached) {
+          specs.push(
+            {
+              tx: BULB.cx + 225,
+              ty: BULB.cy + 129,
+              px: BULB.cx + 34,
+              py: BULB.cy + 129,
+              title: "黒い絶縁体（ぜつえんたい）",
+              sub: "電気を通さない！",
+              color: "#cbd5e1"
+            },
+            {
+              tx: BULB.cx + 215,
+              ty: BULB.cy + 185,
+              px: BULB.cx + 10,
+              py: BULB.cy + 150,
+              title: "口金の下面（おしり）",
+              sub: "金属突起・電気を通す",
+              color: "#93c5fd"
+            }
+          );
+        } else {
+          specs.push(
+            {
+              tx: BULB.cx - 235,
+              ty: BULB.cy + 155,
+              px: BULB.cx - 64,
+              py: BULB.cy + 105,
+              title: "ねじ受け金具（側面と接触）",
+              sub: "端子1とつながる",
+              color: "#fca5a5"
+            },
+            {
+              tx: BULB.cx + 235,
+              ty: BULB.cy + 172,
+              px: BULB.cx + 8,
+              py: BULB.cy + 166,
+              title: "底のバネ金具（下面と接触）",
+              sub: "端子2とつながる",
+              color: "#93c5fd"
+            }
+          );
+        }
+
+        for (const s of specs) {
+          const lg = createSvgEl("g");
+          lg.appendChild(createSvgEl("line", {
+            x1: s.tx, y1: s.ty, x2: s.px, y2: s.py,
+            stroke: s.color, "stroke-width": 1.8, "stroke-dasharray": "4 3", opacity: "0.85"
+          }));
+          lg.appendChild(createSvgEl("circle", {
+            cx: s.px, cy: s.py, r: 3.5, fill: s.color
+          }));
+
+          const boxW = 166;
+          const boxH = 36;
+          lg.appendChild(createSvgEl("rect", {
+            x: s.tx - boxW / 2, y: s.ty - boxH / 2, width: boxW, height: boxH, rx: 8,
+            fill: "rgba(15, 23, 42, 0.88)", stroke: s.color, "stroke-width": 1.5
+          }));
+
+          const t1 = createSvgEl("text", {
+            x: s.tx, y: s.ty - 3, "text-anchor": "middle",
+            fill: s.color, "font-size": "11.5", "font-weight": "900"
+          });
+          t1.textContent = s.title;
+          lg.appendChild(t1);
+
+          const t2 = createSvgEl("text", {
+            x: s.tx, y: s.ty + 11, "text-anchor": "middle",
+            fill: "#f8fafc", "font-size": "9.5", "font-weight": "700"
+          });
+          t2.textContent = s.sub;
+          lg.appendChild(t2);
+
+          layerLabels.appendChild(lg);
+        }
+      }
+
+      function updateUI() {
+        const sim = state.sim;
+        statusPill.className = `status-pill ${sim.status}`;
+        statusPill.textContent = sim.pillText;
+        statusExplain.innerHTML = sim.explainHtml;
+
+        shortBanner.classList.toggle("visible", sim.isShort);
+
+        btnToggleSocket.textContent = state.socketAttached ? "🔌 ソケットをはずす" : "🔌 ソケットをつける";
+        btnToggleSocket.classList.toggle("attached", state.socketAttached);
+
+        // ミッションチェック更新
+        const map = [
+          ["m-two-wires", state.missions.twoWires],
+          ["m-one-direct", state.missions.oneDirect],
+          ["m-short", state.missions.short],
+          ["m-socket", state.missions.socket]
+        ];
+        let doneCount = 0;
+        for (const [elId, isDone] of map) {
+          const el = document.getElementById(elId);
+          el.classList.toggle("done", isDone);
+          el.querySelector(".mission-check").textContent = isDone ? "✅" : "⬜";
+          if (isDone) doneCount++;
+        }
+        document.getElementById("mission-count").textContent = `${doneCount}/4`;
+      }
+
+      // -----------------------------------------------------------------------
+      // アニメーションフレーム（矢印型▶電流粒子・ドラッグ線・結線火花）
+      // -----------------------------------------------------------------------
+      function renderAnimationFrame(dt) {
+        const now = performance.now();
+        layerFx.innerHTML = "";
+
+        // 1. ドラッグ中の新規銅線プレビュー
+        if (state.drag && state.drag.type === "wire") {
+          const pts = [...state.drag.points];
+          const snapTerm = state.snapTerminalId ? findTerminalById(state.snapTerminalId) : null;
+          if (snapTerm) pts.push({ x: snapTerm.x, y: snapTerm.y });
+          else if (state.drag.currentPos) pts.push(state.drag.currentPos);
+
+          if (pts.length >= 2) {
+            const d = buildRoundedPath(pts, 20);
+            layerFx.appendChild(createSvgEl("path", {
+              d,
+              fill: "none",
+              stroke: state.wireColor,
+              "stroke-width": 8,
+              "stroke-opacity": 0.78,
+              "stroke-dasharray": "10 6",
+              "stroke-linecap": "round"
+            }));
+            const tip = pts[pts.length - 1];
+            layerFx.appendChild(createSvgEl("circle", {
+              cx: tip.x, cy: tip.y, r: 6.5,
+              fill: "#fbbf24", stroke: "#ffffff", "stroke-width": 2
+            }));
+          }
+        }
+
+        // 2. 結線リング演出（結線直後 500ms。通常の接続で火花は出さず、
+        //    つながった場所で輪がその場で広がる）
+        for (const w of state.wires) {
+          if (!w.sparkUntil || now > w.sparkUntil) continue;
+          const p = 1 - (w.sparkUntil - now) / 500;
+          const pts = getWirePoints(w);
+          if (pts.length < 2) continue;
+          for (const ep of [pts[0], pts[pts.length - 1]]) {
+            layerFx.appendChild(createSvgEl("circle", {
+              cx: ep.x, cy: ep.y, r: 6 + p * 13,
+              fill: "none", stroke: "#34d399", "stroke-width": 2.6,
+              opacity: String(1 - p * 0.75)
+            }));
+          }
+        }
+
+        // 3. 吸着・結線トースト（その場で拡大。フェード＋上昇はしない）
+        const toastDur = (state.fxToast && state.fxToast.duration) || 1050;
+        if (state.fxToast && now - state.fxToast.time < toastDur) {
+          const p = (now - state.fxToast.time) / toastDur;
+          const scale = p < 0.22
+            ? 0.8 + 0.25 * (p / 0.22)
+            : p < 0.38
+            ? 1.05 - 0.05 * ((p - 0.22) / 0.16)
+            : p > 0.88
+            ? 1 - 0.25 * ((p - 0.88) / 0.12)
+            : 1;
+          const toastW = Math.max(132, state.fxToast.text.length * 11.5 + 22);
+          const tg = createSvgEl("g", {
+            transform: `translate(${state.fxToast.x}, ${state.fxToast.y - 24}) scale(${scale.toFixed(3)})`
+          });
+          tg.appendChild(createSvgEl("rect", {
+            x: -toastW / 2, y: -13, width: toastW, height: 22, rx: 11,
+            fill: "#059669", stroke: "#fef08a", "stroke-width": 1.8
+          }));
+          const txt = createSvgEl("text", {
+            x: 0, y: 2, "text-anchor": "middle",
+            fill: "#ffffff", "font-size": "11", "font-weight": "900"
+          });
+          txt.textContent = state.fxToast.text;
+          tg.appendChild(txt);
+          layerFx.appendChild(tg);
+        }
+
+        // 4. 矢印型（▶）電流粒子アニメーション
+        layerParticles.innerHTML = "";
+        if (!state.showArrows || state.sim.arrowLoops.length === 0) return;
+
+        state.arrowPhase += dt * 0.001;
+
+        for (const loopObj of state.sim.arrowLoops) {
+          const pts = loopObj.points;
+          if (!pts || pts.length < 2) continue;
+
+          const segs = [];
+          let totalLen = 0;
+          for (let i = 0; i < pts.length - 1; i++) {
+            const len = dist(pts[i], pts[i + 1]);
+            if (len < 1) continue;
+            const angleDeg = (Math.atan2(pts[i + 1].y - pts[i].y, pts[i + 1].x - pts[i].x) * 180) / Math.PI;
+            segs.push({ a: pts[i], b: pts[i + 1], len, startDist: totalLen, angleDeg });
+            totalLen += len;
+          }
+          if (totalLen < 12) continue;
+
+          const speed = loopObj.isShort ? 380 : 145;
+          const spacing = loopObj.isShort ? 26 : 36;
+          const count = Math.max(1, Math.floor(totalLen / spacing));
+          const offset = (state.arrowPhase * speed) % spacing;
+
+          for (let k = 0; k < count; k++) {
+            const targetDist = offset + k * spacing;
+            if (targetDist > totalLen) continue;
+
+            for (const s of segs) {
+              if (targetDist >= s.startDist && targetDist <= s.startDist + s.len) {
+                const t = (targetDist - s.startDist) / s.len;
+                const px = s.a.x + (s.b.x - s.a.x) * t;
+                const py = s.a.y + (s.b.y - s.a.y) * t;
+
+                layerParticles.appendChild(createSvgEl("polygon", {
+                  points: loopObj.isShort ? "7.5,0 -6,-5.5 -3.5,0 -6,5.5" : "6.5,0 -5,-4.5 -3,0 -5,4.5",
+                  transform: `translate(${px.toFixed(1)}, ${py.toFixed(1)}) rotate(${s.angleDeg.toFixed(1)})`,
+                  fill: loopObj.isShort ? "#fef08a" : "#fde047",
+                  stroke: loopObj.isShort ? "#dc2626" : "#0f172a",
+                  "stroke-width": 1.2,
+                  "stroke-linejoin": "round"
+                }));
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // ポインター操作（自由銅線ドラッグ・乾電池ドラッグ＆直接吸着・銅線削除）
+      // -----------------------------------------------------------------------
+      function findSnapTerminal(svgPos, excludeId = null) {
+        let best = null;
+        let bestD = 28;
+        for (const t of getAllTerminals()) {
+          if (t.id === excludeId) continue;
+          const d = dist(svgPos, t);
+          if (d < bestD) {
+            bestD = d;
+            best = t;
+          }
+        }
+        return best;
+      }
+
+      svg.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        const svgPos = clientToSvg(e.clientX, e.clientY);
+
+        // ハサミ（銅線を外す）モード
+        if (state.mode === "cut") {
+          const wireEl = e.target.closest("[data-wire-id]");
+          if (wireEl) {
+            const wId = wireEl.getAttribute("data-wire-id");
+            state.wires = state.wires.filter((w) => w.id !== wId);
+            renderAll();
+          }
+          return;
+        }
+
+        // 1. 端子（●）からの自由銅線ドラッグ開始
+        const termEl = e.target.closest("[data-term-id]");
+        if (termEl) {
+          const termId = termEl.getAttribute("data-term-id");
+          const startTerm = findTerminalById(termId);
+          if (startTerm) {
+            state.drag = {
+              type: "wire",
+              startTermId: termId,
+              points: [{ x: startTerm.x, y: startTerm.y }],
+              currentPos: svgPos
+            };
+            svg.setPointerCapture(e.pointerId);
+          }
+          return;
+        }
+
+        // 2. 乾電池本体のドラッグ移動
+        const batEl = e.target.closest("[data-drag-battery]");
+        if (batEl) {
+          state.drag = {
+            type: "battery",
+            offsetX: svgPos.x - state.battery.x,
+            offsetY: svgPos.y - state.battery.y,
+            wasSnapped: false
+          };
+          svg.setPointerCapture(e.pointerId);
+          return;
+        }
+      });
+
+      svg.addEventListener("pointermove", (e) => {
+        if (!state.drag) return;
+        const svgPos = clientToSvg(e.clientX, e.clientY);
+
+        if (state.drag.type === "battery") {
+          state.battery.x = Math.max(85, Math.min(875, svgPos.x - state.drag.offsetX));
+          state.battery.y = Math.max(75, Math.min(555, svgPos.y - state.drag.offsetY));
+
+          // 乾電池の＋極または－極が豆電球／ソケットの端子に近づいたら磁石吸着スナップ
+          const batTerms = getBatteryTerminals();
+          const targetTerms = getBulbOrSocketTerminals();
+          let bestSnap = null;
+          let bestD = 30;
+
+          for (const bt of batTerms) {
+            for (const tt of targetTerms) {
+              const d = dist(bt, tt);
+              if (d < bestD) {
+                bestD = d;
+                bestSnap = { dx: tt.x - bt.x, dy: tt.y - bt.y, x: tt.x, y: tt.y };
+              }
+            }
+          }
+
+          if (bestSnap) {
+            state.battery.x += bestSnap.dx;
+            state.battery.y += bestSnap.dy;
+            if (!state.drag.wasSnapped) {
+              state.fxToast = {
+                x: bestSnap.x,
+                y: bestSnap.y,
+                text: "🧲 カチッ！直接接触",
+                time: performance.now()
+              };
+            }
+            state.drag.wasSnapped = true;
+          } else {
+            state.drag.wasSnapped = false;
+          }
+
+          renderAll();
+        } else if (state.drag.type === "wire") {
+          state.drag.currentPos = svgPos;
+          const lastPt = state.drag.points[state.drag.points.length - 1];
+          if (dist(svgPos, lastPt) >= 14) {
+            state.drag.points.push(svgPos);
+          }
+
+          const hit = findSnapTerminal(svgPos, state.drag.startTermId);
+          const nextId = hit ? hit.id : null;
+          if (state.snapTerminalId !== nextId) {
+            state.snapTerminalId = nextId;
+            renderNodes();
+          }
+        }
+      });
+
+      svg.addEventListener("pointerup", () => {
+        if (!state.drag) return;
+        const d = state.drag;
+        state.drag = null;
+
+        if (d.type === "wire") {
+          const targetId = state.snapTerminalId;
+          state.snapTerminalId = null;
+
+          if (targetId && targetId !== d.startTermId) {
+            const tA = findTerminalById(d.startTermId);
+            const tB = findTerminalById(targetId);
+            if (tA && tB) {
+              const waypoints = simplifyWaypoints(d.points, tA, tB);
+              state.wires.push({
+                id: `w_${state.nextWireId++}`,
+                startId: d.startTermId,
+                endId: targetId,
+                waypoints,
+                color: state.wireColor,
+                sparkUntil: performance.now() + 500
+              });
+              state.fxToast = {
+                x: tB.x,
+                y: tB.y,
+                text: "⚡ カチッ！銅線をつないだ",
+                time: performance.now()
+              };
+            }
+          }
+          renderAll();
+        }
+      });
+
+      // -----------------------------------------------------------------------
+      // UIボタン＆6つのプリセット切り替え
+      // -----------------------------------------------------------------------
+      function setMode(newMode) {
+        state.mode = newMode;
+        document.getElementById("mode-wire").classList.toggle("active", newMode === "wire");
+        document.getElementById("mode-cut").classList.toggle("active", newMode === "cut");
+        stageWrap.classList.toggle("mode-cut", newMode === "cut");
+      }
+
+      document.getElementById("mode-wire").addEventListener("click", () => setMode("wire"));
+      document.getElementById("mode-cut").addEventListener("click", () => setMode("cut"));
+
+      document.getElementById("btn-clear-wires").addEventListener("click", () => {
+        state.wires = [];
+        renderAll();
+      });
+
+      document.querySelectorAll("[data-wire-color]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.wireColor = btn.getAttribute("data-wire-color");
+          document.querySelectorAll("[data-wire-color]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+        });
+      });
+
+      document.getElementById("btn-rotate-bat").addEventListener("click", () => {
+        state.battery.rotation = (state.battery.rotation + 90) % 360;
+        renderAll();
+      });
+
+      btnToggleSocket.addEventListener("click", () => {
+        const attaching = !state.socketAttached;
+        state.socketAttached = attaching;
+        // ソケット着脱時は銅線を消さず、対応する端子へ付け替える。
+        // 側面（左右どちらも同じ金属）→ソケット端子1、下面→ソケット端子2。
+        // 絶縁体につないだ銅線だけは付け替え先がないので外し、理由を表示する。
+        const remap = attaching
+          ? { bulb_side_L: "sock_t1", bulb_side_R: "sock_t1", bulb_bottom: "sock_t2" }
+          : { sock_t1: "bulb_side_L", sock_t2: "bulb_bottom" };
+        let moved = 0;
+        let removed = 0;
+        const nextWires = [];
+        for (const w of state.wires) {
+          const startId = remap[w.startId] || w.startId;
+          const endId = remap[w.endId] || w.endId;
+          const validIds = new Set(getAllTerminals().map((t) => t.id));
+          if (!validIds.has(startId) || !validIds.has(endId) || startId === endId) {
+            removed++;
+            continue;
+          }
+          if (startId !== w.startId || endId !== w.endId) moved++;
+          nextWires.push({ ...w, startId, endId });
+        }
+        state.wires = nextWires;
+        if (moved > 0 || removed > 0) {
+          const parts = [];
+          if (moved > 0) parts.push(`銅線${moved}本を${attaching ? "ソケットの端子" : "豆電球の側面・下面"}へ付け替えたよ`);
+          if (removed > 0) parts.push(`絶縁体につないだ銅線${removed}本は付け替え先がないので外したよ`);
+          state.fxToast = {
+            x: BULB.cx, y: BULB.cy + 196, time: performance.now(),
+            duration: 2600, text: "🔌 " + parts.join("。")
+          };
+        }
+        renderAll();
+      });
+
+      // サイドバーのスクロール案内（下にボタンが隠れているときだけ表示）
+      const sidebarEl = document.querySelector(".sidebar");
+      const sidebarHint = document.getElementById("sidebar-scroll-hint");
+      function updateSidebarHint() {
+        if (!sidebarEl || !sidebarHint) return;
+        const canScroll = sidebarEl.scrollHeight > sidebarEl.clientHeight + 4;
+        const atBottom = sidebarEl.scrollTop + sidebarEl.clientHeight >= sidebarEl.scrollHeight - 6;
+        sidebarHint.classList.toggle("visible", canScroll && !atBottom);
+      }
+      if (sidebarEl) {
+        sidebarEl.addEventListener("scroll", updateSidebarHint);
+        window.addEventListener("resize", updateSidebarHint);
+        requestAnimationFrame(updateSidebarHint);
+      }
+
+      document.getElementById("toggle-xray").addEventListener("click", (e) => {
+        state.xray = !state.xray;
+        e.currentTarget.classList.toggle("active", state.xray);
+        renderBulb();
+        renderWires();
+      });
+
+      document.getElementById("toggle-arrows").addEventListener("click", (e) => {
+        state.showArrows = !state.showArrows;
+        e.currentTarget.classList.toggle("active", state.showArrows);
+      });
+
+      document.getElementById("toggle-labels").addEventListener("click", (e) => {
+        state.showLabels = !state.showLabels;
+        e.currentTarget.classList.toggle("active", state.showLabels);
+        renderLabels();
+      });
+
+      function loadPreset(presetKey) {
+        document.querySelectorAll("[data-preset]").forEach((b) => {
+          b.classList.toggle("active", b.getAttribute("data-preset") === presetKey);
+        });
+
+        setMode("wire");
+        state.wires = [];
+        state.snapTerminalId = null;
+
+        if (presetKey === "free") {
+          // 1) 🧪 自由実験（銅線＆直接つなぎ）：銅線0本・自由に配線や移動ができる状態
+          state.socketAttached = false;
+          state.battery = { x: 205, y: 340, rotation: 0 };
+        } else if (presetKey === "two_wires") {
+          // 2) ✅ せいかい：銅線2本（側面と下面）
+          state.socketAttached = false;
+          state.battery = { x: 210, y: 340, rotation: 0 };
+          state.wires.push(
+            {
+              id: "w_p1",
+              startId: "bat_pos",
+              endId: "bulb_side_L",
+              waypoints: [{ x: 370, y: 340 }],
+              color: "#dc2626"
+            },
+            {
+              id: "w_p2",
+              startId: "bulb_bottom",
+              endId: "bat_neg",
+              waypoints: [{ x: 560, y: 495 }, { x: 144, y: 495 }],
+              color: "#2563eb"
+            }
+          );
+        } else if (presetKey === "one_wire_direct") {
+          // 3) 💡 教科書定番：銅線1本＋直接くっつけ（＋極を下面に直接当て、側面と－極を銅線1本でつなぐ）
+          state.socketAttached = false;
+          // 電池を縦向き(270°)にして、＋極(y - 66)を bulb_bottom(BULB.cy + 150) にぴったり接触
+          state.battery = { x: BULB.cx, y: BULB.cy + 150 + 66, rotation: 270 };
+          state.wires.push({
+            id: "w_p3",
+            startId: "bulb_side_L",
+            endId: "bat_neg",
+            waypoints: [{ x: 395, y: 341 }, { x: 395, y: 537 }],
+            color: "#1e293b"
+          });
+        } else if (presetKey === "short_side") {
+          // 4) ⚠️ しっぱい：側面どうし（ショート）
+          state.socketAttached = false;
+          state.battery = { x: 210, y: 350, rotation: 0 };
+          state.wires.push(
+            {
+              id: "w_p4_a",
+              startId: "bat_pos",
+              endId: "bulb_side_L",
+              waypoints: [],
+              color: "#dc2626"
+            },
+            {
+              id: "w_p4_b",
+              startId: "bulb_side_R",
+              endId: "bat_neg",
+              waypoints: [{ x: 710, y: 341 }, { x: 710, y: 510 }, { x: 144, y: 510 }],
+              color: "#ca8a04"
+            }
+          );
+        } else if (presetKey === "insulator") {
+          // 5) 🚫 しっぱい：黒い絶縁体（つかない）
+          state.socketAttached = false;
+          state.battery = { x: 210, y: 350, rotation: 0 };
+          state.wires.push(
+            {
+              id: "w_p5_a",
+              startId: "bat_pos",
+              endId: "bulb_side_L",
+              waypoints: [],
+              color: "#dc2626"
+            },
+            {
+              id: "w_p5_b",
+              startId: "bulb_insulator",
+              endId: "bat_neg",
+              waypoints: [{ x: 593, y: 495 }, { x: 144, y: 495 }],
+              color: "#2563eb"
+            }
+          );
+        } else if (presetKey === "socket_lit") {
+          // 6) 🔌 ソケットをつけた回路（両方の銅線とソケット内部金具で電流が連続して見える配置）
+          state.socketAttached = true;
+          state.battery = { x: 205, y: 379, rotation: 0 };
+          state.wires.push(
+            {
+              id: "w_p6_a",
+              startId: "bat_pos",
+              endId: "sock_t1",
+              waypoints: [{ x: 350, y: 379 }],
+              color: "#dc2626"
+            },
+            {
+              id: "w_p6_b",
+              startId: "sock_t2",
+              endId: "bat_neg",
+              waypoints: [
+                { x: 745, y: 379 },
+                { x: 745, y: 530 },
+                { x: 115, y: 530 },
+                { x: 115, y: 379 }
+              ],
+              color: "#2563eb"
+            }
+          );
+        }
+
+        renderAll();
+      }
+
+      document.querySelectorAll("[data-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          loadPreset(btn.getAttribute("data-preset"));
+        });
+      });
+
+      function loop(now) {
+        const dt = Math.min(50, now - state.lastTime);
+        state.lastTime = now;
+        renderAnimationFrame(dt);
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener("load", () => {
+        loadPreset("free");
+        requestAnimationFrame(loop);
+      });
+    })();
+  </script>
+</body>
+</html>
