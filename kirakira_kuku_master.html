@@ -1252,6 +1252,29 @@
     .form-cell svg { width: 52px; height: 52px; }
     .form-label { font-size: 0.72rem; font-weight: 900; color: #475569; }
     .answer-box.soft-show { background: #fef08a; border-color: #ca8a04; color: #713f12; }
+
+    /* ===== たしかめストップ（連続不正解時の穏やかな一時停止） ===== */
+    .modal-backdrop.stop-backdrop.show { animation: none; }
+    .stop-card { max-width: 560px; padding: 16px 22px; overflow: hidden; }
+    .stop-title { font-size: 1.35rem; font-weight: 900; color: #92400e; margin: 0 0 4px; }
+    .stop-desc { font-size: 0.98rem; font-weight: 800; color: var(--text-sub); margin: 0 0 8px; }
+    .stop-eq { font-size: 1.5rem; font-weight: 900; margin-bottom: 4px; }
+    .stop-eq .hint-chip { padding: 0 14px; border-radius: 10px; }
+    .stop-yomi {
+      min-height: 1.7em; display: flex; align-items: center; justify-content: center;
+      font-size: 1rem; font-weight: 800; color: #b45309; margin-bottom: 6px;
+    }
+    .stop-yomi.aloud { font-size: 1.18rem; font-weight: 900; color: #92400e; }
+    .stop-rows { display: flex; flex-direction: column; gap: 3px; margin-bottom: 12px; }
+    .stop-row {
+      display: flex; justify-content: space-between; align-items: center; height: 31px;
+      background: #fff; border: 2px solid #fef3c7; border-radius: 10px;
+      padding: 2px 14px; font-weight: 900; font-size: 1.05rem; color: #44403c;
+    }
+    .stop-row .stop-row-yomi { font-size: 0.82rem; color: #a8a29e; font-weight: 700; }
+    .stop-row.now { background: #fef9c3; border-color: #facc15; box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.35); }
+    .stop-resume-btn { min-width: 240px; min-height: 48px; }
+    .stop-resume-btn:disabled { background: #e2e8f0; color: #64748b; box-shadow: 0 4px 0 #cbd5e1; cursor: default; }
   </style>
 </head>
 <body class="lv-1">
@@ -1567,6 +1590,20 @@
     </div>
   </div>
 
+  <!-- たしかめストップモーダル（連続不正解時に表で確かめる一時停止） -->
+  <div class="modal-backdrop stop-backdrop" id="stop-modal" role="dialog" aria-modal="true" aria-label="九九ひょうで たしかめよう">
+    <div class="modal-card stop-card">
+      <h2 class="stop-title">📖 ちょっと たしかめよう</h2>
+      <p class="stop-desc">表を みて、ゆっくり たしかめてみよう。</p>
+      <div class="stop-eq" id="stop-eq"></div>
+      <div class="stop-yomi" id="stop-yomi"></div>
+      <div class="stop-rows" id="stop-rows"></div>
+      <div class="modal-actions">
+        <button class="modal-btn primary stop-resume-btn" id="stop-resume-btn" type="button" disabled>あと 3びょう たしかめよう</button>
+      </div>
+    </div>
+  </div>
+
   <!-- スピードぶんせきモーダル（3タブ＋モード切替） -->
   <div class="modal-backdrop" id="analytics-modal">
     <div class="modal-card wide">
@@ -1646,7 +1683,7 @@
       2: { name: "Lv.2 キラキラ", min: 10, nextAt: 25, nextText: "おうごんの おうかん" },
       3: { name: "Lv.3 フィーバー！", min: 25, nextAt: 50, nextText: "ヒーローマント＆ステッキ" },
       4: { name: "Lv.4 スーパー！", min: 50, nextAt: 100, nextText: "レジェンド虹色翼" },
-      5: { name: "Lv.5 レジェンド👑", min: 100, nextAt: null, nextText: "" }
+      5: { name: "Lv.5 レジェンド", min: 100, nextAt: null, nextText: "" }
     };
 
     function getLevel(total) {
@@ -3013,6 +3050,9 @@
       charId: "original",      // "original"=元祖くくにゃん / ca40キャラid
       soundEnabled: true,
       missedKeys: [],          // まちがえた問題（のびしろ優先用・保存する）
+      wrongStreak: 0,          // 正解をはさまず続いた不正解の回数（たしかめストップ判定用・保存しない）
+      stopCount: 0,            // たしかめストップの発動回数（保存する）
+      isStopped: false,        // たしかめストップ中かどうか
       combo: 0,
       clearedDans: [],
       records: {
@@ -3023,6 +3063,7 @@
       roundQueue: [],
       roundTotal: 9,
       roundSolved: 0,
+      roundCorrect: 0,         // この1周の正解数（練習量と分けて表示する）
       roundMissedKeys: new Set(),
       // おさらいチャレンジ＆単問挑戦管理
       isReviewMode: false,
@@ -3101,6 +3142,7 @@
       if (!d || typeof d !== "object") return;
       state.totalCorrect = clampInt(d.totalCorrect, 0, 1000000, 0);
       state.totalPractice = clampInt(d.totalPractice, 0, 1000000, 0);
+      state.stopCount = clampInt(d.stopCount, 0, 1000000, 0);
       state.danPractice = sanitizeDanPractice(d.danPractice);
       if (typeof d.charId === "string" && (d.charId === "original" || CHARACTER_REGISTRY.some(c => c.id === d.charId))) {
         state.charId = d.charId;
@@ -3155,6 +3197,7 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
           totalCorrect: state.totalCorrect,
           totalPractice: state.totalPractice,
+          stopCount: state.stopCount,
           danPractice: state.danPractice,
           charId: state.charId,
           clearedDans: state.clearedDans,
@@ -3299,6 +3342,7 @@
     const elHintDots = document.getElementById("hint-dots-wrap");
     const elCutin = document.getElementById("cutin-banner");
     const elRoundClearModal = document.getElementById("round-clear-modal");
+    const elStopModal = document.getElementById("stop-modal");
     const elAnalyticsModal = document.getElementById("analytics-modal");
     const elResetModal = document.getElementById("reset-modal");
 
@@ -3319,7 +3363,9 @@
         btn.type = "button";
         const isCleared = state.clearedDans.includes(d);
         btn.className = `dan-btn ${state.dan === d && !state.isReviewMode ? "active" : ""} ${isCleared ? "cleared" : ""}`;
-        btn.innerHTML = `${d}のだん${isCleared ? "👑" : ""}`;
+        // 📚は「1しゅう練習した量」の印（習得の印ではない）
+        btn.innerHTML = `${d}のだん${isCleared ? " 📚" : ""}`;
+        btn.title = isCleared ? `${d}のだんを 1しゅう れんしゅうしたよ` : `${d}のだん`;
         btn.addEventListener("click", () => selectDan(d));
         elDanBar.appendChild(btn);
       }
@@ -3383,13 +3429,19 @@
           ? `つぎの ステージ${next.stage}には ${lacking.join("、")} ひつようだよ！`
           : "もうすぐ せいちょうするよ！";
       } else {
-        elEvoProgressText.textContent = "MAX 👑";
+        // 成長MAXは練習量の達成。正解数とは分けて表示する
+        elEvoProgressText.textContent = "れんしゅう量 MAX";
         elEvoFill.style.width = "100%";
-        elNextEvoHint.textContent = "✨ さいきょう レジェンドけいたい！ すごすぎる！！ ✨";
+        elNextEvoHint.textContent = "✨ れんしゅう量 MAX！ たくさん こたえたね！ ✨";
         const chip = document.createElement("span");
         chip.className = "gate-chip met";
-        chip.textContent = `ぜんぶ ${state.totalPractice}もん れんしゅうしたよ！`;
+        chip.textContent = `📚 れんしゅう量 ${state.totalPractice}もん`;
         chips.appendChild(chip);
+        const chip2 = document.createElement("span");
+        chip2.className = "gate-chip";
+        const accPct = state.totalPractice > 0 ? Math.round(state.totalCorrect / state.totalPractice * 100) : 0;
+        chip2.textContent = `⭐ せいかい ${state.totalCorrect}/${state.totalPractice}もん（${accPct}%）`;
+        chips.appendChild(chip2);
       }
     }
 
@@ -3488,6 +3540,7 @@
       state.isSingleChallenge = false;
       state.roundMissedKeys = new Set();
       state.roundSolved = 0;
+      state.roundCorrect = 0;
 
       const list = [];
       if (state.dan === "all") {
@@ -3538,6 +3591,7 @@
       state.isSingleChallenge = false;
       state.roundMissedKeys = new Set();
       state.roundSolved = 0;
+      state.roundCorrect = 0;
 
       const list = missedKeysArray.map(k => {
         const [a, b] = k.split("_").map(Number);
@@ -3649,21 +3703,21 @@
     function handleNumberInput(numStr) {
       numStr = String(numStr).replace(/[０-９]/g, ch => String(ch.charCodeAt(0) - 0xFF10));
       if (!/^[0-9]$/.test(numStr)) return;
-      if (state.isTransitioning || state.inputStr.length >= 2) return;
+      if (state.isStopped || state.isTransitioning || state.inputStr.length >= 2) return;
       sound.playKey(Number(numStr));
       state.inputStr += numStr;
       renderInput();
     }
 
     function handleClear() {
-      if (state.isTransitioning) return;
+      if (state.isStopped || state.isTransitioning) return;
       sound.playClear();
       state.inputStr = state.inputStr.slice(0, -1);
       renderInput();
     }
 
     function handleSubmit() {
-      if (state.isTransitioning) return;
+      if (state.isStopped || state.isTransitioning) return;
       if (state.inputStr === "") {
         // 空入力はその場でパルス＋案内（無反応にしない）
         elAnswerDisplay.classList.remove("empty-pulse");
@@ -3679,13 +3733,74 @@
       else onGentleRetry();
     }
 
-    // まちがえても責めない・止めない：そっと正解を見せて、練習量として数えて次へ進む
+    /* ---- たしかめストップ ----
+       正解をはさまず不正解が5回続いたら、進行を一時停止して
+       該当段の九九表と読み方を見せる。罰・減点・コンボ切断はなく、
+       停止中は練習量・成長を進めない。約3秒後に「つづける」で再開する。
+       2回目以降は読み上げの誘導を大きく出す。 */
+    let stopCountdownId = null;
+    function showStopCheck(a, b, afterFn) {
+      state.isStopped = true;
+      state.stopCount++;
+      saveData();
+      pauseTimer();
+      const ans = a * b;
+      document.getElementById("stop-eq").innerHTML =
+        `<span class="hint-chip one-unit">${a}</span> × <span class="hint-chip count-unit">${b}</span> ＝ <span class="hint-chip total-unit">${ans}</span>`;
+      const yomiEl = document.getElementById("stop-yomi");
+      const aloud = state.stopCount >= 2;
+      yomiEl.classList.toggle("aloud", aloud);
+      yomiEl.textContent = aloud
+        ? `こえに だして よんでみよう： ${KUKU_YOMI[a][b - 1]} ${ans}`
+        : `よみかた： ${KUKU_YOMI[a][b - 1]} ${ans}`;
+      const rows = document.getElementById("stop-rows");
+      rows.innerHTML = "";
+      for (let m = 1; m <= 9; m++) {
+        const row = document.createElement("div");
+        row.className = "stop-row" + (m === b ? " now" : "");
+        row.innerHTML = `<span>${a} × ${m} ＝ ${a * m}</span><span class="stop-row-yomi">${KUKU_YOMI[a][m - 1]}</span>`;
+        rows.appendChild(row);
+      }
+      const btn = document.getElementById("stop-resume-btn");
+      let remain = 3;
+      btn.disabled = true;
+      btn.textContent = `あと ${remain}びょう たしかめよう`;
+      clearInterval(stopCountdownId);
+      stopCountdownId = setInterval(() => {
+        remain--;
+        if (remain <= 0) {
+          clearInterval(stopCountdownId);
+          stopCountdownId = null;
+          btn.disabled = false;
+          btn.textContent = "▶ つづける";
+          btn.focus();
+        } else {
+          btn.textContent = `あと ${remain}びょう たしかめよう`;
+        }
+      }, 1000);
+      btn.onclick = () => {
+        if (btn.disabled) return;
+        clearInterval(stopCountdownId);
+        stopCountdownId = null;
+        elStopModal.classList.remove("show");
+        state.isStopped = false;
+        state.wrongStreak = 0;
+        setSpeech("表を みながらで だいじょうぶ。つづけよう！", "gentle");
+        afterFn();
+      };
+      elStopModal.classList.add("show");
+    }
+
+    // まちがえても責めない：そっと正解を見せて、練習量として数えて次へ進む。
+    // ただし不正解が5回続いたら、次へ進む前にたしかめストップを挟む。
     function onGentleRetry() {
       const { a, b } = state.currentQ;
       const ans = a * b;
       const key = `${a}_${b}`;
       if (!state.isSingleChallenge) state.roundMissedKeys.add(key);
       if (!state.missedKeys.includes(key)) state.missedKeys.push(key); // のびしろ優先用に保存
+      state.wrongStreak++;
+      const willStop = state.wrongStreak >= 5;
       state.isTransitioning = true;
       pauseTimer();
       const prevStage = getGrowthStage();
@@ -3715,8 +3830,9 @@
       updateEvolutionUI();
       updateRoundProgressUI();
 
-      // 正解を見せる時間は確保しつつ、量をこなせるよう短めに（旧1750ms→1100ms）
-      scheduleTransition(() => {
+      // 正解を見せる時間は確保しつつ、量をこなせるよう短めに（旧1750ms→1100ms）。
+      // 5回連続不正解のときは、次へ進む前にたしかめストップを挟む。
+      const advance = () => {
         elAnswerDisplay.classList.remove("soft-show");
         if (state.isSingleChallenge) {
           state.isSingleChallenge = false;
@@ -3726,6 +3842,10 @@
         } else {
           loadNextQuestion();
         }
+      };
+      scheduleTransition(() => {
+        if (willStop) showStopCheck(a, b, advance);
+        else advance();
       }, 1100);
     }
 
@@ -3764,11 +3884,12 @@
       }
 
       state.missedKeys = state.missedKeys.filter(k => k !== key);
+      state.wrongStreak = 0;
       const prevLv = getGrowthStage();
       recordPractice(a);
       state.totalCorrect++;
       state.combo++;
-      if (!state.isSingleChallenge) state.roundSolved++;
+      if (!state.isSingleChallenge) { state.roundSolved++; state.roundCorrect++; }
       saveData();
 
       const newLv = getGrowthStage();
@@ -3868,11 +3989,16 @@
         rcActions.appendChild(btn);
       };
 
-      // 正誤には触れず、やりきった練習量をほめる
+      // やりきった練習量をほめつつ、量の達成と正解数は分けて表示する
+      // （量だけの達成を「習得」と誤読させないため）
       setCharMood("star");
       rcTrophy.textContent = "🌟";
       rcTitle.textContent = "1しゅう やりきったね！";
-      rcDesc.innerHTML = `${state.roundTotal}もん れんしゅうしたよ！ すごい！<br>ぜんぶで ${state.totalPractice}もん こたえたよ。${getCharName()}も よろこんでる！`;
+      const roundPct = state.roundTotal > 0 ? Math.round(state.roundCorrect / state.roundTotal * 100) : 0;
+      const totalPct = state.totalPractice > 0 ? Math.round(state.totalCorrect / state.totalPractice * 100) : 0;
+      rcDesc.innerHTML =
+        `📚 れんしゅう量：この1しゅう ${state.roundTotal}もん（ぜんぶで ${state.totalPractice}もん）<br>` +
+        `⭐ せいかい：この1しゅう ${state.roundCorrect}/${state.roundTotal}もん（${roundPct}%）・ぜんぶで ${state.totalCorrect}/${state.totalPractice}もん（${totalPct}%）`;
       const missedArr = [...state.roundMissedKeys];
       if (missedArr.length > 0) {
         rcMissedList.style.display = "flex";
@@ -3947,7 +4073,7 @@
         container.innerHTML = `
           <div class="summary-cards">
             <div class="sum-card">
-              <div class="sum-label">クリアした マス</div>
+              <div class="sum-label">せいかいした マス</div>
               <div class="sum-val">${clearedCount} / 81</div>
             </div>
             <div class="sum-card">
@@ -4092,9 +4218,10 @@
           const avgU = upCnt ? "-" + fmtSec(sumUp / upCnt) + "秒" : "0.00秒";
           html += `
             <div class="dan-stat-card">
-              <h4>${d}のだん ${cnt === 9 ? "👑" : ""}</h4>
+              <h4>${d}のだん ${cnt === 9 ? "⭐" : ""}</h4>
               <div class="dan-stat-meta">
-                クリア： ${cnt} / 9<br>
+                📚 れんしゅう量： ${state.danPractice[d] || 0}もん<br>
+                ⭐ せいかいした マス： ${cnt} / 9<br>
                 へいきんベスト： ${avgB}<br>
                 スピードアップ： ${avgU}
               </div>
@@ -4206,6 +4333,8 @@
     document.getElementById("reset-confirm-btn").addEventListener("click", () => {
       state.totalCorrect = 0;
       state.totalPractice = 0;
+      state.stopCount = 0;
+      state.wrongStreak = 0;
       state.danPractice = {};
       state.combo = 0;
       state.clearedDans = [];
@@ -4223,7 +4352,9 @@
       const anyModal = elRoundClearModal.classList.contains("show") ||
         elAnalyticsModal.classList.contains("show") ||
         elResetModal.classList.contains("show") ||
+        elStopModal.classList.contains("show") ||
         charModal.classList.contains("show");
+      if (elStopModal.classList.contains("show")) return; // たしかめストップはEscでも閉じない
       if (e.key === "Escape") {
         e.preventDefault();
         if (document.getElementById("kuku-drawer").classList.contains("show")) { setKukuOpen(false); return; }

@@ -461,6 +461,30 @@
     .modal-box p { font-size: 0.94rem; font-weight: 700; color: var(--text-sub); }
     .modal-actions { display: flex; justify-content: center; gap: 10px; }
 
+    /* たしかめストップ（消去法・連打を穏やかに一時停止） */
+    .stop-box { max-width: 560px; padding: 16px 22px; gap: 8px; }
+    .stop-box h3 { color: #92400e; }
+    .stop-eq { font-size: 1.5rem; font-weight: 900; }
+    .stop-chip { display: inline-block; padding: 0 14px; border-radius: 10px; border: 2px solid; }
+    .stop-chip.one-unit { background: #bfdbfe; border-color: #3b82f6; color: #1e3a8a; }
+    .stop-chip.count-unit { background: #fbcfe8; border-color: #ec4899; color: #831843; }
+    .stop-chip.total-unit { background: #fef08a; border-color: #eab308; color: #713f12; }
+    .stop-yomi {
+      min-height: 1.7em; display: flex; align-items: center; justify-content: center;
+      font-size: 1rem; font-weight: 800; color: #b45309;
+    }
+    .stop-yomi.aloud { font-size: 1.18rem; font-weight: 900; color: #92400e; }
+    .stop-rows { display: flex; flex-direction: column; gap: 3px; }
+    .stop-row {
+      display: flex; justify-content: space-between; align-items: center; height: 31px;
+      background: #fff; border: 2px solid #fef3c7; border-radius: 10px;
+      padding: 2px 14px; font-weight: 900; font-size: 1.05rem; color: #44403c;
+    }
+    .stop-row .stop-row-yomi { font-size: 0.82rem; color: #a8a29e; font-weight: 700; }
+    .stop-row.now { background: #fef9c3; border-color: #facc15; box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.35); }
+    .stop-resume-btn { min-width: 240px; min-height: 48px; }
+    .stop-resume-btn:disabled { background: #e2e8f0; color: #64748b; box-shadow: 0 3px 0 #cbd5e1; cursor: default; }
+
     @media (max-width: 920px) {
       .dungeon-grid { grid-template-columns: repeat(2, 1fr); }
       .prep-layout { grid-template-columns: 1fr; }
@@ -658,6 +682,20 @@
       <div class="modal-actions">
         <button id="btn-reset-cancel" class="btn btn-secondary">やめる</button>
         <button id="btn-reset-confirm" class="btn btn-danger">リセットする</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- たしかめストップモーダル（誤選択が続いたら表で確かめる一時停止） -->
+  <div id="modal-stop" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="九九ひょうで たしかめよう">
+    <div class="modal-box stop-box">
+      <h3>📖 ちょっと たしかめよう</h3>
+      <p>表を みて、ゆっくり たしかめてみよう。</p>
+      <div class="stop-eq" id="stop-eq"></div>
+      <div class="stop-yomi" id="stop-yomi"></div>
+      <div class="stop-rows" id="stop-rows"></div>
+      <div class="modal-actions">
+        <button id="btn-stop-resume" class="btn btn-primary stop-resume-btn" disabled>あと 3びょう たしかめよう</button>
       </div>
     </div>
   </div>
@@ -901,7 +939,7 @@
     function createDefaultSave() {
       const items = {};
       for (let d = 1; d <= 9; d++) items[d] = { weapon: 0, stone: 0, charm: 0 };
-      return { badges: [], items, bestBossTurns: {}, bestMaxDamage: {}, totalRuns: 0, pendingChests: [] };
+      return { badges: [], items, bestBossTurns: {}, bestMaxDamage: {}, totalRuns: 0, pendingChests: [], stopCount: 0 };
     }
 
     function loadSave() {
@@ -932,6 +970,8 @@
           }
           const runs = Number(parsed.totalRuns);
           safe.totalRuns = Number.isFinite(runs) ? Math.min(1000000, Math.max(0, Math.floor(runs))) : 0;
+          const stops = Number(parsed.stopCount);
+          safe.stopCount = Number.isFinite(stops) ? Math.min(1000000, Math.max(0, Math.floor(stops))) : 0;
           if (Array.isArray(parsed.pendingChests)) {
             safe.pendingChests = parsed.pendingChests.filter(ch =>
               ch && Number.isInteger(ch.dan) && ch.dan >= 1 && ch.dan <= 9 &&
@@ -1072,6 +1112,11 @@
     let kukuViewDan = 1;
     let battle = null;
     let resetStep = 0;
+    // たしかめストップ判定：一発正解（誤選択なしで正解）をはさまず続いた誤選択の回数。
+    // 消去法では最後に必ず正解へ到達するため、その到達ではリセットしない。
+    let wrongPickStreak = 0;
+    let stopActive = false;
+    let stopCountdownId = null;
 
     function showScreen(id) {
       clearBattleTimers();
@@ -1426,19 +1471,82 @@
       addBattleTimer(removeSafely, fallbackMs);
     }
 
+    /* ---- たしかめストップ ----
+       一発正解をはさまず誤選択が5回続いたら、進行を一時停止して
+       該当段の九九表と読み方を見せる。罰・減点はなく、停止中は
+       ダメージ・報酬を進めない。約3秒後に「つづける」で同じ問題に戻り、
+       九九表を開いた状態で再開する。2回目以降は読み上げ誘導を大きく出す。 */
+    function showStopCheck() {
+      stopActive = true;
+      save.stopCount = (save.stopCount || 0) + 1;
+      persistSave();
+      const dan = battle.dan;
+      const m = battle.questions[battle.index];
+      const ans = dan * m;
+      document.getElementById("stop-eq").innerHTML =
+        `<span class="stop-chip one-unit">${dan}</span> × <span class="stop-chip count-unit">${m}</span> ＝ <span class="stop-chip total-unit">${ans}</span>`;
+      const yomiEl = document.getElementById("stop-yomi");
+      const aloud = save.stopCount >= 2;
+      yomiEl.classList.toggle("aloud", aloud);
+      yomiEl.textContent = aloud
+        ? `こえに だして よんでみよう： ${KUKU_READINGS[dan][m - 1]}`
+        : `よみかた： ${KUKU_READINGS[dan][m - 1]}`;
+      const rows = document.getElementById("stop-rows");
+      rows.innerHTML = "";
+      for (let i = 1; i <= 9; i++) {
+        const row = document.createElement("div");
+        row.className = "stop-row" + (i === m ? " now" : "");
+        row.innerHTML = `<span>${dan} × ${i} ＝ ${dan * i}</span><span class="stop-row-yomi">${KUKU_READINGS[dan][i - 1]}</span>`;
+        rows.appendChild(row);
+      }
+      const btn = document.getElementById("btn-stop-resume");
+      let remain = 3;
+      btn.disabled = true;
+      btn.textContent = `あと ${remain}びょう たしかめよう`;
+      clearInterval(stopCountdownId);
+      stopCountdownId = setInterval(() => {
+        remain--;
+        if (remain <= 0) {
+          clearInterval(stopCountdownId);
+          stopCountdownId = null;
+          btn.disabled = false;
+          btn.textContent = "▶ つづける";
+          btn.focus();
+        } else {
+          btn.textContent = `あと ${remain}びょう たしかめよう`;
+        }
+      }, 1000);
+      btn.onclick = () => {
+        if (btn.disabled) return;
+        clearInterval(stopCountdownId);
+        stopCountdownId = null;
+        document.getElementById("modal-stop").classList.remove("open");
+        stopActive = false;
+        wrongPickStreak = 0;
+        document.getElementById("feedback-msg").textContent = "表を みながらで だいじょうぶ。ゆっくり えらんでみよう！";
+        setKukuOpen(true);
+      };
+      document.getElementById("modal-stop").classList.add("open");
+    }
+
     function handleChoice(btn, selected, correct) {
-      if (battle.locked) return;
+      if (battle.locked || stopActive) return;
       if (selected !== correct) {
         battle.missedThisQ = true;
         btn.classList.add("wrong");
         btn.disabled = true;
+        wrongPickStreak++;
         // となり合う答え（差が1段ぶん）のときだけ「おしい」、遠いときは中立な文言
         const isNear = Math.abs(selected - correct) <= battle.dan;
         document.getElementById("feedback-msg").textContent = isNear
           ? "おしい！もういちど！（九九ひょうを みても いいよ）"
           : "ちがうみたい。もういちど かんがえてみよう！（九九ひょうを みても いいよ）";
+        if (wrongPickStreak >= 5) showStopCheck();
         return;
       }
+      // 誤選択なしの一発正解でだけ、誤選択の連続をリセットする
+      // （消去法で到達した正解ではリセットしない）
+      if (!battle.missedThisQ) wrongPickStreak = 0;
 
       battle.locked = true;
       btn.classList.add("correct");
@@ -1729,6 +1837,7 @@
         document.getElementById("btn-reset-confirm").textContent = "ほんとうに リセットする";
       } else {
         save = createDefaultSave();
+        wrongPickStreak = 0;
         persistSave();
         modalReset.classList.remove("open");
         resetStep = 0;
@@ -1738,6 +1847,7 @@
 
     // キーボード操作：数字キー1-4で選択、矢印で移動、Enterで決定、Escで九九ひょうを閉じる
     window.addEventListener("keydown", (e) => {
+      if (stopActive) return; // たしかめストップ中は選択操作を受け付けない（再開ボタンのEnterは有効）
       if (document.getElementById("modal-reset").classList.contains("open")) {
         if (e.key === "Escape") { document.getElementById("modal-reset").classList.remove("open"); resetStep = 0; }
         return;
