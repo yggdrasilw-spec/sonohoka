@@ -1,0 +1,2468 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>漢字まちがいSVG生成ツール（実験版）</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-sub: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --indigo: #4f46e5;
+      --indigo-dark: #4338ca;
+      --indigo-soft: #eef2ff;
+      --indigo-border: #c7d2fe;
+      --red: #ef4444;
+      --red-dark: #dc2626;
+      --red-soft: #fef2f2;
+      --red-border: #fecaca;
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --emerald-border: #a7f3d0;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --amber-border: #fde68a;
+      --sky: #0284c7;
+      --sky-soft: #f0f9ff;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 7px;
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ===== ヘッダー ===== */
+    .header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      box-shadow: var(--shadow-sm);
+    }
+    .header-inner {
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--indigo), #6366f1);
+      color: #fff; font-weight: 800; font-size: 18px;
+      display: flex; align-items: center; justify-content: center;
+      user-select: none; box-shadow: 0 2px 6px rgba(79, 70, 229, 0.28);
+    }
+    .brand-title { font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .brand-ver {
+      padding: 1px 8px; font-size: 11px; font-weight: 700; border-radius: 999px;
+      background: var(--indigo-soft); color: var(--indigo); border: 1px solid var(--indigo-border);
+    }
+    .brand-sub { font-size: 11px; color: var(--text-muted); }
+
+    .header-controls {
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    .hdr-slider {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11px; font-weight: 700; color: var(--text);
+      background: var(--surface-sub); padding: 4px 10px; border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+    .hdr-slider input[type="range"] { width: 68px; accent-color: var(--indigo); cursor: pointer; }
+    .mono-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--indigo); font-weight: 700; font-size: 11px; min-width: 26px; text-align: right;
+    }
+
+    .toggle-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 11px; font-weight: 700; color: var(--text);
+      background: var(--indigo-soft); border: 1px solid var(--indigo-border);
+      padding: 4px 10px; border-radius: 999px; cursor: pointer; user-select: none;
+    }
+    .toggle-pill input { accent-color: var(--indigo); cursor: pointer; }
+
+    /* ===== メイン3カラムレイアウト ===== */
+    .workspace {
+      flex: 1;
+      max-width: 1600px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 12px 14px 14px;
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr) 365px;
+      gap: 12px;
+      align-items: start;
+    }
+    @media (max-width: 1220px) {
+      .workspace { grid-template-columns: 250px minmax(0, 1fr) 330px; }
+    }
+    @media (max-width: 1024px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 11px 12px;
+    }
+    .card-title {
+      font-size: 12px; font-weight: 800; color: var(--text);
+      margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      padding: 6px 11px; border-radius: var(--radius-sm);
+      font-size: 11.5px; font-weight: 700; border: 1px solid var(--border-strong);
+      background: var(--surface); color: var(--text); cursor: pointer;
+      transition: all 0.14s ease; user-select: none;
+    }
+    .btn:hover { background: var(--surface-sub); border-color: #94a3b8; }
+    .btn:active { transform: scale(0.98); }
+    .btn-indigo { background: var(--indigo); border-color: var(--indigo); color: #fff; }
+    .btn-indigo:hover { background: var(--indigo-dark); }
+    .btn-red-soft { background: var(--red-soft); border-color: var(--red-border); color: var(--red-dark); }
+    .btn-red-soft:hover { background: #fee2e2; }
+    .btn-red-active { background: var(--red); border-color: var(--red); color: #fff; }
+    .btn-red-active:hover { background: var(--red-dark); }
+    .btn-sky-active { background: var(--sky); border-color: var(--sky); color: #fff; }
+
+    /* ===== 左パネル ===== */
+    .left-panel { display: flex; flex-direction: column; gap: 10px; }
+    .filter-row { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px; }
+    .chip-btn {
+      padding: 3px 7px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface-sub); color: var(--text-muted);
+      font-size: 10.5px; font-weight: 700; cursor: pointer; transition: all 0.12s ease;
+    }
+    .chip-btn:hover { border-color: var(--indigo-border); color: var(--indigo); }
+    .chip-btn.active { background: var(--indigo); border-color: var(--indigo); color: #fff; }
+    .chip-btn.eng.active { background: #0f172a; border-color: #0f172a; color: #fff; }
+
+    .kanji-grid {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px;
+      max-height: 270px; overflow-y: auto; padding-right: 2px;
+    }
+    .kanji-btn {
+      position: relative; padding: 5px 2px 4px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface);
+      cursor: pointer; display: flex; flex-direction: column; align-items: center;
+      transition: all 0.12s ease;
+    }
+    .kanji-btn:hover { border-color: var(--indigo-border); background: var(--indigo-soft); }
+    .kanji-btn.active {
+      background: var(--indigo); border-color: var(--indigo); color: #fff;
+      box-shadow: 0 2px 6px rgba(79, 70, 229, 0.25);
+    }
+    .kanji-btn-char { font-size: 17px; font-weight: 700; line-height: 1.15; }
+    .kanji-btn-grade {
+      position: absolute; top: 2px; right: 3px; font-size: 8px; font-weight: 800; color: var(--text-muted);
+    }
+    .kanji-btn.active .kanji-btn-grade { color: #c7d2fe; }
+
+    .preset-list { display: flex; flex-direction: column; gap: 5px; max-height: 265px; overflow-y: auto; }
+    .preset-btn {
+      width: 100%; text-align: left; padding: 6px 9px; border-radius: var(--radius-sm);
+      border: 1px solid var(--amber-border); background: var(--amber-soft); color: #92400e;
+      font-size: 11px; font-weight: 700; cursor: pointer; transition: all 0.12s ease;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .preset-btn:hover { background: #fef3c7; border-color: #f59e0b; transform: translateX(2px); }
+    .preset-tag {
+      font-size: 9.5px; padding: 1px 5px; border-radius: 4px;
+      background: rgba(255,255,255,0.75); color: #b45309; flex-shrink: 0;
+    }
+
+    /* ===== 中央パネル ===== */
+    .center-stage { display: flex; flex-direction: column; gap: 10px; }
+    .stage-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 680px) { .stage-grid { grid-template-columns: 1fr; } }
+
+    .canvas-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius-lg); padding: 10px 12px;
+      box-shadow: var(--shadow-sm); display: flex; flex-direction: column; align-items: center;
+    }
+    .canvas-card.mutated { border: 2px solid var(--indigo-border); }
+    .canvas-head {
+      width: 100%; display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 6px; gap: 6px;
+    }
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    }
+    .badge-emerald { background: var(--emerald-soft); color: var(--emerald); border: 1px solid var(--emerald-border); }
+    .badge-indigo { background: var(--indigo-soft); color: var(--indigo); border: 1px solid var(--indigo-border); }
+    .canvas-meta { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+
+    .svg-box {
+      position: relative; width: 100%; max-width: 288px; aspect-ratio: 1 / 1;
+      background: var(--surface-sub); border: 1px solid var(--border);
+      border-radius: var(--radius-md); padding: 6px;
+      display: flex; align-items: center; justify-content: center; cursor: crosshair;
+    }
+    .canvas-card.mutated .svg-box { background: #ffffff; }
+    .svg-box svg { width: 100%; height: 100%; display: block; }
+
+    .action-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .action-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .toggle-label {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 11.5px; font-weight: 700; color: var(--text); cursor: pointer; user-select: none;
+    }
+    .toggle-label input { width: 14px; height: 14px; accent-color: var(--indigo); cursor: pointer; }
+
+    .speech-bubble {
+      margin-top: 8px; width: 100%; padding: 8px 11px; border-radius: var(--radius-md);
+      background: var(--red-soft); border: 1.5px solid var(--red-border);
+      color: #991b1b; font-size: 12px; font-weight: 700; display: none;
+    }
+    .speech-bubble.show { display: block; }
+    .speech-bubble ul { margin-left: 16px; margin-top: 3px; font-weight: 600; font-size: 11.5px; }
+
+    /* 2.2倍拡大ルーペ */
+    .loupe-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+    .loupe-pane {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--surface-sub); border: 1px solid var(--border);
+      border-radius: var(--radius-md); padding: 6px 10px;
+    }
+    .loupe-svg-wrap {
+      width: 104px; height: 104px; flex-shrink: 0; background: #fff;
+      border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden;
+    }
+    .loupe-svg-wrap svg { width: 100%; height: 100%; display: block; }
+    .loupe-info { font-size: 11px; color: var(--text-muted); }
+    .loupe-info strong { display: block; color: var(--text); font-size: 12px; margin-bottom: 2px; }
+
+    /* SVGストローク＆答え合わせアニメーション */
+    .k-stroke {
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    @keyframes pulseRed {
+      0%, 100% { stroke: #ef4444; filter: drop-shadow(0 0 1.5px rgba(239, 68, 68, 0.7)); }
+      50% { stroke: #dc2626; filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.95)); }
+    }
+    .hl-added { stroke: #ef4444 !important; animation: pulseRed 1.05s ease-in-out infinite; }
+    @keyframes ghostDash { to { stroke-dashoffset: -24; } }
+    @keyframes ghostFade { 0%, 100% { opacity: 0.95; } 50% { opacity: 0.4; } }
+    .hl-ghost {
+      fill: none; stroke: #ef4444; stroke-linecap: round; stroke-linejoin: round;
+      stroke-dasharray: 4 4; animation: ghostDash 1.1s linear infinite, ghostFade 1.4s ease-in-out infinite;
+    }
+
+    /* ===== 右パネル ===== */
+    .right-panel { display: flex; flex-direction: column; gap: 8px; }
+    .right-top-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+    .engine-accordion { display: flex; flex-direction: column; gap: 7px; }
+    .engine-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden;
+    }
+    .engine-card.is-active { border-color: var(--indigo); }
+    .engine-head {
+      width: 100%; padding: 8px 11px; border: none; background: var(--surface);
+      display: flex; align-items: center; justify-content: space-between;
+      cursor: pointer; font-size: 11.5px; font-weight: 800; color: var(--text); text-align: left;
+    }
+    .engine-head:hover { background: var(--surface-sub); }
+    .engine-head-left { display: flex; align-items: center; gap: 6px; }
+    .engine-num {
+      width: 18px; height: 18px; border-radius: 5px; background: var(--bg);
+      color: var(--text-muted); font-size: 10px; font-weight: 800;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .engine-card.is-active .engine-num { background: var(--indigo); color: #fff; }
+    .engine-badge {
+      font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+      background: var(--emerald-soft); color: var(--emerald); border: 1px solid var(--emerald-border);
+      display: none;
+    }
+    .engine-card.is-active .engine-badge { display: inline-block; }
+    .engine-chev { font-size: 10px; color: var(--text-muted); transition: transform 0.14s ease; }
+    .engine-card.is-open .engine-chev { transform: rotate(180deg); }
+
+    .engine-body {
+      display: none; padding: 9px 11px 11px; border-top: 1px solid var(--border); background: #fcfdff;
+    }
+    .engine-card.is-open .engine-body { display: block; }
+
+    .ctrl-row { margin-bottom: 8px; }
+    .ctrl-row:last-child { margin-bottom: 0; }
+    .ctrl-label {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 11px; font-weight: 700; color: var(--text); margin-bottom: 4px;
+    }
+    .seg-group { display: grid; gap: 4px; }
+    .seg-2 { grid-template-columns: repeat(2, 1fr); }
+    .seg-3 { grid-template-columns: repeat(3, 1fr); }
+    .seg-4 { grid-template-columns: repeat(4, 1fr); }
+    .seg-5 { grid-template-columns: repeat(5, 1fr); }
+    .seg-btn {
+      padding: 5px 3px; border-radius: 6px; border: 1px solid var(--border-strong);
+      background: var(--surface); color: var(--text); font-size: 10.5px; font-weight: 700;
+      cursor: pointer; text-align: center; transition: all 0.12s ease;
+    }
+    .seg-btn:hover { background: var(--surface-sub); }
+    .seg-btn.active {
+      background: var(--indigo-soft); border-color: var(--indigo); color: var(--indigo);
+      box-shadow: inset 0 0 0 1px var(--indigo);
+    }
+    .select-input {
+      width: 100%; padding: 5px 8px; border-radius: 6px;
+      border: 1px solid var(--border-strong); background: var(--surface);
+      font-size: 11px; color: var(--text);
+    }
+    .range-input { width: 100%; accent-color: var(--indigo); cursor: pointer; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .notice-box {
+      margin-top: 6px; padding: 5px 8px; border-radius: 6px;
+      background: var(--amber-soft); border: 1px solid var(--amber-border);
+      color: #92400e; font-size: 10.5px; font-weight: 600; display: none;
+    }
+    .notice-box.show { display: block; }
+
+    /* 外部SVGドロップゾーン */
+    .drop-zone {
+      padding: 9px 10px; border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius-md); background: var(--surface-sub);
+      text-align: center; font-size: 11px; font-weight: 700; color: var(--text-muted);
+      cursor: pointer; transition: all 0.14s ease;
+    }
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: var(--indigo); background: var(--indigo-soft); color: var(--indigo);
+    }
+
+    /* レシピJSON */
+    .json-card {
+      background: #0f172a; color: #e2e8f0; border-radius: var(--radius-md);
+      padding: 9px 11px; box-shadow: var(--shadow-sm);
+    }
+    .json-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; gap: 6px; }
+    .json-title { font-size: 11px; font-weight: 700; color: #cbd5e1; }
+    .json-actions { display: flex; gap: 5px; }
+    .json-pre {
+      background: #020617; border-radius: 6px; padding: 7px 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px; color: #a5b4fc; overflow-x: auto; max-height: 145px; line-height: 1.38;
+    }
+
+    .toast {
+      position: fixed; bottom: 16px; right: 16px; background: #0f172a; color: #fff;
+      padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 700;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22); opacity: 0; transform: translateY(8px);
+      pointer-events: none; transition: all 0.2s ease; z-index: 60;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    .footer {
+      text-align: center; font-size: 11px; color: var(--text-muted); padding: 6px 16px 10px;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <!-- ===== ヘッダー ===== -->
+  <header class="header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon">漢</div>
+        <div>
+          <div class="brand-title">
+            漢字まちがいSVG生成ツール <span class="brand-ver">実験版 v0.4</span>
+          </div>
+          <div class="brand-sub">将来の「漢字間違い探し」アプリ向け素材生成ツール（先生・制作者用）｜6変換エンジン重ねがけ・41字内蔵・完全オフライン</div>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <label class="toggle-pill" title="払いの末尾30%を18分割して滑らかに細く描画します">
+          <input type="checkbox" id="chkTaper" checked />
+          <span>末尾テーパー描画</span>
+        </label>
+        <div class="hdr-slider">
+          <span>基本線幅</span>
+          <input type="range" id="sliderBaseWidth" min="3.4" max="7.6" step="0.2" value="5.4" />
+          <span id="valBaseWidth" class="mono-val">5.4</span>
+        </div>
+        <div class="hdr-slider">
+          <span>払いの細さ</span>
+          <input type="range" id="sliderTaperStrength" min="0.4" max="1.0" step="0.05" value="0.88" />
+          <span id="valTaperStrength" class="mono-val">0.88</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===== メイン3カラム ===== -->
+  <main class="workspace">
+
+    <!-- 左パネル：フィルタ・漢字グリッド・おすすめプリセット -->
+    <aside class="left-panel">
+      <div class="card">
+        <div class="card-title">
+          <span>漢字セレクター</span>
+          <span id="kanjiCountLabel" style="font-size:10.5px; color:var(--text-muted);">41文字</span>
+        </div>
+        <div id="gradeTabs" class="filter-row">
+          <button class="chip-btn active" data-grade="all">すべて</button>
+          <button class="chip-btn" data-grade="1">1年</button>
+          <button class="chip-btn" data-grade="2">2年</button>
+          <button class="chip-btn" data-grade="3-6">3〜6年</button>
+          <button class="chip-btn" data-grade="ext">外部</button>
+        </div>
+        <div id="engineFilterTabs" class="filter-row">
+          <button class="chip-btn eng active" data-eng="all">全適性</button>
+          <button class="chip-btn eng" data-eng="hbar">横棒</button>
+          <button class="chip-btn eng" data-eng="vbar">縦画</button>
+          <button class="chip-btn eng" data-eng="hook">はね</button>
+          <button class="chip-btn eng" data-eng="protrude">突抜</button>
+          <button class="chip-btn eng" data-eng="dot">点・灬</button>
+          <button class="chip-btn eng" data-eng="hachi">払・ハ八</button>
+        </div>
+        <div id="kanjiGrid" class="kanji-grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>おすすめ実験プリセット</span>
+          <span style="font-size:10px; color:var(--text-muted);">ワンクリック再現</span>
+        </div>
+        <div id="presetList" class="preset-list"></div>
+      </div>
+    </aside>
+
+    <!-- 中央パネル：2面並列キャンバス・操作バー・2.2倍拡大ルーペ -->
+    <section class="center-stage">
+      <div class="stage-grid">
+        <div class="canvas-card">
+          <div class="canvas-head">
+            <span class="badge badge-emerald">● 正解（お手本）</span>
+            <span id="metaOriginal" class="canvas-meta"></span>
+          </div>
+          <div class="svg-box" id="boxOriginal">
+            <svg id="svgOriginal" viewBox="0 0 109 109"></svg>
+          </div>
+        </div>
+
+        <div class="canvas-card mutated">
+          <div class="canvas-head">
+            <span class="badge badge-indigo">● まちがい漢字（生成結果）</span>
+            <span id="metaMutated" class="canvas-meta"></span>
+          </div>
+          <div class="svg-box" id="boxMutated">
+            <svg id="svgMutated" viewBox="0 0 109 109"></svg>
+          </div>
+          <div id="speechBubble" class="speech-bubble"></div>
+        </div>
+      </div>
+
+      <!-- アクションバー -->
+      <div class="card action-bar">
+        <div class="action-group">
+          <button id="btnReveal" class="btn btn-red-soft">答え合わせ演出</button>
+          <button id="btnOverlayCompare" class="btn">重ね合わせ: OFF</button>
+          <button id="btnCopySvg" class="btn" title="まちがい漢字のSVG（補助線・画番号・演出なし）をコピー">SVGコピー</button>
+          <button id="btnDownloadSvg" class="btn btn-indigo" title="まちがい漢字のSVGファイル（補助線・画番号・演出なし）を保存">SVG保存</button>
+        </div>
+        <div class="action-group">
+          <label class="toggle-label"><input type="checkbox" id="chkGuide" checked /><span>補助線</span></label>
+          <label class="toggle-label"><input type="checkbox" id="chkStrokeNum" /><span>画番号</span></label>
+        </div>
+      </div>
+
+      <!-- 2.2倍拡大ルーペ -->
+      <div class="card">
+        <div class="card-title" style="margin-bottom:0;">
+          <span>🔍 2.2倍拡大ルーペ（細部比較）</span>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span id="loupeTargetText" style="font-size:10.5px; color:var(--indigo); font-weight:700;">変更箇所を自動フォーカス</span>
+            <button id="btnLoupeLock" class="btn" style="padding:2px 8px; font-size:10px;">自動フォーカス中</button>
+          </div>
+        </div>
+        <div class="loupe-grid">
+          <div class="loupe-pane">
+            <div class="loupe-svg-wrap"><svg id="svgLoupeOrig" viewBox="0 0 109 109"></svg></div>
+            <div class="loupe-info">
+              <strong>正解（お手本）</strong>
+              <span>キャンバス上にマウスを動かすと手動で拡大位置を確認できます</span>
+            </div>
+          </div>
+          <div class="loupe-pane" style="border-color:var(--indigo-border); background:#f8faff;">
+            <div class="loupe-svg-wrap"><svg id="svgLoupeMut" viewBox="0 0 109 109"></svg></div>
+            <div class="loupe-info">
+              <strong style="color:var(--indigo);">まちがい（生成結果）</strong>
+              <span id="loupeMutDesc">とめ・はらい・名残ゼロはね削除の細部を比較</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右パネル：6変換エンジン＋外部SVG読込＋レシピJSON -->
+    <aside class="right-panel">
+      <div class="right-top-bar">
+        <span style="font-size:12px; font-weight:800;">変換エンジン（重ねがけ対応）</span>
+        <button id="btnResetAll" class="btn" style="padding:4px 10px; font-size:11px;">すべてリセット</button>
+      </div>
+
+      <div class="engine-accordion">
+        <!-- 1. 横棒の増減 -->
+        <div class="engine-card" id="card-hbar">
+          <button class="engine-head" data-acc="hbar">
+            <span class="engine-head-left">
+              <span class="engine-num">1</span>
+              <span>横棒の増減＋等間隔リレイアウト</span>
+              <span class="engine-badge">ON</span>
+            </span>
+            <span class="engine-chev">▼</span>
+          </button>
+          <div class="engine-body">
+            <div class="ctrl-row">
+              <div class="seg-group seg-5" id="hbarDeltaGroup">
+                <button class="seg-btn" data-val="-2">-2</button>
+                <button class="seg-btn" data-val="-1">-1</button>
+                <button class="seg-btn active" data-val="0">0</button>
+                <button class="seg-btn" data-val="1">+1</button>
+                <button class="seg-btn" data-val="2">+2</button>
+              </div>
+            </div>
+            <div class="ctrl-row">
+              <label class="toggle-label">
+                <input type="checkbox" id="chkHbarFrameFit" checked />
+                <span>左右の枠フィット自動補間（月など）</span>
+              </label>
+            </div>
+            <div id="notice-hbar" class="notice-box"></div>
+          </div>
+        </div>
+
+        <!-- 2. 縦画の増減【NEW】 -->
+        <div class="engine-card is-open" id="card-vbar">
+          <button class="engine-head" data-acc="vbar">
+            <span class="engine-head-left">
+              <span class="engine-num">2</span>
+              <span>縦画の増減＋等間隔リレイアウト</span>
+              <span class="engine-badge">ON</span>
+            </span>
+            <span class="engine-chev">▼</span>
+          </button>
+          <div class="engine-body">
+            <div class="ctrl-row">
+              <div class="seg-group seg-5" id="vbarDeltaGroup">
+                <button class="seg-btn" data-val="-2">-2</button>
+                <button class="seg-btn" data-val="-1">-1</button>
+                <button class="seg-btn active" data-val="0">0</button>
+                <button class="seg-btn" data-val="1">+1</button>
+                <button class="seg-btn" data-val="2">+2</button>
+              </div>
+            </div>
+            <div class="ctrl-row" style="display:flex; flex-direction:column; gap:5px;">
+              <label class="toggle-label">
+                <input type="checkbox" id="chkVbarFrameFit" checked />
+                <span>上下の枠フィット自動補間（冊・曲・無など）</span>
+              </label>
+              <label class="toggle-label">
+                <input type="checkbox" id="chkVbarDotFollow" checked />
+                <span>間の点も自動追従（州など並立型）</span>
+              </label>
+            </div>
+            <div id="notice-vbar" class="notice-box"></div>
+          </div>
+        </div>
+
+        <!-- 3. はねの追加・削除【v0.4名残ゼロ】 -->
+        <div class="engine-card" id="card-hook">
+          <button class="engine-head" data-acc="hook">
+            <span class="engine-head-left">
+              <span class="engine-num">3</span>
+              <span>はねの追加・削除（名残ゼロ）</span>
+              <span class="engine-badge">ON</span>
+            </span>
+            <span class="engine-chev">▼</span>
+          </button>
+          <div class="engine-body">
+            <div class="ctrl-row">
+              <div class="seg-group seg-3" id="hookModeGroup">
+                <button class="seg-btn active" data-val="none">そのまま</button>
+                <button class="seg-btn" data-val="add">はねを追加</button>
+                <button class="seg-btn" data-val="remove">名残ゼロ削除</button>
+              </div>
+            </div>
+            <div class="ctrl-row">
+              <div class="ctrl-label"><span>対象の画</span></div>
+              <select id="selectHookStroke" class="select-input"></select>
+            </div>
+            <div id="hookAddParams" class="grid-2 hidden">
+              <div>
+                <div class="ctrl-label"><span>長さ</span><span id="valHookLen" class="mono-val">12</span></div>
+                <input type="range" id="sliderHookLen" class="range-input" min="6" max="22" step="1" value="12" />
+              </div>
+              <div>
+                <div class="ctrl-label"><span>角度</span><span id="valHookAng" class="mono-val">38°</span></div>
+                <input type="range" id="sliderHookAng" class="range-input" min="14" max="70" step="2" value="38" />
+              </div>
+            </div>
+            <div id="notice-hook" class="notice-box"></div>
+          </div>
+        </div>
+
+        <!-- 4. 突き抜け制御【v0.4中央縦画優先】 -->
+        <div class="engine-card is-open" id="card-protrude">
+          <button class="engine-head" data-acc="protrude">
+            <span class="engine-head-left">
+              <span class="engine-num">4</span>
+              <span>突き抜け制御（中央縦画優先）</span>
+              <span class="engine-badge">ON</span>
+            </span>
+            <span class="engine-chev">▼</span>
+          </button>
+          <div class="engine-body">
+            <div class="ctrl-row">
+              <div class="ctrl-label"><span>対象の画（中央縦画を自動優先）</span></div>
+              <select id="selectProtrudeStroke" class="select-input"></select>
+            </div>
+            <div class="ctrl-row">
+              <div class="seg-group seg-3" id="protrudeModeGroup">
+                <button class="seg-btn active" data-val="none">なし</button>
+                <button class="seg-btn" data-val="ext_top">上へ突抜</button>
+                <button class="seg-btn" data-val="ext_bottom">下へ突抜</button>
+                <button class="seg-btn" data-val="ext_both">上下突抜</button>
+                <button class="seg-btn" data-val="stop_top">上止め</button>
+                <button class="seg-btn" data-val="stop_bottom">下止め</button>
+              </div>
+            </div>
+            <div class="ctrl-row">
+              <div class="ctrl-label"><span>突き抜け延長量 (px)</span><span id="valProtrudeLen" class="mono-val">13</span></div>
+              <input type="range" id="sliderProtrudeLen" class="range-input" min="5" max="24" step="1" value="13" />
+            </div>
+            <div id="notice-protrude" class="notice-box"></div>
+          </div>
+        </div>
+
+        <!-- 5. 点の増減＆れっか「灬」 -->
+        <div class="engine-card" id="card-dot">
+          <button class="engine-head" data-acc="dot">
+            <span class="engine-head-left">
+              <span class="engine-num">5</span>
+              <span>点の増減 ＆ れっか「灬」</span>
+              <span class="engine-badge">ON</span>
+            </span>
+            <span class="engine-chev">▼</span>
+          </button>
+          <div class="engine-body">
+            <div id="rekkaControls" class="ctrl-row hidden">
+              <div class="ctrl-label"><span>れっか「灬」の点の数（等間隔＋角度補間）</span></div>
+              <div class="seg-group seg-3" id="rekkaModeGroup">
+                <button class="seg-btn" data-val="3">3点化 (-1)</button>
+                <button class="seg-btn active" data-val="4">4点 (正解)</button>
+                <button class="seg-btn" data-val="5">5点化 (+1)</button>
+              </div>
+            </div>
+            <div id="singleDotControls">
+              <div class="ctrl-row">
+                <div class="seg-group seg-4" id="dotModeGroup">
+                  <button class="seg-btn" data-val="remove">削除(-1)</button>
+                  <button class="seg-btn active" data-val="none">そのまま</button>
+                  <button class="seg-btn" data-val="add">追加(+1)</button>
+                  <button class="seg-btn" data-val="dup">増殖(+2)</button>
+                </div>
+              </div>
+              <div id="dotRemoveParams" class="ctrl-row hidden">
+                <div class="ctrl-label"><span>削除する点</span></div>
+                <select id="selectDotStroke" class="select-input"></select>
+              </div>
+            </div>
+            <div id="notice-dot" class="notice-box"></div>
+          </div>
+        </div>
+
+        <!-- 6. とめ↔はらい ＆ ハ↔八 2画目変換 -->
+        <div class="engine-card" id="card-hachi">
+          <button class="engine-head" data-acc="hachi">
+            <span class="engine-head-left">
+              <span class="engine-num">6</span>
+              <span>とめ↔はらい ＆ 「ハ」↔「八」</span>
+              <span class="engine-badge">ON</span>
+            </span>
+            <span class="engine-chev">▼</span>
+          </button>
+          <div class="engine-body">
+            <div class="ctrl-row">
+              <div class="ctrl-label"><span>① とめ ↔ はらい変換</span></div>
+              <div class="seg-group seg-3" id="thModeGroup">
+                <button class="seg-btn active" data-val="none">そのまま</button>
+                <button class="seg-btn" data-val="to_tome">払いを止める</button>
+                <button class="seg-btn" data-val="to_harai">止めを払う</button>
+              </div>
+            </div>
+            <div class="ctrl-row">
+              <select id="selectThStroke" class="select-input"></select>
+            </div>
+            <div class="ctrl-row" style="margin-top:8px; padding-top:8px; border-top:1px dashed var(--border);">
+              <div class="ctrl-label"><span>② カタカナ「ハ」↔ 漢字「八」2画目変換</span></div>
+              <div class="seg-group seg-3" id="hachiModeGroup">
+                <button class="seg-btn active" data-val="none">そのまま</button>
+                <button class="seg-btn" data-val="to_hachi">ハ → 漢字「八」化</button>
+                <button class="seg-btn" data-val="to_ha">八 → カタカナ「ハ」</button>
+              </div>
+            </div>
+            <div id="notice-hachi" class="notice-box"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 外部 KanjiVG (.svg) 読込 -->
+      <div id="svgDropZone" class="drop-zone">
+        <input type="file" id="svgFileInput" accept=".svg" multiple class="hidden" />
+        ＋ 外部 KanjiVG (.svg) をドラッグ＆ドロップ（またはクリック）で追加
+      </div>
+
+      <!-- レシピJSON出力 -->
+      <div class="json-card">
+        <div class="json-head">
+          <span class="json-title">● 量産用レシピ JSON</span>
+          <div class="json-actions">
+            <button id="btnCopyJson" class="btn" style="padding:3px 8px; font-size:10px;">コピー</button>
+            <button id="btnDownloadJson" class="btn btn-indigo" style="padding:3px 8px; font-size:10px;">JSON保存</button>
+          </div>
+        </div>
+        <pre id="jsonOutput" class="json-pre"></pre>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    先生・制作者向け実験ツール：生成したSVG／レシピJSONは将来の「漢字間違い探し」アプリの素材として使えます ｜ 漢字データ形式：KanjiVG準拠 (CC BY-SA 3.0) ｜ 完全オフライン単一HTML動作
+  </footer>
+
+  <div id="toast" class="toast"></div>
+  <svg id="measureSvg" viewBox="0 0 109 109" style="position:fixed; left:-9999px; top:-9999px; width:109px; height:109px; visibility:hidden; pointer-events:none;"></svg>
+
+  <script>
+    /* =====================================================================
+       1. 内蔵KanjiVG準拠SVGデータ（全41文字：1年23字・2年9字・3〜6年9字）
+       ===================================================================== */
+    const KANJI_DB = [
+      // ==================== 1年生 (23字) ====================
+      {
+        id: 'k_hi', char: '日', grade: 1, tags: ['hbar', 'hook'],
+        strokes: [
+          { id: 's1', type: '㇑', endStyle: 'tome', group: '日', role: 'outer_left', d: 'M 31.5,24.5 c 0.9,1.1 1.4,2.6 1.4,4.2 c 0,1.6 -0.2,52.5 -0.2,57.5' },
+          { id: 's2', type: '㇕a', endStyle: 'tome', group: '日', role: 'outer_top', d: 'M 33.8,26.8 c 8.5,-0.9 35.5,-3.6 39.2,-4.0 c 3.1,-0.3 4.8,1.5 4.8,4.2 c 0,2.7 -0.3,49.8 -0.3,58.2' },
+          { id: 's3', type: '㇐a', endStyle: 'tome', group: '日', role: 'inner_h', d: 'M 34.2,55.0 c 10.5,-0.8 33.5,-2.9 42.2,-3.4' },
+          { id: 's4', type: '㇐a', endStyle: 'tome', group: '日', role: 'outer_bottom', d: 'M 34.0,83.5 c 11.2,-0.8 32.8,-2.5 42.5,-2.8' }
+        ]
+      },
+      {
+        id: 'k_me', char: '目', grade: 1, tags: ['hbar'],
+        strokes: [
+          { id: 's1', type: '㇑', endStyle: 'tome', group: '目', role: 'outer_left', d: 'M 32.0,18.5 c 0.9,1.2 1.4,2.8 1.4,4.5 c 0,1.8 -0.2,61.0 -0.2,66.5' },
+          { id: 's2', type: '㇕a', endStyle: 'tome', group: '目', role: 'outer_top', d: 'M 34.5,21.0 c 8.8,-0.8 34.0,-3.2 38.0,-3.6 c 3.2,-0.3 4.8,1.5 4.8,4.4 c 0,2.9 -0.3,58.5 -0.3,66.5' },
+          { id: 's3', type: '㇐a', endStyle: 'tome', group: '目', role: 'inner_h', d: 'M 34.6,43.0 c 10.2,-0.8 33.5,-2.6 41.2,-3.0' },
+          { id: 's4', type: '㇐a', endStyle: 'tome', group: '目', role: 'inner_h', d: 'M 34.6,64.8 c 10.2,-0.8 33.5,-2.5 41.2,-2.9' },
+          { id: 's5', type: '㇐a', endStyle: 'tome', group: '目', role: 'outer_bottom', d: 'M 34.5,86.8 c 10.8,-0.7 33.2,-2.2 41.5,-2.5' }
+        ]
+      },
+      {
+        id: 'k_tsuki', char: '月', grade: 1, tags: ['hbar', 'hook', 'hachi'],
+        strokes: [
+          { id: 's1', type: '㇒', endStyle: 'harai', group: '月', role: 'outer_left', d: 'M 34.2,17.0 c 0.8,1.1 1.3,2.5 1.3,4.2 c 0,24.0 0.2,52.0 -14.5,71.0' },
+          { id: 's2', type: '㇆a', endStyle: 'hane', group: '月', role: 'outer_top', d: 'M 36.5,19.5 c 8.5,-0.9 31.8,-3.5 34.8,-3.9 c 3.2,-0.4 4.8,1.5 4.8,4.3 c 0,3.5 -0.3,58.0 -0.3,65.5 c 0,8.5 -4.2,4.2 -9.5,-0.5' },
+          { id: 's3', type: '㇐a', endStyle: 'tome', group: '月', role: 'inner_h', d: 'M 36.5,42.0 c 10.5,-1.0 29.5,-2.8 38.5,-3.3' },
+          { id: 's4', type: '㇐a', endStyle: 'tome', group: '月', role: 'inner_h', d: 'M 35.5,63.2 c 10.8,-0.9 30.5,-2.5 39.5,-2.9' }
+        ]
+      },
+      {
+        id: 'k_kai', char: '貝', grade: 1, tags: ['hbar', 'hachi'],
+        strokes: [
+          { id: 's1', type: '㇑', endStyle: 'tome', group: '目', role: 'outer_left', d: 'M 31.5,16.5 c 0.8,1.0 1.3,2.4 1.3,3.9 c 0,1.5 -0.1,46.0 -0.1,51.2' },
+          { id: 's2', type: '㇕a', endStyle: 'tome', group: '目', role: 'outer_top', d: 'M 33.8,18.8 c 8.2,-0.8 35.2,-3.2 38.8,-3.6 c 3.0,-0.3 4.6,1.4 4.6,4.0 c 0,2.6 -0.2,44.2 -0.2,51.0' },
+          { id: 's3', type: '㇐a', endStyle: 'tome', group: '目', role: 'inner_h', d: 'M 34.0,35.5 c 10.5,-0.8 33.8,-2.5 41.8,-2.9' },
+          { id: 's4', type: '㇐a', endStyle: 'tome', group: '目', role: 'inner_h', d: 'M 34.0,51.8 c 10.5,-0.8 33.8,-2.4 41.8,-2.8' },
+          { id: 's5', type: '㇐a', endStyle: 'tome', group: '目', role: 'outer_bottom', d: 'M 33.8,68.2 c 10.8,-0.7 33.8,-2.2 42.0,-2.5' },
+          { id: 's6', type: '㇒', endStyle: 'harai', group: 'ハ', role: 'ha_left', d: 'M 42.5,75.5 c 0.2,1.2 -0.3,2.5 -1.4,3.8 c -4.2,5.0 -11.5,11.2 -20.5,15.5' },
+          { id: 's7', type: '㇔', endStyle: 'tome', group: 'ハ', role: 'ha_right', d: 'M 66.5,76.5 c 6.5,4.2 14.5,10.5 19.0,16.0' }
+        ]
+      },
+      {
+        id: 'k_ou', char: '王', grade: 1, tags: ['hbar', 'protrude', 'dot'],
+        strokes: [
+          { id: 's1', type: '㇐', endStyle: 'tome', group: '王', role: 'outer_top', d: 'M 25.5,24.0 c 12.5,-0.8 44.0,-3.5 57.5,-4.0' },
+          { id: 's2', type: '㇐', endStyle: 'tome', group: '王', role: 'inner_h', d: 'M 29.0,53.5 c 11.5,-0.8 38.5,-3.0 50.5,-3.5' },
+          { id: 's3', type: '㇑a', endStyle: 'tome', group: '王', role: 'center_v', d: 'M 53.8,24.0 c 0.6,1.2 0.8,2.8 0.8,4.5 c 0,8.5 0,46.0 0,55.5' },
+          { id: 's4', type: '㇐', endStyle: 'tome', group: '王', role: 'outer_bottom', d: 'M 15.5,86.5 c 18.0,-1.0 58.0,-3.5 77.5,-4.0' }
+        ]
+      },
+      {
+        id: 'k_ki', char: '木', grade: 1, tags: ['hook', 'protrude', 'hachi'],
+        strokes: [
+          { id: 's1', type: '㇐', endStyle: 'tome', group: '木', role: 'inner_h', d: 'M 20.5,39.5 c 15.0,-1.0 52.0,-4.2 68.0,-4.8' },
+          { id: 's2', type: '㇑', endStyle: 'tome', group: '木', role: 'center_v', d: 'M 53.5,13.5 c 0.5,1.2 0.7,3.0 0.7,5.0 c 0,10.0 -0.2,63.0 -0.2,76.0' },
+          { id: 's3', type: '㇒', endStyle: 'harai', group: '木', role: 'other', d: 'M 53.0,39.0 c -6.5,13.5 -20.5,31.0 -36.5,42.0' },
+          { id: 's4', type: '㇏', endStyle: 'harai', group: '木', role: 'other', d: 'M 55.5,39.5 c 7.5,12.5 21.5,29.5 36.5,39.5' }
+        ]
+      },
+      {
+        id: 'k_shou', char: '小', grade: 1, tags: ['hook', 'dot'],
+        strokes: [
+          { id: 's1', type: '㇚', endStyle: 'hane', group: '小', role: 'center_v', d: 'M 54.0,16.0 c 1.1,1.3 1.6,3.0 1.6,5.2 c 0,12.5 -0.2,57.5 -0.2,64.5 c 0,8.5 -5.2,3.5 -10.5,-1.8' },
+          { id: 's2', type: '㇒', endStyle: 'harai', group: '小', role: 'other', d: 'M 31.5,45.5 c 0.2,1.5 -0.2,3.2 -1.0,4.8 c -3.5,7.2 -10.0,16.5 -18.0,24.0' },
+          { id: 's3', type: '㇔', endStyle: 'tome', group: '小', role: 'dot', d: 'M 76.5,45.5 c 7.2,6.8 14.8,16.5 18.5,25.5' }
+        ]
+      },
+      {
+        id: 'k_te', char: '手', grade: 1, tags: ['hbar', 'hook'],
+        strokes: [
+          { id: 's1', type: '㇒', endStyle: 'harai', group: '手', role: 'other', d: 'M 69.5,14.5 c -0.5,1.2 -1.8,2.2 -3.8,3.0 c -8.5,3.2 -23.5,6.8 -39.5,9.0' },
+          { id: 's2', type: '㇐', endStyle: 'tome', group: '手', role: 'inner_h', d: 'M 25.5,43.0 c 12.5,-0.9 43.5,-3.6 57.0,-4.2' },
+          { id: 's3', type: '㇐', endStyle: 'tome', group: '手', role: 'inner_h', d: 'M 14.5,63.5 c 18.0,-1.2 60.0,-4.5 79.5,-5.0' },
+          { id: 's4', type: '㇚', endStyle: 'hane', group: '手', role: 'center_v', d: 'M 52.8,24.5 c 3.5,12.5 4.2,44.5 2.5,61.0 c -1.0,9.5 -6.5,5.0 -12.0,-0.8' }
+        ]
+      },
+      {
+        id: 'k_mizu', char: '水', grade: 1, tags: ['hook', 'hachi'],
+        strokes: [
+          { id: 's1', type: '㇚', endStyle: 'hane', group: '水', role: 'center_v', d: 'M 53.0,15.5 c 1.0,1.2 1.5,2.8 1.5,5.0 c 0,12.5 -0.2,58.5 -0.2,65.5 c 0,8.5 -5.2,3.5 -10.5,-1.5' },
+          { id: 's2', type: '㇇', endStyle: 'harai', group: '水', role: 'other', d: 'M 18.5,44.5 c 5.5,-0.8 16.5,-2.8 20.5,-3.6 c 2.8,-0.5 4.2,1.2 3.2,3.8 c -3.5,9.5 -13.5,24.5 -27.5,34.5' },
+          { id: 's3', type: '㇒', endStyle: 'harai', group: '水', role: 'other', d: 'M 82.0,29.5 c -0.2,1.5 -1.2,2.8 -2.8,4.0 c -5.8,4.2 -14.0,9.5 -21.5,13.5' },
+          { id: 's4', type: '㇏', endStyle: 'harai', group: '水', role: 'other', d: 'M 56.5,45.5 c 8.5,11.5 21.5,24.5 36.0,33.5' }
+        ]
+      },
+      {
+        id: 'k_ten', char: '天', grade: 1, tags: ['protrude', 'hachi'],
+        strokes: [
+          { id: 's1', type: '㇐', endStyle: 'tome', group: '天', role: 'outer_top', d: 'M 23.5,27.5 c 14.0,-1.0 46.5,-3.8 61.5,-4.3' },
+          { id: 's2', type: '㇐', endStyle: 'tome', group: '天', role: 'inner_h', d: 'M 17.5,52.5 c 17.5,-1.2 56.5,-4.0 74.0,-4.6' },
+          { id: 's3', type: '㇒', endStyle: 'harai', group: '天', role: 'center_v', d: 'M 53.5,27.5 c 0.2,12.5 -1.8,28.5 -8.5,41.0 c -6.2,11.5 -16.5,20.0 -29.5,25.5' },
+          { id: 's4', type: '㇏', endStyle: 'harai', group: '天', role: 'other', d: 'M 52.5,51.0 c 8.5,12.5 22.5,28.5 39.0,39.5' }
+        ]
+      },
+      {
+        id: 'k_tsuchi', char: '土', grade: 1, tags: ['protrude'],
+        strokes: [
+          { id: 's1', type: '㇐', endStyle: 'tome', group: '土', role: 'inner_h', d: 'M 28.0,51.5 c 12.0,-0.8 40.5,-3.2 53.0,-3.8' },
+          { id: 's2', type: '㇑a', endStyle: 'tome', group: '土', role: 'center_v', d: 'M 53.5,16.5 c 0.6,1.2 0.8,3.0 0.8,5.0 c 0,10.0 0,54.0 0,63.0' },
+          { id: 's3', type: '㇐', endStyle: 'tome', group: '土', role: 'outer_bottom', d: 'M 15.0,86.0 c 19.0,-1.0 60.0,-3.5 79.0,-4.0' }
+        ]
+      },
+      {
+        id: 'k_naka', char: '中', grade: 1, tags: ['protrude'],
+        strokes: [
+          { id: 's1', type: '㇑', endStyle: 'tome', group: '口', role: 'outer_left', d: 'M 23.0,35.5 c 1.0,1.2 1.6,2.8 1.9,4.5 c 1.0,6.5 2.4,17.5 3.6,25.5' },
+          { id: 's2', type: '㇕b', endStyle: 'tome', group: '口', role: 'outer_top', d: 'M 25.5,37.8 c 14.0,-1.5 47.0,-4.5 55.5,-5.0 c 3.5,-0.2 5.2,1.8 4.6,4.8 c -1.2,6.0 -3.2,14.5 -5.2,22.2' },
+          { id: 's3', type: '㇐b', endStyle: 'tome', group: '口', role: 'outer_bottom', d: 'M 29.2,63.5 c 12.5,-1.0 39.5,-3.2 52.0,-3.8' },
+          { id: 's4', type: '㇑', endStyle: 'tome', group: '中', role: 'center_v', d: 'M 53.5,13.0 c 0.6,1.2 0.9,3.0 0.9,5.0 c 0,10.5 -0.2,65.5 -0.2,78.0' }
+        ]
+      },
+      {
+        id: 'k_ta', char: '田', grade: 1, tags: ['protrude', 'hbar'],
+        strokes: [
+          { id: 's1', type: '㇑', endStyle: 'tome', group: '田', role: 'outer_left', d: 'M 22.5,24.5 c 1.0,1.2 1.6,2.8 1.8,4.5 c 1.2,11.0 2.5,38.0 3.4,54.0' },
+          { id: 's2', type: '㇕a', endStyle: 'tome', group: '田', role: 'outer_top', d: 'M 25.0,26.8 c 15.0,-1.2 48.0,-3.8 57.5,-4.4 c 3.6,-0.2 5.4,1.6 4.8,4.6 c -1.2,11.0 -3.0,37.5 -4.8,54.5' },
+          { id: 's3', type: '㇑a', endStyle: 'tome', group: '田', role: 'center_v', d: 'M 54.0,26.0 c 0.6,1.2 0.8,2.8 0.8,4.5 c 0,9.5 0,40.5 0,50.5' },
+          { id: 's4', type: '㇐a', endStyle: 'tome', group: '田', role: 'inner_h', d: 'M 27.2,54.0 c 14.5,-0.9 44.5,-2.8 55.8,-3.2' },
+          { id: 's5', type: '㇐a', endStyle: 'tome', group: '田', role: 'outer_bottom', d: 'M 28.5,81.5 c 14.5,-0.8 43.0,-2.4 53.5,-2.8' }
+        ]
+      },
+      {
+        id: 'k_kuruma', char: '車', grade: 1, tags: ['protrude', 'hbar'],
+        strokes: [
+          { id: 's1', type: '㇐', endStyle: 'tome', group: '車', role: 'other', d: 'M 24.5,23.5 c 14.5,-1.0 45.5,-3.4 59.5,-4.0' },
+          { id: 's2', type: '㇑', endStyle: 'tome', group: '日', role: 'outer_left', d: 'M 27.5,35.5 c 0.9,1.1 1.4,2.4 1.6,4.0 c 1.0,6.8 2.2,18.5 3.1,26.8' },
+          { id: 's3', type: '㇕a', endStyle: 'tome', group: '日', role: 'outer_top', d: 'M 30.0,37.5 c 13.5,-1.1 41.5,-3.4 49.0,-3.9 c 3.2,-0.2 4.6,1.4 4.0,4.2 c -1.1,6.2 -2.6,17.2 -4.2,26.0' },
+          { id: 's4', type: '㇐a', endStyle: 'tome', group: '日', role: 'inner_h', d: 'M 31.8,51.2 c 12.0,-0.8 36.5,-2.4 46.5,-2.8' },
+          { id: 's5', type: '㇐a', endStyle: 'tome', group: '日', role: 'outer_bottom', d: 'M 32.8,64.8 c 11.5,-0.8 34.5,-2.2 44.8,-2.6' },
+          { id: 's6', type: '㇐', endStyle: 'tome', group: '車', role: 'other', d: 'M 15.5,79.0 c 19.0,-1.1 58.5,-3.6 77.5,-4.2' },
+          { id: 's7', type: '㇑', endStyle: 'tome', group: '車', role: 'center_v', d: 'M 53.8,11.5 c 0.6,1.2 0.8,2.8 0.8,4.8 c 0,10.5 -0.2,67.5 -0.2,80.0' }
+        ]
+      },
+      {
+        id: 'k_tama', char: '玉', grade: 1, tags: ['dot', 'hbar', 'protrude'],
+        strokes: [
+          { id: 's1', type: '㇐', endStyle: 'tome', group: '玉', role: 'outer_top', d: 'M 25.5,24.0 c 12.5,-0.8 44.0,-3.5 57.5,-4.0' },
+          { id: 's2', type: '㇐', endStyle: 'tome', group: '玉', role: 'inner_h', d: 'M 29.0,53.5 c 11.5,-0.8 38.5,-3.0 50.5,-3.5' },
+          { id: 's3', type: '㇑a', endStyle: 'tome', group: '玉', role: 'center_v', d: 'M 53.8,24.0 c 0.6,1.2 0.8,2.8 0.8,4.5 c 0,8.5 0,46.0 0,55.5' },
+          { id: 's4', type: '㇐', endStyle: 'tome', group: '玉', role: 'outer_bottom', d: 'M 15.5,86.5 c 18.0,-1.0 58.0,-3.5 77.5,-4.0' },
+          { id: 's5', type: '㇔', endStyle: 'tome', group: '玉', role: 'dot', d: 'M 71.5,62.5 c 4.2,3.2 8.8,7.8 11.2,12.2' }
+        ]
+      },
+      {
+        id: 'k_inu', char: '犬', grade: 1, tags: ['dot', 'hachi'],
+        strokes: [
+          { id: 's1', type: '㇐', endStyle: 'tome', group: '犬', role: 'other', d: 'M 19.5,46.5 c 16.5,-1.2 54.0,-4.2 70.5,-4.8' },
+          { id: 's2', type: '㇒', endStyle: 'harai', group: '犬', role: 'center_v', d: 'M 51.5,16.5 c 0.5,1.4 0.8,3.2 0.6,5.5 c -1.5,24.0 -7.8,51.5 -34.5,69.5' },
+          { id: 's3', type: '㇏', endStyle: 'harai', group: '犬', role: 'other', d: 'M 52.0,45.5 c 8.5,14.5 21.5,32.5 38.5,43.5' },
+          { id: 's4', type: '㇔', endStyle: 'tome', group: '犬', role: 'dot', d: 'M 68.5,19.5 c 5.0,3.5 10.5,8.5 13.5,13.0' }
+        ]
+      },
+      {
+        id: 'k_hi_fire', char: '火', grade: 1, tags: ['dot', 'hachi'],
+        strokes: [
+          { id: 's1', type: '㇔', endStyle: 'tome', group: '火', role: 'dot', d: 'M 22.5,34.0 c 2.8,6.5 5.2,14.5 5.8,20.5' },
+          { id: 's2', type: '㇒', endStyle: 'harai', group: '火', role: 'other', d: 'M 83.5,29.5 c -0.2,1.5 -1.2,3.0 -2.8,4.5 c -4.8,4.8 -11.5,10.8 -17.5,14.8' },
+          { id: 's3', type: '㇒', endStyle: 'harai', group: '火', role: 'center_v', d: 'M 53.5,15.5 c 0.6,1.5 0.9,3.5 0.7,6.0 c -1.2,26.5 -7.5,52.5 -35.0,69.5' },
+          { id: 's4', type: '㇏', endStyle: 'harai', group: '火', role: 'other', d: 'M 53.5,48.5 c 8.5,14.0 21.5,30.5 37.5,41.0' }
+        ]
+      },
+      {
+        id: 'k_hachi', char: '八', grade: 1, tags: ['hachi'],
+        strokes: [
+          { id: 's1', type: '㇒', endStyle: 'harai', group: '八', role: 'ha_left', d: 'M 41.5,38.0 c 0.2,2.0 -0.4,4.2 -1.6,7.0 c -4.8,11.5 -14.0,26.5 -26.5,37.5' },
+          { id: 's2', type: '㇏', endStyle: 'harai', group: '八', role: 'ha_right', d: 'M 49.0,26.5 c 5.5,0.2 8.2,2.5 10.5,9.5 c 4.5,14.5 13.5,32.0 34.5,46.0' }
+        ]
+      },
+      {
+        id: 'k_roku', char: '六', grade: 1, tags: ['hachi', 'dot'],
+        strokes: [
+          { id: 's1', type: '㇔', endStyle: 'tome', group: '亠', role: 'dot', d: 'M 52.0,16.5 c 1.5,3.8 2.8,9.0 3.2,13.5' },
+          { id: 's2', type: '㇐', endStyle: 'tome', group: '亠', role: 'other', d: 'M 15.5,43.5 c 18.5,-1.2 58.0,-4.2 78.0,-4.8' },
+          { id: 's3', type: '㇒', endStyle: 'harai', group: 'ハ', role: 'ha_left', d: 'M 41.5,56.5 c 0.2,1.6 -0.4,3.4 -1.6,5.2 c -4.5,7.2 -12.5,16.8 -22.5,24.5' },
+          { id: 's4', type: '㇔', endStyle: 'tome', group: 'ハ', role: 'ha_right', d: 'M 66.5,57.5 c 7.5,6.5 16.5,16.5 21.5,24.5' }
+        ]
+      },
+      {
+        id: 'k_dai', char: '大', grade: 1, tags: ['hachi', 'dot', 'protrude'],
+        strokes: [
+          { id: 's1', type: '㇐', endStyle: 'tome', group: '大', role: 'other', d: 'M 19.5,46.0 c 16.5,-1.2 54.0,-4.2 70.5,-4.8' },
+          { id: 's2', type: '㇒', endStyle: 'harai', group: '大', role: 'center_v', d: 'M 51.5,16.0 c 0.5,1.4 0.8,3.2 0.6,5.5 c -1.5,24.5 -7.8,52.0 -34.5,70.0' },
+          { id: 's3', type: '㇏', endStyle: 'harai', group: '大', role: 'other', d: 'M 52.0,45.5 c 8.5,14.5 21.5,32.5 38.5,43.5' }
+        ]
+      },
+      {
+        id: 'k_kawa', char: '川', grade: 1, tags: ['vbar'],
+        strokes: [
+          { id: 's1', type: '㇒', endStyle: 'harai', group: '川', role: 'outer_left', d: 'M 28.5,22.5 c 0.8,1.5 1.2,3.5 1.2,6.0 c 0,24.0 -2.2,44.5 -13.5,58.5' },
+          { id: 's2', type: '㇑', endStyle: 'tome', group: '川', role: 'inner_v', d: 'M 54.5,24.5 c 0.8,1.5 1.2,3.5 1.2,6.0 c 0,10.0 -0.2,38.0 -0.2,48.5' },
+          { id: 's3', type: '㇑', endStyle: 'tome', group: '川', role: 'outer_right', d: 'M 81.5,17.5 c 0.8,1.5 1.2,3.5 1.2,6.0 c 0,12.0 -0.2,58.0 -0.2,69.5' }
+        ]
+      },
+      {
+        id: 'k_shiro', char: '白', grade: 1, tags: ['hbar'],
+        strokes: [
+          { id: 's1', type: '㇒', endStyle: 'harai', group: '白', role: 'other', d: 'M 55.5,13.0 c -0.2,1.5 -0.8,3.0 -1.8,4.8 c -2.8,5.2 -6.8,11.5 -11.5,16.5' },
+          { id: 's2', type: '㇑', endStyle: 'tome', group: '日', role: 'outer_left', d: 'M 27.5,34.5 c 0.9,1.2 1.4,2.8 1.4,4.5 c 0,1.8 -0.2,46.0 -0.2,51.5' },
+          { id: 's3', type: '㇕a', endStyle: 'tome', group: '日', role: 'outer_top', d: 'M 30.0,36.8 c 11.5,-1.0 42.5,-3.6 47.0,-4.0 c 3.2,-0.3 4.8,1.5 4.8,4.4 c 0,2.9 -0.3,44.5 -0.3,52.5' },
+          { id: 's4', type: '㇐a', endStyle: 'tome', group: '日', role: 'inner_h', d: 'M 30.2,61.5 c 12.5,-0.8 39.5,-2.6 49.5,-3.0' },
+          { id: 's5', type: '㇐a', endStyle: 'tome', group: '日', role: 'outer_bottom', d: 'M 30.0,87.5 c 13.0,-0.7 39.5,-2.2 49.8,-2.5' }
+        ]
+      },
+      {
+        id: 'k_miru', char: '見', grade: 1, tags: ['hbar', 'hook'],
+        strokes: [
+          { id: 's1', type: '㇑', endStyle: 'tome', group: '目', role: 'outer_left', d: 'M 32.0,16.5 c 0.8,1.0 1.2,2.4 1.2,3.9 c 0,1.5 -0.1,38.0 -0.1,43.0' },
+          { id: 's2', type: '㇕a', endStyle: 'tome', group: '目', role: 'outer_top', d: 'M 34.2,18.5 c 8.5,-0.8 34.0,-3.0 37.8,-3.4 c 3.0,-0.3 4.5,1.4 4.5,3.8 c 0,2.4 -0.2,36.5 -0.2,43.0' },
+          { id: 's3', type: '㇐a', endStyle: 'tome', group: '目', role: 'inner_h', d: 'M 34.4,32.8 c 10.2,-0.7 32.8,-2.2 40.8,-2.5' },
+          { id: 's4', type: '㇐a', endStyle: 'tome', group: '目', role: 'inner_h', d: 'M 34.4,46.8 c 10.2,-0.7 32.8,-2.1 40.8,-2.4' },
+          { id: 's5', type: '㇐a', endStyle: 'tome', group: '目', role: 'outer_bottom', d: 'M 34.2,60.8 c 10.5,-0.6 32.8,-2.0 41.0,-2.2' },
+          { id: 's6', type: '㇒', endStyle: 'harai', group: '儿', role: 'other', d: 'M 43.5,65.5 c 0.2,1.6 -0.2,3.6 -1.2,5.8 c -3.8,9.5 -12.5,18.8 -26.5,24.5' },
+          { id: 's7', type: '㇟', endStyle: 'hane', group: '儿', role: 'other', d: 'M 57.5,63.5 c 0.8,1.2 1.1,2.8 1.1,4.8 c 0,5.5 -0.2,12.5 -0.2,16.5 c 0,6.5 2.5,8.2 16.5,8.2 c 12.5,0 14.5,-2.0 15.8,-11.5' }
+        ]
+      },
+
+      // ==================== 2年生 (9字) ====================
+      {
+        id: 'k_kuro', char: '黒', grade: 2, tags: ['protrude', 'dot', 'hbar'],
+        strokes: [
+          { id: 's1', type: '㇑', endStyle: 'tome', group: '里', role: 'outer_left', d: 'M 27.5,17.0 c 0.8,1.0 1.3,2.2 1.6,3.8 c 1.0,6.2 2.4,19.0 3.3,26.8' },
+          { id: 's2', type: '㇕a', endStyle: 'tome', group: '里', role: 'outer_top', d: 'M 29.8,18.8 c 13.5,-1.2 42.0,-3.5 49.5,-4.0 c 3.2,-0.2 4.6,1.5 4.0,4.2 c -1.2,6.0 -2.8,17.5 -4.5,25.8' },
+          { id: 's3', type: '㇐a', endStyle: 'tome', group: '里', role: 'inner_h', d: 'M 32.0,32.5 c 12.0,-0.8 36.5,-2.6 46.5,-3.0' },
+          { id: 's4', type: '㇐a', endStyle: 'tome', group: '里', role: 'outer_bottom', d: 'M 33.2,46.0 c 11.5,-0.8 34.5,-2.4 44.8,-2.8' },
+          { id: 's5', type: '㇑a', endStyle: 'tome', group: '里', role: 'center_v', d: 'M 53.8,18.5 c 0.6,1.0 0.8,2.5 0.8,4.2 c 0,8.5 0,40.5 0,48.5' },
+          { id: 's6', type: '㇐', endStyle: 'tome', group: '土', role: 'other', d: 'M 30.5,59.5 c 12.5,-0.8 37.5,-2.8 48.0,-3.2' },
+          { id: 's7', type: '㇐', endStyle: 'tome', group: '土', role: 'other', d: 'M 18.5,73.5 c 17.5,-1.0 54.0,-3.5 72.0,-4.0' },
+          { id: 's8', type: '㇔', endStyle: 'tome', group: '灬', role: 'rekka', d: 'M 24.5,82.0 c -1.2,4.5 -4.2,10.2 -7.8,13.5' },
+          { id: 's9', type: '㇔', endStyle: 'tome', group: '灬', role: 'rekka', d: 'M 43.2,82.2 c 1.2,4.2 2.0,9.8 2.0,13.2' },
+          { id: 's10', type: '㇔', endStyle: 'tome', group: '灬', role: 'rekka', d: 'M 62.5,82.0 c 2.2,4.0 4.5,9.2 5.5,13.0' },
+          { id: 's11', type: '㇔', endStyle: 'tome', group: '灬', role: 'rekka', d: 'M 81.5,81.5 c 4.2,4.0 8.8,9.2 11.2,13.2' }
+        ]
+      },
+      {
+        id: 'k_ten_dot', char: '点', grade: 2, tags: ['dot', 'hachi'],
+        strokes: [
+          { id: 's1', type: '㇑', endStyle: 'tome', group: '占', role: 'center_v', d: 'M 52.5,12.5 c 0.8,1.2 1.1,2.8 1.1,4.8 c 0,5.5 0,24.5 0,29.5' },
+          { id: 's2', type: '㇐', endStyle: 'tome', group: '占', role: 'other', d: 'M 54.5,28.5 c 7.5,-0.8 19.5,-2.4 26.5,-3.0' },
+          { id: 's3', type: '㇑', endStyle: 'tome', group: '口', role: 'outer_left', d: 'M 30.5,47.5 c 0.9,1.1 1.4,2.5 1.7,4.2 c 1.0,5.8 2.2,14.5 3.1,20.8' },
+          { id: 's4', type: '㇕b', endStyle: 'tome', group: '口', role: 'outer_top', d: 'M 33.0,49.5 c 11.5,-1.2 35.5,-3.6 42.5,-4.2 c 3.0,-0.3 4.6,1.4 4.0,4.2 c -1.1,5.2 -2.6,12.2 -4.2,18.5' },
+          { id: 's5', type: '㇐b', endStyle: 'tome', group: '口', role: 'outer_bottom', d: 'M 36.2,70.2 c 10.2,-0.8 29.8,-2.5 39.8,-3.0' },
+          { id: 's6', type: '㇔', endStyle: 'tome', group: '灬', role: 'rekka', d: 'M 24.5,80.0 c -1.2,4.8 -4.5,11.0 -8.2,14.5' },
+          { id: 's7', type: '㇔', endStyle: 'tome', group: '灬', role: 'rekka', d: 'M 43.2,80.5 c 1.2,4.5 2.0,10.5 2.0,14.2' },
+          { id: 's8', type: '㇔', endStyle: 'tome', group: '灬', role: 'rekka', d: 'M 62.5,80.2 c 2.2,4.2 4.5,9.8 5.5,13.8' },
+          { id: 's9', type: '㇔', endStyle: 'tome', group: '灬', role: 'rekka', d: 'M 81.5,79.5 c 4.2,4.2 8.8,9.8 11.2,14.2' }
+        ]
+      },
+      {
+        id: 'k_sato', char: '里', grade: 2, tags: ['protrude', 'hbar'],
+        strokes: [
+          { id: 's1', type: '㇑', endStyle: 'tome', group: '日', role: 'outer_left', d: 'M 26.5,20.5 c 0.9,1.1 1.4,2.5 1.7,4.2 c 1.0,7.5 2.4,22.5 3.3,31.5' },
+          { id: 's2', type: '㇕a', endStyle: 'tome', group: '日', role: 'outer_top', d: 'M 29.0,22.5 c 14.0,-1.2 43.5,-3.6 51.0,-4.1 c 3.2,-0.2 4.8,1.5 4.2,4.4 c -1.2,7.0 -2.8,21.0 -4.5,30.5' },
+          { id: 's3', type: '㇐a', endStyle: 'tome', group: '日', role: 'inner_h', d: 'M 31.2,39.0 c 12.5,-0.8 38.0,-2.6 48.0,-3.0' },
+          { id: 's4', type: '㇐a', endStyle: 'tome', group: '日', role: 'outer_bottom', d: 'M 32.5,55.0 c 12.0,-0.8 36.0,-2.4 46.2,-2.8' },
+          { id: 's5', type: '㇑a', endStyle: 'tome', group: '里', role: 'center_v', d: 'M 53.8,22.0 c 0.6,1.2 0.8,2.8 0.8,4.5 c 0,10.0 0,50.0 0,59.5' },
+          { id: 's6', type: '㇐', endStyle: 'tome', group: '土', role: 'other', d: 'M 29.5,71.5 c 13.0,-0.9 39.5,-2.8 50.5,-3.2' },
+          { id: 's7', type: '㇐', endStyle: 'tome', group: '土', role: 'other', d: 'M 15.5,88.5 c 19.0,-1.0 59.0,-3.4 78.0,-4.0' }
+        ]
+      },
+      {
+        id: 'k_higashi', char: '東', grade: 2, tags: ['protrude', 'hbar', 'hachi'],
+        strokes: [
+          { id: 's1', type: '㇐', endStyle: 'tome', group: '東', role: 'other', d: 'M 24.5,24.5 c 14.5,-1.0 45.5,-3.4 59.5,-4.0' },
+          { id: 's2', type: '㇑', endStyle: 'tome', group: '日', role: 'outer_left', d: 'M 28.0,36.5 c 0.9,1.1 1.4,2.4 1.6,4.0 c 1.0,6.5 2.2,18.0 3.1,25.8' },
+          { id: 's3', type: '㇕a', endStyle: 'tome', group: '日', role: 'outer_top', d: 'M 30.5,38.5 c 13.5,-1.1 41.0,-3.4 48.5,-3.9 c 3.2,-0.2 4.6,1.4 4.0,4.2 c -1.1,6.0 -2.6,16.8 -4.2,25.0' },
+          { id: 's4', type: '㇐a', endStyle: 'tome', group: '日', role: 'inner_h', d: 'M 32.0,51.5 c 12.0,-0.8 36.0,-2.4 46.0,-2.8' },
+          { id: 's5', type: '㇐a', endStyle: 'tome', group: '日', role: 'outer_bottom', d: 'M 33.2,64.2 c 11.5,-0.8 34.0,-2.2 44.2,-2.6' },
+          { id: 's6', type: '㇑', endStyle: 'tome', group: '東', role: 'center_v', d: 'M 53.8,11.5 c 0.6,1.2 0.8,2.8 0.8,4.8 c 0,10.5 -0.2,67.5 -0.2,80.0' },
+          { id: 's7', type: '㇒', endStyle: 'harai', group: '東', role: 'other', d: 'M 52.5,63.5 c -7.5,11.0 -20.5,22.0 -36.5,29.0' },
+          { id: 's8', type: '㇏', endStyle: 'harai', group: '東', role: 'other', d: 'M 55.5,63.5 c 8.5,10.5 21.5,21.5 36.5,28.5' }
+        ]
+      },
+      {
+        id: 'k_ushi', char: '牛', grade: 2, tags: ['protrude'],
+        strokes: [
+          { id: 's1', type: '㇒', endStyle: 'harai', group: '牛', role: 'other', d: 'M 33.5,21.0 c 0.1,1.4 -0.3,2.8 -1.0,4.5 c -3.2,7.8 -8.2,16.5 -15.5,24.0' },
+          { id: 's2', type: '㇐', endStyle: 'tome', group: '牛', role: 'inner_h', d: 'M 31.5,38.5 c 12.5,-1.0 37.5,-3.5 49.5,-4.2' },
+          { id: 's3', type: '㇐', endStyle: 'tome', group: '牛', role: 'outer_bottom', d: 'M 14.5,63.5 c 18.5,-1.2 60.5,-4.2 80.0,-4.8' },
+          { id: 's4', type: '㇑', endStyle: 'tome', group: '牛', role: 'center_v', d: 'M 54.0,13.5 c 0.6,1.2 0.8,3.0 0.8,5.0 c 0,10.0 -0.2,65.0 -0.2,77.5' }
+        ]
+      },
+      {
+        id: 'k_futo', char: '太', grade: 2, tags: ['dot', 'hachi'],
+        strokes: [
+          { id: 's1', type: '㇐', endStyle: 'tome', group: '太', role: 'other', d: 'M 19.5,45.0 c 16.5,-1.2 54.0,-4.2 70.5,-4.8' },
+          { id: 's2', type: '㇒', endStyle: 'harai', group: '太', role: 'center_v', d: 'M 51.5,16.5 c 0.5,1.4 0.8,3.2 0.6,5.5 c -1.5,24.0 -7.8,51.5 -34.5,69.5' },
+          { id: 's3', type: '㇏', endStyle: 'harai', group: '太', role: 'other', d: 'M 52.0,44.5 c 8.5,14.5 21.5,32.5 38.5,43.5' },
+          { id: 's4', type: '㇔', endStyle: 'tome', group: '太', role: 'dot', d: 'M 47.0,78.5 c 4.8,3.5 10.2,8.5 13.0,13.0' }
+        ]
+      },
+      {
+        id: 'k_kau', char: '買', grade: 2, tags: ['hbar', 'hachi'],
+        strokes: [
+          { id: 's1', type: '㇑', endStyle: 'tome', group: '罒', role: 'other', d: 'M 21.5,15.5 c 0.7,0.9 1.2,2.0 1.4,3.4 c 0.8,4.8 1.8,12.0 2.5,17.2' },
+          { id: 's2', type: '㇕a', endStyle: 'tome', group: '罒', role: 'other', d: 'M 23.5,17.2 c 15.0,-1.0 54.0,-3.2 61.5,-3.6 c 2.8,-0.2 4.2,1.2 3.6,3.8 c -1.0,4.5 -2.2,10.8 -3.6,16.2' },
+          { id: 's3', type: '㇑a', endStyle: 'tome', group: '罒', role: 'other', d: 'M 43.0,16.5 c 0.5,4.5 1.0,11.5 1.3,16.5' },
+          { id: 's4', type: '㇑a', endStyle: 'tome', group: '罒', role: 'other', d: 'M 64.5,15.5 c -0.4,4.8 -1.0,11.5 -1.4,16.8' },
+          { id: 's5', type: '㇐a', endStyle: 'tome', group: '罒', role: 'other', d: 'M 26.2,34.5 c 14.5,-0.8 46.5,-2.5 58.2,-2.9' },
+          { id: 's6', type: '㇑', endStyle: 'tome', group: '目', role: 'outer_left', d: 'M 33.0,42.5 c 0.7,0.9 1.1,2.0 1.1,3.4 c 0,1.4 -0.1,30.5 -0.1,34.5' },
+          { id: 's7', type: '㇕a', endStyle: 'tome', group: '目', role: 'outer_top', d: 'M 35.0,44.2 c 8.0,-0.7 33.0,-2.6 36.5,-3.0 c 2.8,-0.3 4.2,1.2 4.2,3.4 c 0,2.2 -0.2,29.5 -0.2,34.5' },
+          { id: 's8', type: '㇐a', endStyle: 'tome', group: '目', role: 'inner_h', d: 'M 35.2,55.5 c 9.8,-0.6 31.8,-2.0 39.5,-2.3' },
+          { id: 's9', type: '㇐a', endStyle: 'tome', group: '目', role: 'inner_h', d: 'M 35.2,66.8 c 9.8,-0.6 31.8,-1.9 39.5,-2.2' },
+          { id: 's10', type: '㇐a', endStyle: 'tome', group: '目', role: 'outer_bottom', d: 'M 35.0,78.2 c 10.2,-0.5 31.8,-1.8 39.8,-2.0' },
+          { id: 's11', type: '㇒', endStyle: 'harai', group: 'ハ', role: 'ha_left', d: 'M 43.0,83.5 c 0.2,1.0 -0.3,2.0 -1.3,3.2 c -3.8,4.0 -10.5,8.5 -18.5,11.5' },
+          { id: 's12', type: '㇔', endStyle: 'tome', group: 'ハ', role: 'ha_right', d: 'M 66.0,84.0 c 6.5,3.5 14.5,8.5 19.0,13.0' }
+        ]
+      },
+      {
+        id: 'k_hare', char: '晴', grade: 2, tags: ['hbar', 'hook'],
+        strokes: [
+          { id: 's1', type: '㇑', endStyle: 'tome', group: '日', role: 'outer_left', d: 'M 15.0,26.5 c 0.7,1.0 1.1,2.4 1.1,3.8 c 0,1.4 -0.1,41.0 -0.1,46.0' },
+          { id: 's2', type: '㇕a', endStyle: 'tome', group: '日', role: 'outer_top', d: 'M 17.0,28.5 c 5.5,-0.7 16.5,-2.4 18.8,-2.7 c 2.0,-0.2 3.2,1.2 3.2,3.4 c 0,2.2 -0.2,39.5 -0.2,46.0' },
+          { id: 's3', type: '㇐a', endStyle: 'tome', group: '日', role: 'inner_h', d: 'M 17.2,51.2 c 6.2,-0.6 15.8,-1.8 20.8,-2.1' },
+          { id: 's4', type: '㇐a', endStyle: 'tome', group: '日', role: 'outer_bottom', d: 'M 17.0,74.2 c 6.5,-0.6 15.8,-1.6 21.0,-1.9' },
+          { id: 's5', type: '㇐', endStyle: 'tome', group: '青上', role: 'other', d: 'M 50.5,24.0 c 9.5,-0.8 27.5,-2.6 36.5,-3.0' },
+          { id: 's6', type: '㇑a', endStyle: 'tome', group: '青上', role: 'center_v', d: 'M 68.2,13.0 c 0.6,1.0 0.8,2.4 0.8,4.0 c 0,5.5 0,22.5 0,27.0' },
+          { id: 's7', type: '㇐', endStyle: 'tome', group: '青上', role: 'other', d: 'M 52.5,34.5 c 8.8,-0.7 24.5,-2.2 33.0,-2.6' },
+          { id: 's8', type: '㇐', endStyle: 'tome', group: '青上', role: 'other', d: 'M 44.5,45.5 c 12.5,-0.9 37.5,-2.8 49.5,-3.3' },
+          { id: 's9', type: '㇑', endStyle: 'tome', group: '月', role: 'other', d: 'M 53.5,54.5 c 0.7,1.0 1.0,2.2 1.0,3.8 c 0,4.5 -0.2,29.5 -0.2,36.0' },
+          { id: 's10', type: '㇆a', endStyle: 'hane', group: '月', role: 'other', d: 'M 55.5,56.2 c 7.5,-0.8 23.5,-2.4 26.2,-2.7 c 2.4,-0.3 3.8,1.2 3.8,3.6 c 0,2.8 -0.2,28.5 -0.2,33.5 c 0,6.0 -3.2,3.2 -7.2,-0.5' },
+          { id: 's11', type: '㇐a', endStyle: 'tome', group: '月', role: 'other', d: 'M 55.8,68.2 c 8.0,-0.6 21.5,-1.8 28.5,-2.1' },
+          { id: 's12', type: '㇐a', endStyle: 'tome', group: '月', role: 'other', d: 'M 55.8,80.0 c 8.0,-0.6 21.5,-1.7 28.5,-2.0' }
+        ]
+      },
+      {
+        id: 'k_ji', char: '自', grade: 2, tags: ['hbar'],
+        strokes: [
+          { id: 's1', type: '㇒', endStyle: 'harai', group: '自', role: 'other', d: 'M 54.5,12.5 c -0.2,1.5 -0.8,3.0 -1.8,4.8 c -2.6,4.8 -6.2,10.5 -10.5,15.0' },
+          { id: 's2', type: '㇑', endStyle: 'tome', group: '目', role: 'outer_left', d: 'M 28.5,32.5 c 0.9,1.2 1.4,2.8 1.4,4.5 c 0,1.8 -0.2,49.0 -0.2,54.5' },
+          { id: 's3', type: '㇕a', endStyle: 'tome', group: '目', role: 'outer_top', d: 'M 31.0,34.8 c 11.0,-1.0 41.0,-3.6 45.5,-4.0 c 3.2,-0.3 4.8,1.5 4.8,4.4 c 0,2.9 -0.3,47.5 -0.3,55.5' },
+          { id: 's4', type: '㇐a', endStyle: 'tome', group: '目', role: 'inner_h', d: 'M 31.2,52.5 c 12.0,-0.8 38.5,-2.4 48.0,-2.8' },
+          { id: 's5', type: '㇐a', endStyle: 'tome', group: '目', role: 'inner_h', d: 'M 31.2,70.5 c 12.0,-0.8 38.5,-2.3 48.0,-2.7' },
+          { id: 's6', type: '㇐a', endStyle: 'tome', group: '目', role: 'outer_bottom', d: 'M 31.0,88.8 c 12.5,-0.7 38.5,-2.2 48.2,-2.5' }
+        ]
+      },
+
+      // ==================== 3〜6年生 (9字) ====================
+      {
+        id: 'k_satsu', char: '冊', grade: 6, tags: ['vbar', 'hook'],
+        strokes: [
+          { id: 's1', type: '㇑', endStyle: 'tome', group: '冊', role: 'outer_left', d: 'M 25.5,21.5 c 0.8,1.2 1.2,2.8 1.2,4.8 c 0,10.5 -0.2,54.0 -0.2,63.5' },
+          { id: 's2', type: '㇆a', endStyle: 'hane', group: '冊', role: 'outer_right', d: 'M 27.8,23.5 c 14.5,-1.2 47.0,-3.8 53.5,-4.3 c 3.5,-0.3 5.2,1.5 5.2,4.5 c 0,4.0 -0.3,54.0 -0.3,62.5 c 0,8.0 -4.2,4.2 -9.2,-0.8' },
+          { id: 's3', type: '㇑', endStyle: 'tome', group: '冊', role: 'inner_v', d: 'M 46.2,22.2 c 0.6,1.2 0.8,2.8 0.8,4.8 c 0,10.0 -0.2,51.0 -0.2,60.0' },
+          { id: 's4', type: '㇑', endStyle: 'tome', group: '冊', role: 'inner_v', d: 'M 65.8,21.0 c 0.6,1.2 0.8,2.8 0.8,4.8 c 0,10.0 -0.2,51.0 -0.2,60.0' },
+          { id: 's5', type: '㇐', endStyle: 'tome', group: '冊', role: 'other', d: 'M 12.5,56.5 c 20.0,-1.2 64.5,-4.2 84.5,-4.8' }
+        ]
+      },
+      {
+        id: 'k_kyoku', char: '曲', grade: 3, tags: ['vbar', 'hbar'],
+        strokes: [
+          { id: 's1', type: '㇑', endStyle: 'tome', group: '曲', role: 'outer_left', d: 'M 20.5,38.5 c 1.0,1.2 1.6,2.8 1.9,4.5 c 1.2,10.0 2.5,31.0 3.4,44.5' },
+          { id: 's2', type: '㇕a', endStyle: 'tome', group: '曲', role: 'outer_right', d: 'M 23.0,40.5 c 16.0,-1.4 53.0,-4.2 62.5,-4.8 c 3.6,-0.2 5.4,1.6 4.8,4.8 c -1.2,10.0 -3.0,30.5 -4.8,45.0' },
+          { id: 's3', type: '㇑a', endStyle: 'tome', group: '曲', role: 'inner_v', d: 'M 43.2,17.5 c 0.8,1.2 1.1,2.8 1.2,4.8 c 0.4,12.5 1.0,52.0 1.4,61.5' },
+          { id: 's4', type: '㇑a', endStyle: 'tome', group: '曲', role: 'inner_v', d: 'M 66.8,15.5 c 0.8,1.2 1.1,2.8 1.0,4.8 c -0.4,12.5 -1.2,53.0 -1.6,62.5' },
+          { id: 's5', type: '㇐a', endStyle: 'tome', group: '曲', role: 'inner_h', d: 'M 25.0,62.5 c 15.5,-1.0 49.5,-3.2 61.5,-3.8' },
+          { id: 's6', type: '㇐a', endStyle: 'tome', group: '曲', role: 'outer_bottom', d: 'M 26.8,85.2 c 15.0,-0.9 47.5,-2.8 58.8,-3.2' }
+        ]
+      },
+      {
+        id: 'k_ten_book', char: '典', grade: 4, tags: ['vbar', 'hachi'],
+        strokes: [
+          { id: 's1', type: '㇑', endStyle: 'tome', group: '曲', role: 'outer_left', d: 'M 23.5,31.5 c 0.9,1.1 1.4,2.5 1.7,4.2 c 1.0,8.0 2.2,24.5 3.1,34.5' },
+          { id: 's2', type: '㇕a', endStyle: 'tome', group: '曲', role: 'outer_right', d: 'M 26.0,33.5 c 15.0,-1.2 48.0,-3.8 56.5,-4.3 c 3.4,-0.2 5.0,1.5 4.4,4.5 c -1.1,8.0 -2.6,23.5 -4.2,34.5' },
+          { id: 's3', type: '㇑a', endStyle: 'tome', group: '曲', role: 'inner_v', d: 'M 44.0,14.5 c 0.7,1.1 1.0,2.5 1.1,4.2 c 0.4,10.5 1.0,41.5 1.4,49.5' },
+          { id: 's4', type: '㇑a', endStyle: 'tome', group: '曲', role: 'inner_v', d: 'M 65.5,13.5 c 0.7,1.1 1.0,2.5 0.9,4.2 c -0.4,10.5 -1.0,42.0 -1.4,50.0' },
+          { id: 's5', type: '㇐a', endStyle: 'tome', group: '曲', role: 'inner_h', d: 'M 27.5,51.0 c 14.5,-0.9 45.5,-2.8 56.5,-3.2' },
+          { id: 's6', type: '㇐', endStyle: 'tome', group: '曲', role: 'outer_bottom', d: 'M 14.5,69.5 c 19.0,-1.0 60.5,-3.4 79.5,-4.0' },
+          { id: 's7', type: '㇒', endStyle: 'harai', group: 'ハ', role: 'ha_left', d: 'M 42.5,76.5 c 0.2,1.2 -0.3,2.5 -1.4,3.8 c -4.2,4.8 -11.5,10.5 -20.5,14.8' },
+          { id: 's8', type: '㇔', endStyle: 'tome', group: 'ハ', role: 'ha_right', d: 'M 66.5,77.2 c 6.8,4.0 15.0,10.0 19.8,15.5' }
+        ]
+      },
+      {
+        id: 'k_mu', char: '無', grade: 4, tags: ['vbar', 'dot'],
+        strokes: [
+          { id: 's1', type: '㇒', endStyle: 'harai', group: '無上', role: 'other', d: 'M 36.5,12.5 c 0.1,1.3 -0.3,2.6 -1.1,4.0 c -3.5,6.2 -9.5,13.5 -17.5,19.5' },
+          { id: 's2', type: '㇐', endStyle: 'tome', group: '無上', role: 'other', d: 'M 33.5,25.5 c 13.5,-1.0 39.5,-3.2 51.5,-3.8' },
+          { id: 's3', type: '㇐', endStyle: 'tome', group: '無中', role: 'other', d: 'M 15.5,48.5 c 19.0,-1.1 60.0,-3.8 78.5,-4.4' },
+          { id: 's4', type: '㇑a', endStyle: 'tome', group: '無中', role: 'outer_left', d: 'M 31.5,27.5 c 0.6,1.0 0.9,2.4 0.9,4.0 c 0,7.5 0,30.5 0,38.0' },
+          { id: 's5', type: '㇑a', endStyle: 'tome', group: '無中', role: 'inner_v', d: 'M 46.8,26.2 c 0.6,1.0 0.9,2.4 0.9,4.0 c 0,7.5 0,31.0 0,38.5' },
+          { id: 's6', type: '㇑a', endStyle: 'tome', group: '無中', role: 'inner_v', d: 'M 62.2,25.0 c 0.6,1.0 0.9,2.4 0.9,4.0 c 0,7.5 0,31.5 0,39.0' },
+          { id: 's7', type: '㇑a', endStyle: 'tome', group: '無中', role: 'outer_right', d: 'M 77.5,23.8 c 0.6,1.0 0.9,2.4 0.9,4.0 c 0,7.5 0,32.0 0,39.5' },
+          { id: 's8', type: '㇐', endStyle: 'tome', group: '無中', role: 'other', d: 'M 19.5,70.5 c 17.5,-1.0 54.5,-3.2 71.5,-3.8' },
+          { id: 's9', type: '㇔', endStyle: 'tome', group: '灬', role: 'rekka', d: 'M 24.5,80.5 c -1.2,4.5 -4.2,10.2 -7.8,13.5' },
+          { id: 's10', type: '㇔', endStyle: 'tome', group: '灬', role: 'rekka', d: 'M 43.2,80.8 c 1.2,4.2 2.0,9.8 2.0,13.2' },
+          { id: 's11', type: '㇔', endStyle: 'tome', group: '灬', role: 'rekka', d: 'M 62.5,80.5 c 2.2,4.0 4.5,9.2 5.5,13.0' },
+          { id: 's12', type: '㇔', endStyle: 'tome', group: '灬', role: 'rekka', d: 'M 81.5,80.0 c 4.2,4.0 8.8,9.2 11.2,13.2' }
+        ]
+      },
+      {
+        id: 'k_obi', char: '帯', grade: 4, tags: ['vbar', 'hook', 'protrude'],
+        strokes: [
+          { id: 's1', type: '㇐', endStyle: 'tome', group: '帯上', role: 'other', d: 'M 16.5,27.5 c 18.5,-1.1 58.0,-3.6 76.5,-4.2' },
+          { id: 's2', type: '㇑', endStyle: 'tome', group: '帯上', role: 'outer_left', d: 'M 33.5,14.5 c 0.7,1.0 1.0,2.4 1.0,4.0 c 0,5.5 0,18.0 0,23.5' },
+          { id: 's3', type: '㇑', endStyle: 'tome', group: '帯上', role: 'inner_v', d: 'M 54.0,12.5 c 0.7,1.0 1.0,2.4 1.0,4.0 c 0,5.5 0,19.5 0,25.0' },
+          { id: 's4', type: '㇑', endStyle: 'tome', group: '帯上', role: 'outer_right', d: 'M 74.5,13.5 c 0.7,1.0 1.0,2.4 1.0,4.0 c 0,5.5 0,18.5 0,24.0' },
+          { id: 's5', type: '㇐', endStyle: 'tome', group: '帯上', role: 'other', d: 'M 35.0,41.5 c 10.5,-0.7 30.5,-2.0 40.0,-2.4' },
+          { id: 's6', type: '㇔', endStyle: 'tome', group: '冖', role: 'other', d: 'M 20.5,51.0 c -0.2,3.5 -1.8,9.5 -4.2,13.5' },
+          { id: 's7', type: '㇖b', endStyle: 'tome', group: '冖', role: 'other', d: 'M 21.8,52.8 c 16.0,-1.2 54.0,-3.8 66.5,-4.2 c 4.2,-0.2 3.2,4.5 -1.8,9.0' },
+          { id: 's8', type: '㇑', endStyle: 'tome', group: '巾', role: 'other', d: 'M 31.5,64.5 c 0.7,1.0 1.0,2.2 1.0,3.8 c 0,4.5 -0.1,15.5 -0.1,21.5' },
+          { id: 's9', type: '㇆a', endStyle: 'hane', group: '巾', role: 'other', d: 'M 33.5,66.2 c 11.0,-0.9 37.5,-2.8 41.5,-3.2 c 2.8,-0.3 4.2,1.2 4.2,3.6 c 0,2.8 -0.2,15.0 -0.2,19.5 c 0,5.5 -3.5,2.8 -7.5,-0.8' },
+          { id: 's10', type: '㇑', endStyle: 'tome', group: '巾', role: 'center_v', d: 'M 54.0,53.5 c 0.6,1.0 0.8,2.4 0.8,4.0 c 0,8.0 -0.2,32.5 -0.2,40.5' }
+        ]
+      },
+      {
+        id: 'k_shuu', char: '州', grade: 3, tags: ['vbar', 'dot'],
+        strokes: [
+          { id: 's1', type: '㇔', endStyle: 'tome', group: '州', role: 'vbar_dot', d: 'M 19.5,45.5 c -0.5,5.2 -2.2,11.8 -4.8,16.0' },
+          { id: 's2', type: '㇒', endStyle: 'harai', group: '州', role: 'outer_left', d: 'M 30.5,22.5 c 0.8,1.5 1.2,3.5 1.2,6.0 c 0,24.0 -2.2,44.5 -12.5,58.5' },
+          { id: 's3', type: '㇔', endStyle: 'tome', group: '州', role: 'vbar_dot', d: 'M 43.2,45.0 c 1.5,4.8 3.2,11.0 3.8,15.5' },
+          { id: 's4', type: '㇑', endStyle: 'tome', group: '州', role: 'inner_v', d: 'M 56.5,22.0 c 0.8,1.5 1.2,3.5 1.2,6.0 c 0,10.0 -0.2,44.0 -0.2,55.5' },
+          { id: 's5', type: '㇔', endStyle: 'tome', group: '州', role: 'vbar_dot', d: 'M 69.5,44.5 c 1.8,4.8 3.8,11.0 4.5,15.5' },
+          { id: 's6', type: '㇑', endStyle: 'tome', group: '州', role: 'outer_right', d: 'M 83.5,16.5 c 0.8,1.5 1.2,3.5 1.2,6.0 c 0,12.0 -0.2,60.0 -0.2,71.5' }
+        ]
+      },
+      {
+        id: 'k_gu', char: '具', grade: 3, tags: ['hbar', 'hachi'],
+        strokes: [
+          { id: 's1', type: '㇑', endStyle: 'tome', group: '目', role: 'outer_left', d: 'M 32.0,15.5 c 0.8,1.0 1.2,2.2 1.2,3.8 c 0,1.5 -0.1,44.0 -0.1,48.8' },
+          { id: 's2', type: '㇕a', endStyle: 'tome', group: '目', role: 'outer_top', d: 'M 34.2,17.5 c 8.5,-0.8 34.0,-3.0 37.8,-3.4 c 3.0,-0.3 4.5,1.4 4.5,3.8 c 0,2.4 -0.2,42.5 -0.2,48.5' },
+          { id: 's3', type: '㇐a', endStyle: 'tome', group: '目', role: 'inner_h', d: 'M 34.4,30.2 c 10.2,-0.7 32.8,-2.2 40.8,-2.5' },
+          { id: 's4', type: '㇐a', endStyle: 'tome', group: '目', role: 'inner_h', d: 'M 34.4,42.8 c 10.2,-0.7 32.8,-2.1 40.8,-2.4' },
+          { id: 's5', type: '㇐a', endStyle: 'tome', group: '目', role: 'inner_h', d: 'M 34.4,55.5 c 10.2,-0.7 32.8,-2.0 40.8,-2.3' },
+          { id: 's6', type: '㇐a', endStyle: 'tome', group: '目', role: 'outer_bottom', d: 'M 14.5,69.5 c 19.0,-1.0 60.5,-3.2 79.5,-3.8' },
+          { id: 's7', type: '㇒', endStyle: 'harai', group: 'ハ', role: 'ha_left', d: 'M 42.5,76.5 c 0.2,1.2 -0.3,2.5 -1.4,3.8 c -4.2,4.8 -11.5,10.5 -20.5,14.8' },
+          { id: 's8', type: '㇔', endStyle: 'tome', group: 'ハ', role: 'ha_right', d: 'M 66.5,77.2 c 6.8,4.0 15.0,10.0 19.8,15.5' }
+        ]
+      },
+      {
+        id: 'k_shin', char: '真', grade: 3, tags: ['hbar', 'hachi'],
+        strokes: [
+          { id: 's1', type: '㇐', endStyle: 'tome', group: '十', role: 'other', d: 'M 24.5,22.0 c 14.0,-0.9 45.0,-3.2 59.5,-3.8' },
+          { id: 's2', type: '㇑', endStyle: 'tome', group: '十', role: 'center_v', d: 'M 53.5,10.5 c 0.6,1.0 0.8,2.2 0.8,3.8 c 0,4.5 -0.2,14.5 -0.2,18.5' },
+          { id: 's3', type: '㇑', endStyle: 'tome', group: '目', role: 'outer_left', d: 'M 32.5,32.5 c 0.7,0.9 1.1,2.0 1.1,3.4 c 0,1.4 -0.1,33.5 -0.1,37.8' },
+          { id: 's4', type: '㇕a', endStyle: 'tome', group: '目', role: 'outer_top', d: 'M 34.5,34.2 c 8.2,-0.7 33.5,-2.6 37.2,-3.0 c 2.8,-0.3 4.2,1.2 4.2,3.4 c 0,2.2 -0.2,32.5 -0.2,37.5' },
+          { id: 's5', type: '㇐a', endStyle: 'tome', group: '目', role: 'inner_h', d: 'M 34.6,44.2 c 10.0,-0.6 32.5,-2.0 40.2,-2.2' },
+          { id: 's6', type: '㇐a', endStyle: 'tome', group: '目', role: 'inner_h', d: 'M 34.6,54.2 c 10.0,-0.6 32.5,-1.9 40.2,-2.1' },
+          { id: 's7', type: '㇐a', endStyle: 'tome', group: '目', role: 'inner_h', d: 'M 34.6,64.2 c 10.0,-0.6 32.5,-1.8 40.2,-2.0' },
+          { id: 's8', type: '㇐a', endStyle: 'tome', group: '目', role: 'outer_bottom', d: 'M 14.5,75.0 c 19.0,-1.0 60.5,-3.2 79.5,-3.8' },
+          { id: 's9', type: '㇒', endStyle: 'harai', group: 'ハ', role: 'ha_left', d: 'M 42.5,81.0 c 0.2,1.1 -0.3,2.2 -1.4,3.4 c -4.2,4.4 -11.5,9.5 -20.5,13.5' },
+          { id: 's10', type: '㇔', endStyle: 'tome', group: 'ハ', role: 'ha_right', d: 'M 66.5,81.8 c 6.8,3.6 15.0,9.0 19.8,14.0' }
+        ]
+      },
+      {
+        id: 'k_tomo', char: '共', grade: 4, tags: ['hachi', 'protrude'],
+        strokes: [
+          { id: 's1', type: '㇐', endStyle: 'tome', group: '廿', role: 'other', d: 'M 24.5,38.5 c 14.5,-1.0 46.5,-3.5 61.0,-4.0' },
+          { id: 's2', type: '㇑', endStyle: 'tome', group: '廿', role: 'other', d: 'M 38.5,17.5 c 0.8,1.2 1.1,2.8 1.2,4.8 c 0.5,10.5 1.2,32.5 1.6,41.5' },
+          { id: 's3', type: '㇑', endStyle: 'tome', group: '廿', role: 'other', d: 'M 68.5,15.5 c 0.8,1.2 1.1,2.8 1.0,4.8 c -0.5,11.0 -1.5,33.0 -2.0,42.5' },
+          { id: 's4', type: '㇐', endStyle: 'tome', group: '廿', role: 'other', d: 'M 14.5,65.5 c 19.0,-1.0 60.5,-3.5 79.5,-4.0' },
+          { id: 's5', type: '㇒', endStyle: 'harai', group: 'ハ', role: 'ha_left', d: 'M 42.5,73.5 c 0.2,1.2 -0.3,2.6 -1.4,4.0 c -4.2,5.0 -11.5,11.2 -20.5,15.8' },
+          { id: 's6', type: '㇔', endStyle: 'tome', group: 'ハ', role: 'ha_right', d: 'M 66.5,74.2 c 7.0,4.5 15.2,11.0 20.2,16.8' }
+        ]
+      }
+    ];
+
+    /* おすすめ実験プリセット（ワンクリックで代表漢字＋間違いを再現） */
+    const GLOBAL_PRESETS = [
+      { label: '黒：5画目 上突き抜け', tag: '突抜', char: '黒', apply: { protrude: { mode: 'ext_top', strokeId: 's5', len: 12 } } },
+      { label: '黒：5画目突抜 ＋ 灬3点', tag: '複合', char: '黒', apply: { protrude: { mode: 'ext_top', strokeId: 's5', len: 12 }, dot: { rekkaCount: 3 } } },
+      { label: '月：横棒+1 ＋ 名残ゼロはね削除', tag: '複合', char: '月', apply: { hbar: { delta: 1, frameFit: true }, hook: { mode: 'remove', strokeId: 's2' } } },
+      { label: '冊：縦画+1（内側3本化）', tag: '縦画', char: '冊', apply: { vbar: { delta: 1, frameFit: true } } },
+      { label: '州：縦画+1 ＋ 間の点も追従', tag: '縦画', char: '州', apply: { vbar: { delta: 1, dotFollow: true } } },
+      { label: '貝：下を漢字「八」の右払いに', tag: 'ハ八', char: '貝', apply: { hachi: { mode: 'to_hachi' } } },
+      { label: '八：カタカナ「ハ」化（点止め）', tag: 'ハ八', char: '八', apply: { hachi: { mode: 'to_ha' } } },
+      { label: '小：名残ゼロはね削除', tag: 'はね', char: '小', apply: { hook: { mode: 'remove', strokeId: 's1' } } },
+      { label: '点：れっか「灬」を3点化', tag: '灬', char: '点', apply: { dot: { rekkaCount: 3 } } },
+      { label: '田：中央縦画 上下突き抜け（申化）', tag: '突抜', char: '田', apply: { protrude: { mode: 'ext_both', strokeId: 's3', len: 13 } } },
+      { label: '大：右払いを止める（とめ化）', tag: '払い', char: '大', apply: { tomegarai: { mode: 'to_tome', strokeId: 's3' } } },
+      { label: '無：縦画-1 ＋ 灬5点化', tag: '複合', char: '無', apply: { vbar: { delta: -1 }, dot: { rekkaCount: 5 } } }
+    ];
+
+    /* =====================================================================
+       2. アプリケーション状態
+       ===================================================================== */
+    const state = {
+      gradeFilter: 'all',
+      engFilter: 'all',
+      kanjiIndex: KANJI_DB.findIndex(k => k.char === '黒'),
+      taperEnabled: true,
+      baseWidth: 5.4,
+      taperStrength: 0.88,
+      showGuide: true,
+      showStrokeNum: false,
+      overlayCompare: false,
+      revealAnswer: false,
+      loupeManual: false,
+      loupeCenter: { x: 54.5, y: 54.5 },
+
+      hbar: { delta: 0, frameFit: true },
+      vbar: { delta: 0, frameFit: true, dotFollow: true },
+      hook: { mode: 'none', strokeId: null, length: 12, angle: 38 },
+      protrude: { mode: 'none', strokeId: null, len: 13 },
+      dot: { rekkaCount: 4, mode: 'none', strokeId: null },
+      tomegarai: { mode: 'none', strokeId: null },
+      hachi: { mode: 'none' }
+    };
+
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const measureSvg = document.getElementById('measureSvg');
+
+    /* =====================================================================
+       3. 幾何学・SVGパス計測ユーティリティ
+       ===================================================================== */
+    function samplePath(d, steps = 80) {
+      const p = document.createElementNS(SVG_NS, 'path');
+      p.setAttribute('d', d);
+      measureSvg.appendChild(p);
+      const len = p.getTotalLength();
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const pt = p.getPointAtLength((len * i) / steps);
+        pts.push({ x: pt.x, y: pt.y, t: i / steps });
+      }
+      const bbox = p.getBBox();
+      p.remove();
+      return { pts, len, bbox, start: pts[0], end: pts[pts.length - 1], mid: pts[Math.floor(steps / 2)] };
+    }
+
+    function ptsToD(pts) {
+      if (!pts || !pts.length) return '';
+      let d = `M ${pts[0].x.toFixed(2)},${pts[0].y.toFixed(2)}`;
+      for (let i = 1; i < pts.length; i++) d += ` L ${pts[i].x.toFixed(2)},${pts[i].y.toFixed(2)}`;
+      return d;
+    }
+
+    function sampleXAtY(d, targetY, side = 'any') {
+      const { pts } = samplePath(d, 90);
+      let bestX = null, bestDist = Infinity;
+      for (let i = 0; i < pts.length; i++) {
+        if (side === 'right' && pts[i].t < 0.25) continue;
+        const dist = Math.abs(pts[i].y - targetY);
+        if (dist < bestDist) { bestDist = dist; bestX = pts[i].x; }
+      }
+      return bestX;
+    }
+
+    function segIntersect(p1, p2, p3, p4) {
+      const denom = (p1.x - p2.x) * (p3.y - p4.y) - (p1.y - p2.y) * (p3.x - p4.x);
+      if (Math.abs(denom) < 1e-6) return null;
+      const t = ((p1.x - p3.x) * (p3.y - p4.y) - (p1.y - p3.y) * (p3.x - p4.x)) / denom;
+      const u = -((p1.x - p2.x) * (p1.y - p3.y) - (p1.y - p2.y) * (p1.x - p3.x)) / denom;
+      if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
+        return { x: p1.x + t * (p2.x - p1.x), y: p1.y + t * (p2.y - p1.y), tSeg: t };
+      }
+      return null;
+    }
+
+    function findHorizontalIntersections(targetPts, otherStrokes) {
+      const hits = [];
+      const hStrokes = otherStrokes.filter(s =>
+        s.type.startsWith('㇐') || s.type.startsWith('㇕') || s.type.startsWith('㇆')
+      );
+      hStrokes.forEach(hs => {
+        const hPts = samplePath(hs.d, 55).pts;
+        let found = false;
+        for (let i = 0; i < targetPts.length - 1; i++) {
+          for (let j = 0; j < hPts.length - 1; j++) {
+            const inter = segIntersect(targetPts[i], targetPts[i + 1], hPts[j], hPts[j + 1]);
+            if (inter) {
+              hits.push({ x: inter.x, y: inter.y, idx: i + inter.tSeg });
+              found = true; break;
+            }
+          }
+          if (found) break;
+        }
+        if (!found) {
+          let bestD = 4.0, bestH = null;
+          for (let i = 0; i < targetPts.length; i++) {
+            for (let j = 0; j < hPts.length; j++) {
+              const dist = Math.hypot(targetPts[i].x - hPts[j].x, targetPts[i].y - hPts[j].y);
+              if (dist < bestD) { bestD = dist; bestH = { x: hPts[j].x, y: hPts[j].y, idx: i }; }
+            }
+          }
+          if (bestH) hits.push(bestH);
+        }
+      });
+      hits.sort((a, b) => a.idx - b.idx);
+      return hits;
+    }
+
+    /* =====================================================================
+       4. 安定ストローク＋末尾テーパー分割レンダリング（ポリゴン完全廃止）
+       ===================================================================== */
+    function appendStrokeToGroup(parentG, stroke, opts = {}) {
+      const { color = '#0f172a', extraClass = '', opacity = 1 } = opts;
+      const baseW = state.baseWidth;
+      const useTaper = state.taperEnabled && stroke.endStyle === 'harai';
+
+      const wrapG = document.createElementNS(SVG_NS, 'g');
+      if (stroke.transform) wrapG.setAttribute('transform', stroke.transform);
+      if (opacity < 1) wrapG.setAttribute('opacity', String(opacity));
+
+      if (!useTaper) {
+        const p = document.createElementNS(SVG_NS, 'path');
+        p.setAttribute('d', stroke.d);
+        p.setAttribute('stroke', color);
+        p.setAttribute('stroke-width', String(baseW));
+        p.setAttribute('class', `k-stroke ${extraClass}`);
+        wrapG.appendChild(p);
+      } else {
+        // 先頭70%は1本の安定パス、末尾30%を18分割してstroke-widthを滑らかに細くする
+        const { pts } = samplePath(stroke.d, 60);
+        const splitIdx = Math.floor(pts.length * 0.68);
+        const bodyPts = pts.slice(0, splitIdx + 1);
+
+        const pBody = document.createElementNS(SVG_NS, 'path');
+        pBody.setAttribute('d', ptsToD(bodyPts));
+        pBody.setAttribute('stroke', color);
+        pBody.setAttribute('stroke-width', String(baseW));
+        pBody.setAttribute('class', `k-stroke ${extraClass}`);
+        wrapG.appendChild(pBody);
+
+        const tailPts = pts.slice(splitIdx);
+        const segCount = Math.min(18, Math.max(1, tailPts.length - 1));
+        const minW = Math.max(0.55, baseW * (1 - state.taperStrength));
+
+        for (let i = 0; i < segCount; i++) {
+          const idx0 = Math.floor((i * (tailPts.length - 1)) / segCount);
+          const idx1 = Math.floor(((i + 1) * (tailPts.length - 1)) / segCount);
+          if (idx1 <= idx0) continue;
+          const u = (i + 0.5) / segCount; // 0..1
+          const w = baseW - (baseW - minW) * Math.pow(u, 1.15);
+          const pSeg = document.createElementNS(SVG_NS, 'path');
+          pSeg.setAttribute('d', ptsToD(tailPts.slice(idx0, idx1 + 1)));
+          pSeg.setAttribute('stroke', color);
+          pSeg.setAttribute('stroke-width', w.toFixed(2));
+          pSeg.setAttribute('class', `k-stroke ${extraClass}`);
+          wrapG.appendChild(pSeg);
+        }
+      }
+      parentG.appendChild(wrapG);
+    }
+
+    /* =====================================================================
+       5. 6つの変換エンジン（すべて同時重ねがけ対応）
+       ===================================================================== */
+    function runPipeline(kanji) {
+      let strokes = kanji.strokes.map(s => ({ ...s }));
+      const ghosts = [];
+      const overlays = [];
+      const notes = [];
+      const notices = { hbar: '', vbar: '', hook: '', protrude: '', dot: '', hachi: '' };
+      let focusBox = null;
+
+      // 1. 横棒の増減
+      if (state.hbar.delta !== 0) {
+        const r = applyHbarEngine(kanji, strokes, state.hbar.delta);
+        if (r.ok) { strokes = r.strokes; ghosts.push(...r.ghosts); notes.push(r.note); focusBox = r.focusBox; }
+        else notices.hbar = r.reason;
+      }
+
+      // 2. 縦画の増減【NEW】
+      if (state.vbar.delta !== 0) {
+        const r = applyVbarEngine(kanji, strokes, state.vbar.delta);
+        if (r.ok) { strokes = r.strokes; ghosts.push(...r.ghosts); notes.push(r.note); focusBox = r.focusBox; }
+        else notices.vbar = r.reason;
+      }
+
+      // 3. はねの追加・削除【v0.4名残ゼロ】
+      if (state.hook.mode !== 'none') {
+        const r = applyHookEngine(strokes, state.hook);
+        if (r.ok) { strokes = r.strokes; ghosts.push(...r.ghosts); overlays.push(...r.overlays); notes.push(r.note); focusBox = r.focusBox; }
+        else notices.hook = r.reason;
+      }
+
+      // 4. 突き抜け制御【v0.4中央縦画優先】
+      if (state.protrude.mode !== 'none') {
+        const r = applyProtrudeEngine(strokes, state.protrude);
+        if (r.ok) { strokes = r.strokes; ghosts.push(...r.ghosts); overlays.push(...r.overlays); notes.push(r.note); focusBox = r.focusBox; }
+        else notices.protrude = r.reason;
+      }
+
+      // 5. 点の増減 ＆ れっか「灬」
+      const hasRekka = strokes.some(s => s.role === 'rekka' || s.group === '灬');
+      if (hasRekka && state.dot.rekkaCount !== 4) {
+        const r = applyRekkaEngine(strokes, state.dot.rekkaCount);
+        if (r.ok) { strokes = r.strokes; ghosts.push(...r.ghosts); notes.push(r.note); focusBox = r.focusBox; }
+        else notices.dot = r.reason;
+      } else if (!hasRekka && state.dot.mode !== 'none') {
+        const r = applySingleDotEngine(kanji, strokes, state.dot);
+        if (r.ok) { strokes = r.strokes; ghosts.push(...r.ghosts); notes.push(r.note); focusBox = r.focusBox; }
+        else notices.dot = r.reason;
+      }
+
+      // 6A. とめ ↔ はらい変換
+      if (state.tomegarai.mode !== 'none') {
+        const r = applyTomeHaraiEngine(strokes, state.tomegarai);
+        if (r.ok) { strokes = r.strokes; ghosts.push(...r.ghosts); overlays.push(...r.overlays); notes.push(r.note); focusBox = r.focusBox; }
+        else notices.hachi = r.reason;
+      }
+
+      // 6B. 「ハ」↔「八」2画目変換
+      if (state.hachi.mode !== 'none') {
+        const r = applyHachiEngine(kanji, strokes, state.hachi);
+        if (r.ok) { strokes = r.strokes; ghosts.push(...r.ghosts); notes.push(r.note); focusBox = r.focusBox; }
+        else notices.hachi = r.reason;
+      }
+
+      return { strokes, ghosts, overlays, notes, notices, focusBox };
+    }
+
+    /** エンジン1：横棒の増減＋等間隔リレイアウト */
+    function applyHbarEngine(kanji, currentStrokes, delta) {
+      const innerH = currentStrokes.filter(s => s.role === 'inner_h');
+      let targetGroup = innerH.length ? innerH[0].group : null;
+      if (!targetGroup) {
+        const anyH = currentStrokes.find(s => s.type.startsWith('㇐'));
+        targetGroup = anyH ? anyH.group : null;
+      }
+      if (!targetGroup) return { ok: false, reason: `「${kanji.char}」には対象の横棒がありません。` };
+
+      const gStrokes = currentStrokes.filter(s => s.group === targetGroup);
+      const others = currentStrokes.filter(s => s.group !== targetGroup);
+      const topFrame = gStrokes.find(s => s.role === 'outer_top');
+      const botFrame = gStrokes.find(s => s.role === 'outer_bottom');
+      const leftWall = gStrokes.find(s => s.role === 'outer_left');
+      const hbars = gStrokes.filter(s => s.role === 'inner_h').map(s => ({ ...s, info: samplePath(s.d, 24) })).sort((a, b) => a.info.mid.y - b.info.mid.y);
+
+      if (!hbars.length) return { ok: false, reason: `「${kanji.char}」には増減できる内側横棒がありません。` };
+
+      const yTop = topFrame ? samplePath(topFrame.d, 20).start.y - 1.0 : Math.max(16, hbars[0].info.mid.y - 20);
+      const yBottom = botFrame ? samplePath(botFrame.d, 20).mid.y : 82;
+      const newCount = hbars.length + delta;
+      if (newCount < 0) return { ok: false, reason: 'これ以上横棒を減らせません。' };
+
+      const kept = gStrokes.filter(s => s.role !== 'inner_h');
+      const ghosts = [];
+      if (delta < 0) for (let k = newCount; k < hbars.length; k++) ghosts.push({ d: hbars[k].d });
+
+      const tpl = hbars[0];
+      const origL = tpl.info.start.x, origR = tpl.info.end.x, origW = Math.max(1, origR - origL);
+      const generated = [];
+
+      for (let i = 1; i <= newCount; i++) {
+        const ty = yTop + ((yBottom - yTop) / (newCount + 1)) * i;
+        const dy = ty - tpl.info.mid.y;
+        let transform = `translate(0, ${dy.toFixed(2)})`;
+
+        // 左右の枠フィット自動補間（「月」など）
+        if (state.hbar.frameFit && leftWall && topFrame && (kanji.char === '月' || leftWall.type === '㇒')) {
+          const mL = sampleXAtY(leftWall.d, ty, 'any');
+          const mR = sampleXAtY(topFrame.d, ty, 'right');
+          if (mL !== null && mR !== null && mR > mL + 8) {
+            const tL = mL + 1.2, tR = mR - 1.0;
+            const sx = (tR - tL) / origW;
+            transform = `translate(${(tL - origL * sx).toFixed(2)}, ${dy.toFixed(2)}) scale(${sx.toFixed(3)}, 1)`;
+          }
+        }
+        const isAdded = delta > 0 && i > hbars.length;
+        generated.push({ ...tpl, id: isAdded ? `${tpl.id}_add${i}` : `h_${i}`, transform, isAdded });
+      }
+
+      return {
+        ok: true, strokes: [...others, ...kept, ...generated], ghosts,
+        note: `横ぼうが ${delta > 0 ? `${delta}本多い` : `${Math.abs(delta)}本少ない`}よ！（本当は${hbars.length}本）`,
+        focusBox: { x: 20, y: Math.max(0, yTop - 6), w: 68, h: Math.min(109, yBottom - yTop + 14), label: '横棒エリアを拡大' }
+      };
+    }
+
+    /** エンジン2：【NEW】縦画の増減＋等間隔リレイアウト（枠あり型＋並立型＋点追従） */
+    function applyVbarEngine(kanji, currentStrokes, delta) {
+      const innerVs = currentStrokes.filter(s => s.role === 'inner_v');
+      if (!innerVs.length) {
+        return { ok: false, reason: `「${kanji.char}」には縦画増減の対象構造がありません（冊・曲・典・無・帯・川・州などで試せます）。` };
+      }
+
+      const targetGroup = innerVs[0].group;
+      const gStrokes = currentStrokes.filter(s => s.group === targetGroup);
+      const others = currentStrokes.filter(s => s.group !== targetGroup);
+      const leftAnchor = gStrokes.find(s => s.role === 'outer_left');
+      const rightAnchor = gStrokes.find(s => s.role === 'outer_right');
+      if (!leftAnchor || !rightAnchor) return { ok: false, reason: '左右の基準縦画が見つかりません。' };
+
+      const leftInfo = samplePath(leftAnchor.d, 30);
+      const rightInfo = samplePath(rightAnchor.d, 30);
+      // 右側が「㇆a」「㇕a」の場合は右辺のX位置（中盤〜終盤の最大X）をアンカーにする
+      const xLeft = leftInfo.mid.x;
+      const xRight = (rightAnchor.type.startsWith('㇆') || rightAnchor.type.startsWith('㇕'))
+        ? Math.max(...rightInfo.pts.map(p => p.x)) - 1.0
+        : rightInfo.mid.x;
+
+      const sortedInner = innerVs.map(s => ({ ...s, info: samplePath(s.d, 24) })).sort((a, b) => a.info.mid.x - b.info.mid.x);
+      const newCount = sortedInner.length + delta;
+      if (newCount < 0) return { ok: false, reason: 'これ以上内側の縦画を減らせません。' };
+
+      const ghosts = [];
+      if (delta < 0) for (let k = newCount; k < sortedInner.length; k++) ghosts.push({ d: sortedInner[k].d });
+
+      const tpl = sortedInner[0];
+      const generatedVs = [];
+      const vXs = [xLeft];
+
+      for (let i = 1; i <= newCount; i++) {
+        const tx = xLeft + ((xRight - xLeft) / (newCount + 1)) * i;
+        vXs.push(tx);
+        const dx = tx - tpl.info.mid.x;
+        let dy = 0;
+        // 上下の枠フィット自動補間（右上がりの上辺に合わせてわずかにYも補間）
+        if (state.vbar.frameFit && (rightAnchor.type.startsWith('㇆') || rightAnchor.type.startsWith('㇕'))) {
+          const ratio = (tx - xLeft) / Math.max(1, xRight - xLeft);
+          dy = -1.6 * ratio;
+        }
+        const isAdded = delta > 0 && i > sortedInner.length;
+        generatedVs.push({
+          ...tpl, id: isAdded ? `${tpl.id}_vadd${i}` : `v_${i}`,
+          transform: `translate(${dx.toFixed(2)}, ${dy.toFixed(2)})`, isAdded
+        });
+      }
+      vXs.push(xRight);
+
+      // 「州」などの並立型：間の点（vbar_dot）も自動追従
+      const origDots = gStrokes.filter(s => s.role === 'vbar_dot');
+      let kept = gStrokes.filter(s => s.role !== 'inner_v' && s.role !== 'vbar_dot');
+      let generatedDots = origDots;
+
+      if (origDots.length > 0 && state.vbar.dotFollow) {
+        const dotTpl = origDots[1] || origDots[0];
+        const dotInfo = samplePath(dotTpl.d, 16);
+        const firstDot = origDots[0];
+        generatedDots = [firstDot]; // 左端の点は維持
+        for (let i = 0; i < vXs.length - 1; i++) {
+          const midX = (vXs[i] + vXs[i + 1]) * 0.5;
+          const dx = midX - dotInfo.mid.x;
+          const isAdded = delta > 0 && i >= origDots.length - 1;
+          generatedDots.push({
+            ...dotTpl, id: `vdot_${i}`,
+            transform: `translate(${dx.toFixed(2)}, 0)`, isAdded
+          });
+        }
+      }
+
+      return {
+        ok: true, strokes: [...others, ...kept, ...generatedVs, ...generatedDots], ghosts,
+        note: `たての線が ${delta > 0 ? `${delta}本多い` : `${Math.abs(delta)}本少ない`}よ！（内側は本当は${sortedInner.length}本）`,
+        focusBox: { x: Math.max(0, xLeft - 10), y: 14, w: Math.min(109, xRight - xLeft + 24), h: 78, label: '縦画エリアを拡大' }
+      };
+    }
+
+    /** エンジン3：はねの追加・削除【v0.4改良・名残ゼロ削除アルゴリズム】 */
+    function applyHookEngine(currentStrokes, cfg) {
+      let target = currentStrokes.find(s => s.id === cfg.strokeId);
+      if (!target) {
+        target = cfg.mode === 'add'
+          ? (currentStrokes.find(s => s.type.startsWith('㇑')) || currentStrokes[0])
+          : currentStrokes.find(s => s.endStyle === 'hane' || s.type.startsWith('㇚') || s.type.startsWith('㇆'));
+      }
+      if (!target) return { ok: false, reason: '対象の画が見つかりません。' };
+
+      if (cfg.mode === 'add') {
+        const info = samplePath(target.d, 72);
+        const end = info.end, prev = info.pts[info.pts.length - 4] || info.pts[0];
+        const rad = (cfg.angle * Math.PI) / 180;
+        const dx = -Math.cos(rad) * cfg.length, dy = -Math.sin(rad) * cfg.length;
+        const vx = end.x - prev.x, vy = end.y - prev.y, vn = Math.hypot(vx, vy) || 1;
+        const cp1x = end.x + (vx / vn) * 2.2 - 1.0, cp1y = end.y + (vy / vn) * 2.2 + 0.4;
+        const cp2x = end.x + dx * 0.45, cp2y = end.y + dy * 0.35 + 1.4;
+        const hookSeg = `C ${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${(end.x + dx).toFixed(2)},${(end.y + dy).toFixed(2)}`;
+        const hookOnly = `M ${end.x.toFixed(2)},${end.y.toFixed(2)} ${hookSeg}`;
+        const next = currentStrokes.map(s => s.id === target.id ? { ...s, d: `${s.d} ${hookSeg}`, endStyle: 'hane' } : s);
+        return {
+          ok: true, strokes: next, ghosts: [], overlays: [{ d: hookOnly, endStyle: 'hane' }],
+          note: `ここははねずに「とめ」にするよ！`,
+          focusBox: { x: Math.max(0, end.x - 24), y: Math.max(0, end.y - 24), w: 48, h: 48, label: 'はね追加部分を拡大' }
+        };
+      } else {
+        // ===== 名残ゼロ削除アルゴリズム =====
+        const { pts } = samplePath(target.d, 120);
+        // 1. 最下点（Y最大）を検出
+        let maxY = -Infinity, bottomIdx = pts.length - 1;
+        for (let i = Math.floor(pts.length * 0.45); i < pts.length; i++) {
+          if (pts[i].y > maxY) { maxY = pts[i].y; bottomIdx = i; }
+        }
+        // 2. 主幹部（縦下降区間：折れがある場合は後半の縦区間）の平均方向ベクトルを算出
+        const stemStart = Math.floor(bottomIdx * 0.48);
+        const stemEnd = Math.floor(bottomIdx * 0.78);
+        const pS = pts[stemStart], pE = pts[Math.max(stemStart + 2, stemEnd)];
+        let svx = pE.x - pS.x, svy = pE.y - pS.y;
+        const svn = Math.hypot(svx, svy) || 1;
+        svx /= svn; svy /= svn;
+        const stemAngle = Math.atan2(svy, svx);
+
+        // 3. 最下点から遡り、主幹部の傾きから曲がり始めた「屈曲開始点」を検出
+        let cutIdx = stemEnd;
+        for (let i = stemEnd; i < bottomIdx; i++) {
+          const segDx = pts[i + 1].x - pts[i].x;
+          const segDy = pts[i + 1].y - pts[i].y;
+          const segAng = Math.atan2(segDy, segDx);
+          let diff = Math.abs(segAng - stemAngle);
+          if (diff > Math.PI) diff = 2 * Math.PI - diff;
+          if (diff > 0.14) { // 約8度以上曲がり始めたら即カット
+            cutIdx = Math.max(stemStart + 1, i - 1);
+            break;
+          }
+          cutIdx = i;
+        }
+
+        // 4. 屈曲開始点から主幹部の真っ直ぐな傾きのまま元の最下点Yまで延長してピタッと止める
+        const cutPt = pts[cutIdx];
+        const remainY = Math.max(0, maxY - cutPt.y);
+        const extT = svy > 0.15 ? remainY / svy : 0;
+        const straightEnd = { x: cutPt.x + svx * extT, y: cutPt.y + svy * extT };
+
+        const cleanBodyPts = [...pts.slice(0, cutIdx + 1), straightEnd];
+        const ghostHookPts = pts.slice(cutIdx);
+        const next = currentStrokes.map(s => s.id === target.id ? { ...s, d: ptsToD(cleanBodyPts), endStyle: 'tome' } : s);
+
+        return {
+          ok: true, strokes: next, ghosts: [{ d: ptsToD(ghostHookPts) }], overlays: [],
+          note: `さいごの「はね」をわすれているよ！（名残ゼロでとめ化）`,
+          focusBox: { x: Math.max(0, straightEnd.x - 24), y: Math.max(0, straightEnd.y - 24), w: 48, h: 48, label: '名残ゼロはね削除を拡大' }
+        };
+      }
+    }
+
+    /** エンジン4：突き抜け制御【v0.4改良・中央縦画自動優先】 */
+    function pickDefaultCenterVertical(strokes) {
+      const explicit = strokes.find(s => s.role === 'center_v');
+      if (explicit) return explicit;
+      // 外部SVGフォールバック：xが中央付近(42〜66)を通る縦画を優先
+      const verticals = strokes.filter(s => s.type.startsWith('㇑') || s.type.startsWith('㇚') || s.type.startsWith('㇒'));
+      let best = null, bestDist = Infinity;
+      verticals.forEach(s => {
+        const info = samplePath(s.d, 20);
+        const dist = Math.abs(info.mid.x - 54.5);
+        if (dist < bestDist) { bestDist = dist; best = s; }
+      });
+      return best || strokes[0];
+    }
+
+    function applyProtrudeEngine(currentStrokes, cfg) {
+      let target = currentStrokes.find(s => s.id === cfg.strokeId) || pickDefaultCenterVertical(currentStrokes);
+      if (!target) return { ok: false, reason: '対象の縦画が見つかりません。' };
+
+      const { pts } = samplePath(target.d, 110);
+      const others = currentStrokes.filter(s => s.id !== target.id);
+      const hits = findHorizontalIntersections(pts, others);
+
+      let startIdx = 0, endIdx = pts.length - 1;
+      let prefixPts = [], suffixPts = [];
+      const ghosts = [], overlays = [], desc = [];
+      let focusPt = pts[0];
+
+      const doExtTop = cfg.mode === 'ext_top' || cfg.mode === 'ext_both';
+      const doExtBot = cfg.mode === 'ext_bottom' || cfg.mode === 'ext_both';
+      const doStopTop = cfg.mode === 'stop_top';
+      const doStopBot = cfg.mode === 'stop_bottom';
+
+      if (doExtTop) {
+        const p0 = pts[0], p1 = pts[Math.min(5, pts.length - 1)];
+        let vx = p0.x - p1.x, vy = p0.y - p1.y, vn = Math.hypot(vx, vy) || 1;
+        const ext = { x: p0.x + (vx / vn) * cfg.len, y: Math.max(3, p0.y + (vy / vn) * cfg.len) };
+        prefixPts = [ext];
+        overlays.push({ d: ptsToD([ext, p0]), endStyle: 'tome' });
+        focusPt = p0;
+        desc.push('上が突きぬけているよ！');
+      } else if (doStopTop) {
+        const topHit = hits[0];
+        if (!topHit || topHit.idx < 2) return { ok: false, reason: '上端側に交差する横線がありません。' };
+        const cut = Math.max(1, Math.min(pts.length - 2, Math.round(topHit.idx)));
+        ghosts.push({ d: ptsToD(pts.slice(0, cut + 1)) });
+        startIdx = cut;
+        focusPt = pts[cut];
+        desc.push('上が突きぬけていないよ！');
+      }
+
+      if (doExtBot) {
+        const pL = pts[pts.length - 1], pP = pts[Math.max(0, pts.length - 6)];
+        let vx = pL.x - pP.x, vy = pL.y - pP.y, vn = Math.hypot(vx, vy) || 1;
+        const ext = { x: pL.x + (vx / vn) * cfg.len, y: Math.min(105, pL.y + (vy / vn) * cfg.len) };
+        suffixPts = [ext];
+        overlays.push({ d: ptsToD([pL, ext]), endStyle: 'tome' });
+        focusPt = pL;
+        desc.push('下が突きぬけているよ！');
+      } else if (doStopBot) {
+        const botHit = hits[hits.length - 1];
+        if (!botHit || botHit.idx > pts.length - 3) return { ok: false, reason: '下端側に交差する横線がありません。' };
+        const cut = Math.max(startIdx + 1, Math.min(pts.length - 2, Math.round(botHit.idx)));
+        ghosts.push({ d: ptsToD(pts.slice(cut)) });
+        endIdx = cut;
+        focusPt = pts[cut];
+        desc.push('下が突きぬけていないよ！');
+      }
+
+      const newD = ptsToD([...prefixPts, ...pts.slice(startIdx, endIdx + 1), ...suffixPts]);
+      const next = currentStrokes.map(s => s.id === target.id ? { ...s, d: newD } : s);
+      return {
+        ok: true, strokes: next, ghosts, overlays,
+        note: desc.join(' '),
+        focusBox: { x: Math.max(0, focusPt.x - 24), y: Math.max(0, focusPt.y - 24), w: 48, h: 48, label: '突き抜け箇所を拡大' }
+      };
+    }
+
+    /** エンジン5A：れっか「灬」等間隔＋角度グラデーション補間 */
+    function applyRekkaEngine(currentStrokes, targetCount) {
+      const rekkaOrig = currentStrokes.filter(s => s.role === 'rekka' || s.group === '灬');
+      const others = currentStrokes.filter(s => !(s.role === 'rekka' || s.group === '灬'));
+      if (!rekkaOrig.length) return { ok: false, reason: 'れっか（灬）がありません。' };
+
+      const infos = rekkaOrig.map(s => samplePath(s.d, 16));
+      const xLeft = infos[0].start.x;
+      const xRight = infos[infos.length - 1].start.x;
+      const yBase = infos[0].start.y;
+
+      const newDots = [];
+      for (let i = 0; i < targetCount; i++) {
+        const u = targetCount === 1 ? 0.5 : i / (targetCount - 1);
+        const sx = xLeft + (xRight - xLeft) * u;
+        const dxEnd = -8.2 + 19.2 * Math.pow(u, 0.92);
+        const dyEnd = 13.5;
+        const d = `M ${sx.toFixed(1)},${yBase.toFixed(1)} C ${(sx + dxEnd * 0.35).toFixed(1)},${(yBase + dyEnd * 0.42).toFixed(1)} ${(sx + dxEnd * 0.78).toFixed(1)},${(yBase + dyEnd * 0.78).toFixed(1)} ${(sx + dxEnd).toFixed(1)},${(yBase + dyEnd).toFixed(1)}`;
+        const isAdded = targetCount > 4 && i === targetCount - 1;
+        newDots.push({ id: `rekka_${i + 1}`, type: '㇔', endStyle: 'tome', group: '灬', role: 'rekka', d, isAdded });
+      }
+      const ghosts = targetCount < 4 ? [{ d: rekkaOrig[rekkaOrig.length - 1].d }] : [];
+      return {
+        ok: true, strokes: [...others, ...newDots], ghosts,
+        note: `下の点（れっか）は4つだよ！（今は${targetCount}つになっているよ）`,
+        focusBox: { x: 10, y: 68, w: 88, h: 38, label: 'れっか「灬」を拡大' }
+      };
+    }
+
+    /** エンジン5B：単独点の増減 */
+    function applySingleDotEngine(kanji, currentStrokes, cfg) {
+      const dots = currentStrokes.filter(s => s.role === 'dot' || s.type === '㇔');
+      if (cfg.mode === 'remove') {
+        const target = currentStrokes.find(s => s.id === cfg.strokeId) || dots[dots.length - 1];
+        if (!target) return { ok: false, reason: `「${kanji.char}」には削除できる点がありません。` };
+        const info = samplePath(target.d, 16);
+        return {
+          ok: true, strokes: currentStrokes.filter(s => s.id !== target.id), ghosts: [{ d: target.d }],
+          note: `大事な「点」を1つわすれているよ！`,
+          focusBox: { x: Math.max(0, info.mid.x - 24), y: Math.max(0, info.mid.y - 24), w: 48, h: 48, label: '点の欠落箇所を拡大' }
+        };
+      }
+      const baseD = 'M 0,0 c 4.2,3.0 8.8,7.4 11.2,11.8';
+      const baseMid = samplePath(baseD, 16).mid;
+      const pos = (kanji.char === '玉') ? { x: 32, y: 69 }
+        : (kanji.char === '犬') ? { x: 32, y: 26 }
+        : (kanji.char === '太' || kanji.char === '大') ? { x: 75, y: 26 }
+        : { x: 76, y: 69 };
+      const added = [{
+        id: 'dot_add1', type: '㇔', endStyle: 'tome', group: 'add', role: 'dot', d: baseD, isAdded: true,
+        transform: `translate(${(pos.x - baseMid.x).toFixed(1)}, ${(pos.y - baseMid.y).toFixed(1)})`
+      }];
+      if (cfg.mode === 'dup') {
+        added.push({
+          id: 'dot_add2', type: '㇔', endStyle: 'tome', group: 'add', role: 'dot', d: baseD, isAdded: true,
+          transform: `translate(${(pos.x - baseMid.x - 14).toFixed(1)}, ${(pos.y - baseMid.y + 8).toFixed(1)})`
+        });
+      }
+      return {
+        ok: true, strokes: [...currentStrokes, ...added], ghosts: [],
+        note: `いらない「点」が${added.length}つ増えているよ！`,
+        focusBox: { x: Math.max(0, pos.x - 25), y: Math.max(0, pos.y - 25), w: 50, h: 50, label: '追加された点を拡大' }
+      };
+    }
+
+    /** エンジン6A：とめ ↔ はらい変換 */
+    function applyTomeHaraiEngine(currentStrokes, cfg) {
+      let target = currentStrokes.find(s => s.id === cfg.strokeId);
+      if (!target) {
+        target = cfg.mode === 'to_tome'
+          ? currentStrokes.find(s => s.endStyle === 'harai')
+          : currentStrokes.find(s => s.endStyle === 'tome');
+      }
+      if (!target) return { ok: false, reason: '変換対象の画が見つかりません。' };
+
+      const { pts } = samplePath(target.d, 80);
+      if (cfg.mode === 'to_harai') {
+        const pEnd = pts[pts.length - 1], pPrev = pts[pts.length - 6] || pts[0];
+        let vx = pEnd.x - pPrev.x, vy = pEnd.y - pPrev.y, vn = Math.hypot(vx, vy) || 1;
+        vx /= vn; vy /= vn;
+        const dirX = vx < -0.15 ? -1 : 1;
+        const extX = pEnd.x + vx * 9.5 + dirX * 3.5;
+        const extY = pEnd.y + vy * 9.5 + 1.2;
+        const extSeg = `Q ${(pEnd.x + vx * 5).toFixed(2)},${(pEnd.y + vy * 5).toFixed(2)} ${extX.toFixed(2)},${extY.toFixed(2)}`;
+        const next = currentStrokes.map(s => s.id === target.id ? { ...s, d: `${s.d} ${extSeg}`, endStyle: 'harai' } : s);
+        return {
+          ok: true, strokes: next, ghosts: [], overlays: [{ d: `M ${pEnd.x.toFixed(2)},${pEnd.y.toFixed(2)} ${extSeg}`, endStyle: 'harai' }],
+          note: `ここは払わずに、しっかり「とめ」にするよ！`,
+          focusBox: { x: Math.max(0, extX - 24), y: Math.max(0, extY - 24), w: 48, h: 48, label: 'とめ→払い箇所を拡大' }
+        };
+      } else {
+        const cutIdx = Math.max(8, Math.floor((pts.length - 1) * 0.84));
+        const bodyD = ptsToD(pts.slice(0, cutIdx + 1));
+        const ghostD = ptsToD(pts.slice(cutIdx));
+        const endPt = pts[cutIdx];
+        const next = currentStrokes.map(s => s.id === target.id ? { ...s, d: bodyD, endStyle: 'tome' } : s);
+        return {
+          ok: true, strokes: next, ghosts: [{ d: ghostD }], overlays: [],
+          note: `ここはとめずに、スーッと「払い」にするよ！`,
+          focusBox: { x: Math.max(0, endPt.x - 24), y: Math.max(0, endPt.y - 24), w: 48, h: 48, label: '払い→とめ箇所を拡大' }
+        };
+      }
+    }
+
+    /** エンジン6B：「ハ」↔「八」2画目変換 */
+    function applyHachiEngine(kanji, currentStrokes, cfg) {
+      const sLeft = currentStrokes.find(s => s.role === 'ha_left');
+      const sRight = currentStrokes.find(s => s.role === 'ha_right');
+      if (!sLeft || !sRight) {
+        return { ok: false, reason: `「${kanji.char}」には「ハ / 八」構造がありません（貝・買・六・具・真・共・典・八で試せます）。` };
+      }
+
+      const infoL = samplePath(sLeft.d, 40);
+      const infoR = samplePath(sRight.d, 40);
+
+      if (cfg.mode === 'to_hachi') {
+        const hSpan = Math.max(14, infoR.end.y - infoR.start.y);
+        const wSpan = Math.max(14, infoR.end.x - infoR.start.x);
+        const startX = infoR.start.x - 7.5;
+        const startY = infoR.start.y - 4.0;
+        const newD = `M ${startX.toFixed(2)},${startY.toFixed(2)} C ${(startX + 7.5).toFixed(2)},${(startY + 0.6).toFixed(2)} ${(startX + wSpan * 0.48).toFixed(2)},${(startY + hSpan * 1.08).toFixed(2)} ${Math.min(102, infoR.end.x + 8.5).toFixed(2)},${Math.min(101, infoR.end.y + 1.8).toFixed(2)}`;
+        const next = currentStrokes.map(s => s.id === sRight.id ? { ...s, d: newD, type: '㇏', endStyle: 'harai', isAdded: true } : s);
+        return {
+          ok: true, strokes: next, ghosts: [{ d: sRight.d }],
+          note: `「${kanji.char}」の右がわは、漢字の「八」みたいに払わず、カタカナの「ハ」みたいに点（とめ）にするよ！`,
+          focusBox: { x: Math.max(0, infoL.start.x - 14), y: Math.max(0, startY - 8), w: 66, h: 46, label: '「ハ→八」変換エリアを拡大' }
+        };
+      } else {
+        const startX = infoR.start.x + 12.0;
+        const startY = infoL.start.y + 1.5;
+        const dx = 20.0, dy = 29.0;
+        const newD = `M ${startX.toFixed(2)},${startY.toFixed(2)} C ${(startX + dx * 0.38).toFixed(2)},${(startY + dy * 0.30).toFixed(2)} ${(startX + dx * 0.78).toFixed(2)},${(startY + dy * 0.72).toFixed(2)} ${(startX + dx).toFixed(2)},${(startY + dy).toFixed(2)}`;
+        const next = currentStrokes.map(s => s.id === sRight.id ? { ...s, d: newD, type: '㇔', endStyle: 'tome', isAdded: true } : s);
+        return {
+          ok: true, strokes: next, ghosts: [{ d: sRight.d }],
+          note: `漢字の「八」の2画目は、カタカナの「ハ」じゃなくて、上から入って右へスーッと払うよ！`,
+          focusBox: { x: 20, y: 18, w: 72, h: 72, label: '「八→ハ」変換エリアを拡大' }
+        };
+      }
+    }
+
+    /* =====================================================================
+       6. SVGレンダリング（通常・重ね合わせ比較・拡大ルーペ）
+       ===================================================================== */
+    function renderKanjiSvg(svgEl, strokes, opts = {}) {
+      const {
+        origStrokesForOverlay = null,
+        ghosts = [],
+        overlays = [],
+        isReveal = false,
+        viewBox = '0 0 109 109',
+        showGuide = state.showGuide,
+        showStrokeNum = state.showStrokeNum
+      } = opts;
+
+      svgEl.setAttribute('viewBox', viewBox);
+      svgEl.innerHTML = '';
+
+      if (showGuide) {
+        const gGuide = document.createElementNS(SVG_NS, 'g');
+        gGuide.setAttribute('stroke', '#cbd5e1');
+        gGuide.setAttribute('stroke-width', '0.75');
+        gGuide.setAttribute('stroke-dasharray', '3 3');
+        gGuide.setAttribute('fill', 'none');
+        gGuide.innerHTML = `
+          <rect x="4" y="4" width="101" height="101" rx="4" stroke-dasharray="none" stroke="#e2e8f0" />
+          <line x1="54.5" y1="4" x2="54.5" y2="105" />
+          <line x1="4" y1="54.5" x2="105" y2="54.5" />
+        `;
+        svgEl.appendChild(gGuide);
+      }
+
+      // 重ね合わせ比較（正解を薄青で背面に表示）
+      if (origStrokesForOverlay) {
+        const gUnder = document.createElementNS(SVG_NS, 'g');
+        origStrokesForOverlay.forEach(s => appendStrokeToGroup(gUnder, s, { color: '#38bdf8', opacity: 0.45 }));
+        svgEl.appendChild(gUnder);
+      }
+
+      // 削除・変更前ゴースト（赤破線）
+      if (isReveal && ghosts.length > 0) {
+        const gG = document.createElementNS(SVG_NS, 'g');
+        ghosts.forEach(gh => {
+          const p = document.createElementNS(SVG_NS, 'path');
+          p.setAttribute('d', gh.d);
+          if (gh.transform) p.setAttribute('transform', gh.transform);
+          p.setAttribute('stroke-width', String(state.baseWidth * 0.78));
+          p.setAttribute('class', 'hl-ghost');
+          gG.appendChild(p);
+        });
+        svgEl.appendChild(gG);
+      }
+
+      // メインストローク
+      const gMain = document.createElementNS(SVG_NS, 'g');
+      strokes.forEach((s, idx) => {
+        const extraClass = (isReveal && s.isAdded) ? 'hl-added' : '';
+        appendStrokeToGroup(gMain, s, { color: '#0f172a', extraClass });
+
+        if (showStrokeNum) {
+          const info = samplePath(s.d, 10);
+          let bx = info.start.x, by = info.start.y;
+          if (s.transform) {
+            const m = s.transform.match(/translate\(([-\d.]+),\s*([-\d.]+)\)/);
+            if (m) { bx += parseFloat(m[1]); by += parseFloat(m[2]); }
+          }
+          const gB = document.createElementNS(SVG_NS, 'g');
+          gB.innerHTML = `<circle cx="${bx.toFixed(1)}" cy="${(by - 2).toFixed(1)}" r="3.9" fill="#4f46e5" opacity="0.92"/><text x="${bx.toFixed(1)}" y="${(by - 0.6).toFixed(1)}" text-anchor="middle" fill="#fff" font-size="4.5" font-weight="700">${idx + 1}</text>`;
+          gMain.appendChild(gB);
+        }
+      });
+      svgEl.appendChild(gMain);
+
+      // 追加オーバーレイ（はね追加・突き抜け・余分な払い）
+      if (isReveal && overlays.length > 0) {
+        const gOv = document.createElementNS(SVG_NS, 'g');
+        overlays.forEach(ov => appendStrokeToGroup(gOv, ov, { color: '#ef4444', extraClass: 'hl-added' }));
+        svgEl.appendChild(gOv);
+      }
+    }
+
+    /* =====================================================================
+       7. UI構築・同期・イベント処理
+       ===================================================================== */
+    function resetEngines() {
+      state.hbar = { delta: 0, frameFit: true };
+      state.vbar = { delta: 0, frameFit: true, dotFollow: true };
+      state.hook = { mode: 'none', strokeId: null, length: 12, angle: 38 };
+      state.protrude = { mode: 'none', strokeId: null, len: 13 };
+      state.dot = { rekkaCount: 4, mode: 'none', strokeId: null };
+      state.tomegarai = { mode: 'none', strokeId: null };
+      state.hachi = { mode: 'none' };
+      state.revealAnswer = false;
+      state.loupeManual = false;
+    }
+
+    function openEngineCard(name) {
+      const el = document.getElementById(`card-${name}`);
+      if (el) el.classList.add('is-open');
+    }
+
+    function renderKanjiGrid() {
+      const grid = document.getElementById('kanjiGrid');
+      const filtered = KANJI_DB.map((k, idx) => ({ k, idx })).filter(({ k }) => {
+        if (state.gradeFilter === '1' && k.grade !== 1) return false;
+        if (state.gradeFilter === '2' && k.grade !== 2) return false;
+        if (state.gradeFilter === '3-6' && !(k.grade >= 3 && k.grade <= 6)) return false;
+        if (state.gradeFilter === 'ext' && k.grade !== 'ext') return false;
+        if (state.engFilter !== 'all' && !(k.tags || []).includes(state.engFilter)) return false;
+        return true;
+      });
+      document.getElementById('kanjiCountLabel').textContent = `${filtered.length}文字`;
+      grid.innerHTML = '';
+      filtered.forEach(({ k, idx }) => {
+        const btn = document.createElement('button');
+        btn.className = `kanji-btn ${idx === state.kanjiIndex ? 'active' : ''}`;
+        const gLabel = k.grade === 'ext' ? '外' : `${k.grade}`;
+        btn.innerHTML = `<span class="kanji-btn-grade">${gLabel}</span><span class="kanji-btn-char">${k.char}</span>`;
+        btn.addEventListener('click', () => {
+          state.kanjiIndex = idx;
+          resetEngines();
+          renderAll();
+        });
+        grid.appendChild(btn);
+      });
+    }
+
+    function renderGlobalPresets() {
+      const list = document.getElementById('presetList');
+      list.innerHTML = '';
+      GLOBAL_PRESETS.forEach(pr => {
+        const btn = document.createElement('button');
+        btn.className = 'preset-btn';
+        btn.innerHTML = `<span>${pr.label}</span><span class="preset-tag">${pr.tag}</span>`;
+        btn.addEventListener('click', () => {
+          const idx = KANJI_DB.findIndex(k => k.char === pr.char);
+          if (idx !== -1) state.kanjiIndex = idx;
+          resetEngines();
+          if (pr.apply.hbar) { Object.assign(state.hbar, pr.apply.hbar); openEngineCard('hbar'); }
+          if (pr.apply.vbar) { Object.assign(state.vbar, pr.apply.vbar); openEngineCard('vbar'); }
+          if (pr.apply.hook) { Object.assign(state.hook, pr.apply.hook); openEngineCard('hook'); }
+          if (pr.apply.protrude) { Object.assign(state.protrude, pr.apply.protrude); openEngineCard('protrude'); }
+          if (pr.apply.dot) { Object.assign(state.dot, pr.apply.dot); openEngineCard('dot'); }
+          if (pr.apply.tomegarai) { Object.assign(state.tomegarai, pr.apply.tomegarai); openEngineCard('hachi'); }
+          if (pr.apply.hachi) { Object.assign(state.hachi, pr.apply.hachi); openEngineCard('hachi'); }
+          renderAll();
+        });
+        list.appendChild(btn);
+      });
+    }
+
+    function populateSelects(kanji) {
+      const strokes = kanji.strokes;
+      const makeOpts = (list, curId) => list.map((s, i) =>
+        `<option value="${s.id}" ${s.id === curId ? 'selected' : ''}>${i + 1}画目 (${s.id}) [${s.endStyle}]</option>`
+      ).join('');
+
+      if (!state.hook.strokeId) {
+        const d = state.hook.mode === 'remove'
+          ? strokes.find(s => s.endStyle === 'hane' || s.type.startsWith('㇚') || s.type.startsWith('㇆'))
+          : strokes.find(s => s.type.startsWith('㇑'));
+        state.hook.strokeId = (d || strokes[0])?.id || null;
+      }
+      document.getElementById('selectHookStroke').innerHTML = makeOpts(strokes, state.hook.strokeId);
+
+      if (!state.protrude.strokeId) {
+        state.protrude.strokeId = pickDefaultCenterVertical(strokes)?.id || null;
+      }
+      document.getElementById('selectProtrudeStroke').innerHTML = makeOpts(strokes, state.protrude.strokeId);
+
+      const dots = strokes.filter(s => s.role === 'dot' || s.type === '㇔');
+      if (!state.dot.strokeId && dots.length) state.dot.strokeId = dots[dots.length - 1].id;
+      document.getElementById('selectDotStroke').innerHTML = makeOpts(dots.length ? dots : strokes, state.dot.strokeId);
+
+      if (!state.tomegarai.strokeId) {
+        const d = state.tomegarai.mode === 'to_tome'
+          ? strokes.find(s => s.endStyle === 'harai')
+          : strokes.find(s => s.endStyle === 'tome');
+        state.tomegarai.strokeId = (d || strokes[strokes.length - 1])?.id || null;
+      }
+      document.getElementById('selectThStroke').innerHTML = makeOpts(strokes, state.tomegarai.strokeId);
+    }
+
+    function syncUI(kanji) {
+      const syncSeg = (id, val) => {
+        document.querySelectorAll(`#${id} .seg-btn`).forEach(b => b.classList.toggle('active', String(b.dataset.val) === String(val)));
+      };
+      syncSeg('hbarDeltaGroup', state.hbar.delta);
+      syncSeg('vbarDeltaGroup', state.vbar.delta);
+      syncSeg('hookModeGroup', state.hook.mode);
+      syncSeg('protrudeModeGroup', state.protrude.mode);
+      syncSeg('rekkaModeGroup', state.dot.rekkaCount);
+      syncSeg('dotModeGroup', state.dot.mode);
+      syncSeg('thModeGroup', state.tomegarai.mode);
+      syncSeg('hachiModeGroup', state.hachi.mode);
+
+      const hasRekka = kanji.strokes.some(s => s.role === 'rekka' || s.group === '灬');
+      document.getElementById('rekkaControls').classList.toggle('hidden', !hasRekka);
+      document.getElementById('singleDotControls').classList.toggle('hidden', hasRekka);
+
+      document.getElementById('chkHbarFrameFit').checked = state.hbar.frameFit;
+      document.getElementById('chkVbarFrameFit').checked = state.vbar.frameFit;
+      document.getElementById('chkVbarDotFollow').checked = state.vbar.dotFollow;
+      document.getElementById('hookAddParams').classList.toggle('hidden', state.hook.mode !== 'add');
+      document.getElementById('dotRemoveParams').classList.toggle('hidden', state.dot.mode !== 'remove');
+
+      const activeMap = {
+        hbar: state.hbar.delta !== 0,
+        vbar: state.vbar.delta !== 0,
+        hook: state.hook.mode !== 'none',
+        protrude: state.protrude.mode !== 'none',
+        dot: hasRekka ? state.dot.rekkaCount !== 4 : state.dot.mode !== 'none',
+        hachi: state.tomegarai.mode !== 'none' || state.hachi.mode !== 'none'
+      };
+      Object.entries(activeMap).forEach(([k, on]) => {
+        const card = document.getElementById(`card-${k}`);
+        if (card) card.classList.toggle('is-active', on);
+      });
+
+      document.getElementById('valHookLen').textContent = state.hook.length;
+      document.getElementById('valHookAng').textContent = `${state.hook.angle}°`;
+      document.getElementById('valProtrudeLen').textContent = state.protrude.len;
+
+      const btnOv = document.getElementById('btnOverlayCompare');
+      btnOv.textContent = `重ね合わせ: ${state.overlayCompare ? 'ON' : 'OFF'}`;
+      btnOv.className = `btn ${state.overlayCompare ? 'btn-sky-active' : ''}`;
+
+      const btnLk = document.getElementById('btnLoupeLock');
+      btnLk.textContent = state.loupeManual ? '手動ロック中（クリックで自動へ）' : '自動フォーカス中';
+    }
+
+    function updateLoupe(origStrokes, res) {
+      let vb = '24 24 50 50';
+      let label = '変更箇所を自動フォーカス';
+      if (state.loupeManual) {
+        const size = 49.5; // 約2.2倍ズーム (109 / 2.2)
+        const x = Math.max(0, Math.min(109 - size, state.loupeCenter.x - size / 2));
+        const y = Math.max(0, Math.min(109 - size, state.loupeCenter.y - size / 2));
+        vb = `${x.toFixed(1)} ${y.toFixed(1)} ${size.toFixed(1)} ${size.toFixed(1)}`;
+        label = `手動フォーカス (${state.loupeCenter.x.toFixed(0)}, ${state.loupeCenter.y.toFixed(0)})`;
+      } else if (res.focusBox) {
+        const fb = res.focusBox;
+        vb = `${fb.x.toFixed(1)} ${fb.y.toFixed(1)} ${fb.w.toFixed(1)} ${fb.h.toFixed(1)}`;
+        label = fb.label;
+      }
+      document.getElementById('loupeTargetText').textContent = label;
+      renderKanjiSvg(document.getElementById('svgLoupeOrig'), origStrokes, { isReveal: false, viewBox: vb, showGuide: false, showStrokeNum: false });
+      renderKanjiSvg(document.getElementById('svgLoupeMut'), res.strokes, {
+        origStrokesForOverlay: state.overlayCompare ? origStrokes : null,
+        ghosts: res.ghosts, overlays: res.overlays, isReveal: state.revealAnswer,
+        viewBox: vb, showGuide: false, showStrokeNum: false
+      });
+    }
+
+    function updateJson(kanji, res) {
+      const recipe = {
+        kanji: kanji.char,
+        grade: kanji.grade,
+        render: { taperEnabled: state.taperEnabled, baseWidth: state.baseWidth, taperStrength: state.taperStrength },
+        engines: {}
+      };
+      if (state.hbar.delta !== 0) recipe.engines.hbar = { ...state.hbar };
+      if (state.vbar.delta !== 0) recipe.engines.vbar = { ...state.vbar };
+      if (state.hook.mode !== 'none') recipe.engines.hook = { ...state.hook };
+      if (state.protrude.mode !== 'none') recipe.engines.protrude = { ...state.protrude };
+      const hasRekka = kanji.strokes.some(s => s.role === 'rekka' || s.group === '灬');
+      if (hasRekka && state.dot.rekkaCount !== 4) recipe.engines.rekka = { count: state.dot.rekkaCount };
+      else if (!hasRekka && state.dot.mode !== 'none') recipe.engines.dot = { mode: state.dot.mode, strokeId: state.dot.strokeId };
+      if (state.tomegarai.mode !== 'none') recipe.engines.tomegarai = { ...state.tomegarai };
+      if (state.hachi.mode !== 'none') recipe.engines.hachi = { ...state.hachi };
+      recipe.hints = res.notes.length ? res.notes : ['変形なし'];
+      document.getElementById('jsonOutput').textContent = JSON.stringify(recipe, null, 2);
+    }
+
+    let lastRes = null;
+    function renderAll() {
+      const kanji = KANJI_DB[state.kanjiIndex];
+      renderKanjiGrid();
+      populateSelects(kanji);
+      syncUI(kanji);
+
+      const origStrokes = kanji.strokes;
+      const res = runPipeline(kanji);
+      lastRes = res;
+
+      ['hbar', 'vbar', 'hook', 'protrude', 'dot', 'hachi'].forEach(k => {
+        const el = document.getElementById(`notice-${k}`);
+        if (el) {
+          el.textContent = res.notices[k] || '';
+          el.classList.toggle('show', !!res.notices[k]);
+        }
+      });
+
+      renderKanjiSvg(document.getElementById('svgOriginal'), origStrokes, { isReveal: false });
+      renderKanjiSvg(document.getElementById('svgMutated'), res.strokes, {
+        origStrokesForOverlay: state.overlayCompare ? origStrokes : null,
+        ghosts: res.ghosts, overlays: res.overlays, isReveal: state.revealAnswer
+      });
+
+      document.getElementById('metaOriginal').textContent = `${kanji.char}（${origStrokes.length}画 / ${kanji.grade === 'ext' ? '外部' : kanji.grade + '年'}）`;
+      document.getElementById('metaMutated').textContent = res.notes.length ? `${res.notes.length}件の変形中` : '変形なし';
+
+      updateLoupe(origStrokes, res);
+
+      const btnRev = document.getElementById('btnReveal');
+      btnRev.className = `btn ${state.revealAnswer ? 'btn-red-active' : 'btn-red-soft'}`;
+      btnRev.textContent = state.revealAnswer ? '演出を終了' : '答え合わせ演出';
+
+      const bubble = document.getElementById('speechBubble');
+      if (state.revealAnswer) {
+        bubble.innerHTML = res.notes.length
+          ? `<div>💡 ここがまちがいだよ！</div><ul>${res.notes.map(n => `<li>${n}</li>`).join('')}</ul>`
+          : 'いまは正解の漢字と同じだよ！右のパネルからまちがいを作ってみてね。';
+        bubble.classList.add('show');
+      } else {
+        bubble.classList.remove('show');
+      }
+
+      updateJson(kanji, res);
+    }
+
+    /* =====================================================================
+       8. 外部 KanjiVG (.svg) 読み込み＆自動解析
+       ===================================================================== */
+    function parseKanjiVgSvg(svgText, filename) {
+      const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+      const paths = Array.from(doc.querySelectorAll('path'));
+      if (!paths.length) return null;
+      const rootG = doc.querySelector('g[kvg\\:element], g[element]');
+      const char = rootG?.getAttribute('kvg:element') || rootG?.getAttribute('element') || filename.replace(/\.svg$/i, '').slice(-1);
+
+      const strokes = paths.map((p, i) => {
+        const type = p.getAttribute('kvg:type') || p.getAttribute('type') || '㇐';
+        let endStyle = 'tome';
+        if (type.startsWith('㇒') || type.startsWith('㇏') || type.startsWith('㇇')) endStyle = 'harai';
+        else if (type.startsWith('㇚') || type.startsWith('㇆') || type.startsWith('㇟')) endStyle = 'hane';
+        let role = 'other';
+        if (type.startsWith('㇐')) role = 'inner_h';
+        else if (type.startsWith('㇔') || type === '丶') role = 'dot';
+        else if (type.startsWith('㇕') || type.startsWith('㇆')) role = 'outer_top';
+        return { id: `s${i + 1}`, type, endStyle, group: char, role, d: p.getAttribute('d') || '' };
+      }).filter(s => s.d.trim());
+
+      return { id: `ext_${Date.now()}`, char, grade: 'ext', tags: ['hbar', 'vbar', 'hook', 'protrude', 'dot'], strokes };
+    }
+
+    function handleFiles(files) {
+      Array.from(files).forEach(file => {
+        if (!file.name.toLowerCase().endsWith('.svg')) { showToast('.svg ファイルを選択してください'); return; }
+        const reader = new FileReader();
+        reader.onload = e => {
+          try {
+            const parsed = parseKanjiVgSvg(e.target.result, file.name);
+            if (!parsed) { showToast('有効なSVGパスが見つかりません'); return; }
+            KANJI_DB.push(parsed);
+            state.gradeFilter = 'all';
+            state.engFilter = 'all';
+            state.kanjiIndex = KANJI_DB.length - 1;
+            resetEngines();
+            renderAll();
+            showToast(`「${parsed.char}」を読み込みました`);
+          } catch (err) { showToast('SVG解析中にエラーが発生しました'); }
+        };
+        reader.readAsText(file);
+      });
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+    }
+
+    /* =====================================================================
+       9. イベントリスナー登録
+       ===================================================================== */
+    document.getElementById('chkTaper').addEventListener('change', e => { state.taperEnabled = e.target.checked; renderAll(); });
+    document.getElementById('sliderBaseWidth').addEventListener('input', e => {
+      state.baseWidth = parseFloat(e.target.value);
+      document.getElementById('valBaseWidth').textContent = state.baseWidth.toFixed(1);
+      renderAll();
+    });
+    document.getElementById('sliderTaperStrength').addEventListener('input', e => {
+      state.taperStrength = parseFloat(e.target.value);
+      document.getElementById('valTaperStrength').textContent = state.taperStrength.toFixed(2);
+      renderAll();
+    });
+
+    document.querySelectorAll('#gradeTabs .chip-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.gradeFilter = btn.dataset.grade;
+        document.querySelectorAll('#gradeTabs .chip-btn').forEach(b => b.classList.toggle('active', b === btn));
+        renderKanjiGrid();
+      });
+    });
+    document.querySelectorAll('#engineFilterTabs .chip-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.engFilter = btn.dataset.eng;
+        document.querySelectorAll('#engineFilterTabs .chip-btn').forEach(b => b.classList.toggle('active', b === btn));
+        renderKanjiGrid();
+      });
+    });
+
+    document.querySelectorAll('.engine-head').forEach(btn => {
+      btn.addEventListener('click', () => btn.closest('.engine-card')?.classList.toggle('is-open'));
+    });
+
+    const bindSeg = (id, cb) => {
+      document.querySelectorAll(`#${id} .seg-btn`).forEach(btn => {
+        btn.addEventListener('click', () => { cb(btn.dataset.val); state.loupeManual = false; renderAll(); });
+      });
+    };
+    bindSeg('hbarDeltaGroup', v => { state.hbar.delta = parseInt(v, 10); });
+    bindSeg('vbarDeltaGroup', v => { state.vbar.delta = parseInt(v, 10); });
+    bindSeg('hookModeGroup', v => { state.hook.mode = v; state.hook.strokeId = null; });
+    bindSeg('protrudeModeGroup', v => { state.protrude.mode = v; });
+    bindSeg('rekkaModeGroup', v => { state.dot.rekkaCount = parseInt(v, 10); });
+    bindSeg('dotModeGroup', v => { state.dot.mode = v; });
+    bindSeg('thModeGroup', v => { state.tomegarai.mode = v; state.tomegarai.strokeId = null; });
+    bindSeg('hachiModeGroup', v => { state.hachi.mode = v; });
+
+    document.getElementById('chkHbarFrameFit').addEventListener('change', e => { state.hbar.frameFit = e.target.checked; renderAll(); });
+    document.getElementById('chkVbarFrameFit').addEventListener('change', e => { state.vbar.frameFit = e.target.checked; renderAll(); });
+    document.getElementById('chkVbarDotFollow').addEventListener('change', e => { state.vbar.dotFollow = e.target.checked; renderAll(); });
+
+    document.getElementById('selectHookStroke').addEventListener('change', e => { state.hook.strokeId = e.target.value; renderAll(); });
+    document.getElementById('sliderHookLen').addEventListener('input', e => { state.hook.length = parseFloat(e.target.value); renderAll(); });
+    document.getElementById('sliderHookAng').addEventListener('input', e => { state.hook.angle = parseFloat(e.target.value); renderAll(); });
+
+    document.getElementById('selectProtrudeStroke').addEventListener('change', e => { state.protrude.strokeId = e.target.value; renderAll(); });
+    document.getElementById('sliderProtrudeLen').addEventListener('input', e => { state.protrude.len = parseFloat(e.target.value); renderAll(); });
+
+    document.getElementById('selectDotStroke').addEventListener('change', e => { state.dot.strokeId = e.target.value; renderAll(); });
+    document.getElementById('selectThStroke').addEventListener('change', e => { state.tomegarai.strokeId = e.target.value; renderAll(); });
+
+    document.getElementById('btnReveal').addEventListener('click', () => { state.revealAnswer = !state.revealAnswer; renderAll(); });
+    document.getElementById('btnOverlayCompare').addEventListener('click', () => { state.overlayCompare = !state.overlayCompare; renderAll(); });
+    document.getElementById('chkGuide').addEventListener('change', e => { state.showGuide = e.target.checked; renderAll(); });
+    document.getElementById('chkStrokeNum').addEventListener('change', e => { state.showStrokeNum = e.target.checked; renderAll(); });
+    document.getElementById('btnLoupeLock').addEventListener('click', () => {
+      state.loupeManual = false;
+      renderAll();
+    });
+
+    // キャンバス上のマウス移動で2.2倍拡大ルーペを手動連動
+    ['boxOriginal', 'boxMutated'].forEach(boxId => {
+      const box = document.getElementById(boxId);
+      box.addEventListener('mousemove', e => {
+        const rect = box.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * 109;
+        const y = ((e.clientY - rect.top) / rect.height) * 109;
+        state.loupeManual = true;
+        state.loupeCenter = { x, y };
+        if (lastRes) {
+          updateLoupe(KANJI_DB[state.kanjiIndex].strokes, lastRes);
+          document.getElementById('btnLoupeLock').textContent = '手動フォーカス中（クリックで自動へ）';
+        }
+      });
+    });
+
+    document.getElementById('btnResetAll').addEventListener('click', () => { resetEngines(); renderAll(); showToast('すべての変形をリセットしました'); });
+
+    /* まちがい漢字SVGの書き出し（補助線・画番号・答え合わせ演出を含まない素のSVG） */
+    function buildExportSvgString() {
+      const kanji = KANJI_DB[state.kanjiIndex];
+      const strokes = (lastRes && lastRes.strokes) ? lastRes.strokes : kanji.strokes;
+      const tmp = document.createElementNS(SVG_NS, 'svg');
+      renderKanjiSvg(tmp, strokes, { isReveal: false, showGuide: false, showStrokeNum: false });
+      tmp.setAttribute('xmlns', SVG_NS);
+      tmp.setAttribute('viewBox', '0 0 109 109');
+      tmp.setAttribute('width', '109');
+      tmp.setAttribute('height', '109');
+      tmp.querySelectorAll('path').forEach(p => {
+        p.removeAttribute('class');
+        p.setAttribute('fill', 'none');
+        p.setAttribute('stroke-linecap', 'round');
+        p.setAttribute('stroke-linejoin', 'round');
+      });
+      const notes = (lastRes && lastRes.notes && lastRes.notes.length) ? lastRes.notes.join(' / ') : '変形なし';
+      const title = document.createElementNS(SVG_NS, 'title');
+      title.textContent = `${kanji.char}（まちがい漢字）`;
+      tmp.insertBefore(title, tmp.firstChild);
+      const comment = `<!-- 漢字まちがいSVG生成ツール（実験版）で生成: 元の漢字=${kanji.char} / 変形=${notes.replace(/--/g, '-')} / データ形式: KanjiVG準拠 (CC BY-SA 3.0) -->`;
+      return comment + '\n' + new XMLSerializer().serializeToString(tmp) + '\n';
+    }
+
+    document.getElementById('btnCopySvg').addEventListener('click', async () => {
+      const text = buildExportSvgString();
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('まちがい漢字のSVGをコピーしました');
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); showToast('まちがい漢字のSVGをコピーしました'); }
+        catch (e2) { showToast('コピーに失敗しました'); }
+        ta.remove();
+      }
+    });
+
+    document.getElementById('btnDownloadSvg').addEventListener('click', () => {
+      const text = buildExportSvgString();
+      const kanji = KANJI_DB[state.kanjiIndex].char;
+      const blob = new Blob([text], { type: 'image/svg+xml' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `kanji_machigai_${kanji}.svg`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`「${kanji}」のまちがいSVGを保存しました`);
+    });
+
+    document.getElementById('btnCopyJson').addEventListener('click', () => {
+      const ta = document.createElement('textarea');
+      ta.value = document.getElementById('jsonOutput').textContent;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); showToast('レシピJSONをコピーしました'); }
+      catch (e) { showToast('コピーに失敗しました'); }
+      ta.remove();
+    });
+
+    document.getElementById('btnDownloadJson').addEventListener('click', () => {
+      const text = document.getElementById('jsonOutput').textContent;
+      const kanji = KANJI_DB[state.kanjiIndex].char;
+      const blob = new Blob([text], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `kanji_recipe_${kanji}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`kanji_recipe_${kanji}.json を保存しました`);
+    });
+
+    const dz = document.getElementById('svgDropZone');
+    const fi = document.getElementById('svgFileInput');
+    dz.addEventListener('click', () => fi.click());
+    fi.addEventListener('change', e => { if (e.target.files.length) { handleFiles(e.target.files); e.target.value = ''; } });
+    ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drag-over'); }));
+    ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drag-over'); }));
+    dz.addEventListener('drop', e => { if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files); });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderGlobalPresets();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
