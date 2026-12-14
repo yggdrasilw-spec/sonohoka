@@ -1,6 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
   const $ = id => document.getElementById(id);
-  const topics = {add:'足し算',subtract:'引き算',multiply:'かけ算・九九',divide:'わり算',written:'筆算',place:'位取り・大きな数',units:'長さ・かさ・単位',shape:'図形・しきつめ',clock:'時計・時間',ratio:'倍・割合',number:'数感覚・数の性質',functions:'関数・グラフ',words:'国語・作文・辞書',characters:'漢字・書き順・かな',english:'英語・フォニックス',games:'ゲーム・対戦',classroom:'学級・生活',ai:'AI・画像認識',voice:'音声つき',science:'理科・電気'};
+  const topics = {add:'足し算',subtract:'引き算',multiply:'かけ算・九九',divide:'わり算',written:'筆算',place:'位取り・大きな数',units:'長さ・かさ・単位',shape:'図形・しきつめ',clock:'時計・時間',ratio:'倍・割合',number:'数感覚・数の性質',functions:'関数・グラフ',words:'国語・作文・辞書',characters:'漢字・書き順・かな',english:'英語・フォニックス',games:'ゲーム・対戦',classroom:'学級・生活',ai:'AI・画像認識',voice:'音声つき',science:'理科・電気',pcclub:'パソコンクラブ・デジタル'};
   const usages = {understand:'意味・仕組みを学ぶ',practice:'問題を練習する',game:'ゲームで学ぶ',create:'書く・作品を作る',teacher:'学級・生活を支援する',experiment:'技術・観察を体験する'};
   const gradeLabel = grade => grade === 'j2' ? '中学2年' : grade + '年';
   const normalize = text => String(text).normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0)-0x60)).replace(/([1-6])年生/g,'$1年').replace(/\s+/g,' ').trim();

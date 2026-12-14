@@ -1,0 +1,1456 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🎨 ピクセル＆色数 イメージ変換シミュレーター（300×300マス）</title>
+  <style>
+    :root {
+      --bg-app: #F1F5F9;
+      --bg-card: #FFFFFF;
+      --text-main: #0F172A;
+      --text-sub: #475569;
+      --border: #CBD5E1;
+      --primary: #2563EB;
+      --primary-dark: #1D4ED8;
+      --accent: #EA580C;
+      --purple: #7C3AED;
+      --font-sans: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    /* 市松模様（透過確認用チェッカーボード） */
+    .checkerboard {
+      background-color: #FFFFFF;
+      background-image:
+        linear-gradient(45deg, #CBD5E1 25%, transparent 25%),
+        linear-gradient(-45deg, #CBD5E1 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #CBD5E1 75%),
+        linear-gradient(-45deg, transparent 75%, #CBD5E1 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+
+    /* 上部ヘッダー */
+    .app-header {
+      background: #0F172A;
+      color: #FFFFFF;
+      padding: 12px 24px;
+      border-bottom: 3px solid #334155;
+    }
+
+    .header-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .app-title {
+      font-size: clamp(1.1rem, 2.2vw, 1.45rem);
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .spec-badge {
+      background: #1E293B;
+      border: 1.5px solid #475569;
+      color: #FBBF24;
+      font-size: 0.85rem;
+      font-weight: 800;
+      padding: 4px 12px;
+      border-radius: 999px;
+    }
+
+    /* メインコンテナ */
+    .main-wrap {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 16px 20px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* 上部コントロールパネル */
+    .control-panel {
+      background: var(--bg-card);
+      border: 2px solid var(--border);
+      border-radius: 18px;
+      padding: 14px 18px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .control-label {
+      font-size: 0.95rem;
+      font-weight: 900;
+      color: var(--text-main);
+      min-width: 135px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      flex: 1;
+    }
+
+    /* 絵を選ぶボタン */
+    .sample-btn {
+      background: #F8FAFC;
+      border: 2px solid #CBD5E1;
+      border-radius: 12px;
+      padding: 8px 14px;
+      font-size: 0.94rem;
+      font-weight: 800;
+      color: var(--text-main);
+      cursor: pointer;
+      transition: all 0.14s ease;
+      font-family: inherit;
+    }
+
+    .sample-btn:hover {
+      border-color: var(--accent);
+      background: #FFF7ED;
+    }
+
+    .sample-btn.active {
+      background: var(--accent);
+      color: #FFFFFF;
+      border-color: #C2410C;
+      box-shadow: 0 3px 10px rgba(234, 88, 12, 0.25);
+    }
+
+    /* ビット数（色数）を選ぶボタン */
+    .depth-btn {
+      background: #F8FAFC;
+      border: 2px solid #CBD5E1;
+      border-radius: 12px;
+      padding: 8px 13px;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex: 1 1 175px;
+    }
+
+    .depth-btn:hover {
+      border-color: var(--primary);
+      background: #EFF6FF;
+    }
+
+    .depth-btn.active {
+      background: var(--primary);
+      color: #FFFFFF;
+      border-color: var(--primary-dark);
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+    }
+
+    .depth-btn .d-top {
+      font-size: 0.98rem;
+      font-weight: 900;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .depth-btn .d-bits-pill {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      background: rgba(15, 23, 42, 0.08);
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+
+    .depth-btn.active .d-bits-pill {
+      background: rgba(255, 255, 255, 0.22);
+      color: #FFFFFF;
+    }
+
+    .depth-btn .d-sub {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-sub);
+    }
+
+    .depth-btn.active .d-sub {
+      color: #DBEAFE;
+    }
+
+    /* メイン2カラムレイアウト */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 420px 1fr;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 960px) {
+      .dashboard-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* 左カラム：300×300ピクセル変換キャンバス */
+    .canvas-card {
+      background: var(--bg-card);
+      border: 2px solid var(--border);
+      border-radius: 20px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+    }
+
+    .canvas-card-header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .canvas-title {
+      font-size: 1.05rem;
+      font-weight: 900;
+    }
+
+    .compare-hold-btn {
+      background: #0F172A;
+      color: #FBBF24;
+      border: 2px solid #334155;
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-size: 0.84rem;
+      font-weight: 900;
+      cursor: pointer;
+      user-select: none;
+      font-family: inherit;
+      transition: transform 0.1s, background 0.1s;
+    }
+
+    .compare-hold-btn:hover {
+      background: #1E293B;
+    }
+
+    .compare-hold-btn:active,
+    .compare-hold-btn.holding {
+      background: #FBBF24;
+      color: #0F172A;
+      border-color: #D97706;
+      transform: scale(0.97);
+    }
+
+    .canvas-frame {
+      position: relative;
+      width: 312px;
+      height: 312px;
+      padding: 4px;
+      border-radius: 14px;
+      border: 3px solid #0F172A;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.15);
+      touch-action: none;
+    }
+
+    #mainArtCanvas {
+      width: 298px;
+      height: 298px;
+      display: block;
+      border-radius: 8px;
+      cursor: crosshair;
+      image-rendering: pixelated;
+    }
+
+    .original-badge-overlay {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(15, 23, 42, 0.88);
+      color: #FBBF24;
+      font-size: 0.82rem;
+      font-weight: 900;
+      padding: 4px 10px;
+      border-radius: 8px;
+      pointer-events: none;
+      display: none;
+    }
+
+    .visual-comment-box {
+      width: 100%;
+      background: #F8FAFC;
+      border: 1.5px solid #CBD5E1;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      font-weight: 800;
+      color: #1E293B;
+      text-align: center;
+    }
+
+    .tap-hint {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-sub);
+    }
+
+    /* 右カラム：上段（情報量メーター）＆下段（拡大ルーペ） */
+    .right-column {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .info-card {
+      background: var(--bg-card);
+      border: 2px solid var(--border);
+      border-radius: 20px;
+      padding: 18px 20px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .section-heading {
+      font-size: 1.08rem;
+      font-weight: 900;
+      color: var(--text-main);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* 4つの数値カード */
+    .stats-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 720px) {
+      .stats-grid-4 {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .stat-box {
+      background: #F8FAFC;
+      border: 1.5px solid #E2E8F0;
+      border-radius: 14px;
+      padding: 10px 10px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .stat-box .s-label {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--text-sub);
+    }
+
+    .stat-box .s-val {
+      font-family: var(--font-mono);
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: var(--primary);
+      margin-top: 2px;
+    }
+
+    .stat-box .s-val.accent { color: var(--accent); }
+    .stat-box .s-val.purple { color: var(--purple); }
+    .stat-box .s-val.teal { color: #0D9488; }
+
+    .stat-box .s-sub {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--text-sub);
+      margin-top: 2px;
+    }
+
+    /* 5モード比較横棒グラフ */
+    .bars-container {
+      background: #F8FAFC;
+      border: 1.5px solid #E2E8F0;
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: 155px 1fr 125px;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.14s;
+    }
+
+    .bar-row:hover {
+      background: #EFF6FF;
+    }
+
+    .bar-row.active-bar {
+      background: #FFFBEB;
+      outline: 2px solid #F59E0B;
+    }
+
+    @media (max-width: 560px) {
+      .bar-row {
+        grid-template-columns: 115px 1fr 100px;
+        gap: 6px;
+      }
+    }
+
+    .bar-name {
+      font-size: 0.84rem;
+      font-weight: 900;
+      color: #0F172A;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 16px;
+      background: #E2E8F0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: #94A3B8;
+      transition: width 0.25s ease;
+    }
+
+    .bar-row.active-bar .bar-fill {
+      background: linear-gradient(90deg, #2563EB 0%, #EA580C 100%);
+    }
+
+    .bar-amount {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 900;
+      text-align: right;
+      color: #334155;
+    }
+
+    /* 下段：拡大ルーペ（15×15マス）＆ 1マスの0・1数列 */
+    .loupe-card {
+      background: #0F172A;
+      color: #F8FAFC;
+      border: 2px solid #334155;
+      border-radius: 20px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+    }
+
+    .loupe-body {
+      display: grid;
+      grid-template-columns: 158px 1fr;
+      gap: 18px;
+      align-items: center;
+    }
+
+    @media (max-width: 640px) {
+      .loupe-body {
+        grid-template-columns: 1fr;
+        justify-items: center;
+      }
+    }
+
+    .loupe-canvas-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    #loupeCanvas {
+      width: 150px;
+      height: 150px;
+      border-radius: 12px;
+      border: 3px solid #FBBF24;
+      image-rendering: pixelated;
+    }
+
+    .loupe-details {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .pixel-summary-strip {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #1E293B;
+      border: 1.5px solid #334155;
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+
+    .center-color-swatch {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      border: 2.5px solid #FFFFFF;
+      flex-shrink: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .center-color-fill {
+      width: 100%;
+      height: 100%;
+    }
+
+    .bits-display-box {
+      background: #1E293B;
+      border: 1.5px solid #334155;
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .bits-channels-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .bit-chip {
+      display: flex;
+      flex-direction: column;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-family: var(--font-mono);
+      border: 1.5px solid transparent;
+    }
+
+    .bit-chip .bc-lbl {
+      font-size: 0.74rem;
+      font-weight: 800;
+      opacity: 0.9;
+    }
+
+    .bit-chip .bc-num {
+      font-size: 1.05rem;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+    }
+
+    /* R・G・B・A の色分けスタイル */
+    .bc-mono {
+      background: #334155;
+      border-color: #94A3B8;
+      color: #F8FAFC;
+    }
+
+    .bc-r {
+      background: rgba(239, 68, 68, 0.22);
+      border-color: #F87171;
+      color: #FECACA;
+    }
+
+    .bc-g {
+      background: rgba(34, 197, 94, 0.22);
+      border-color: #4ADE80;
+      color: #BBF7D0;
+    }
+
+    .bc-b {
+      background: rgba(59, 130, 246, 0.25);
+      border-color: #60A5FA;
+      color: #BFDBFE;
+    }
+
+    .bc-a {
+      background: rgba(148, 163, 184, 0.25);
+      border-color: #CBD5E1;
+      color: #F1F5F9;
+    }
+  
+    /* === 整理版追加（パソコンクラブ用バッジ／16:9フィット／登場アニメーション是正） === */
+    .club-badge{display:inline-flex;align-items:center;background:#F59E0B;color:#1E293B;font-size:.78rem;font-weight:900;padding:3px 10px;border-radius:999px;white-space:nowrap;letter-spacing:.02em}
+    button{touch-action:manipulation}
+    @keyframes fadeIn{from{transform:scale(.97)}to{transform:scale(1)}}
+    @keyframes fadeSlide{from{transform:scale(.985)}to{transform:scale(1)}}
+    @keyframes popIn{from{transform:scale(.92)}to{transform:scale(1)}}
+    @keyframes pulse{from{transform:scale(1)}to{transform:scale(1.06)}}
+
+    .app-header{padding:8px 20px}
+    .header-inner{flex-wrap:nowrap}
+    .app-title{font-size:1.08rem;white-space:nowrap}
+    .main-wrap{padding:10px 16px 12px;gap:10px}
+    .control-panel{padding:9px 14px;gap:8px}
+    .sample-btn{padding:6px 12px}
+    .depth-btn{padding:5px 11px}
+    .depth-btn .d-top{white-space:nowrap;gap:6px}
+    .control-label{min-width:112px}
+    .dashboard-grid{gap:14px}
+    .canvas-card{padding:12px 14px;gap:8px}
+    .canvas-frame{width:262px;height:262px}
+    #mainArtCanvas{width:248px;height:248px}
+    .visual-comment-box{padding:7px 11px}
+    .right-column{gap:10px}
+    .info-card{padding:12px 16px;gap:9px}
+    .stat-box{padding:7px 8px}
+    .bars-container{padding:9px 12px;gap:5px}
+    .loupe-card{padding:12px 16px;gap:9px}
+    .loupe-body{grid-template-columns:118px 1fr;gap:14px}
+    #loupeCanvas{width:110px;height:110px}
+    .pixel-summary-strip{padding:7px 12px}
+    .bits-display-box{padding:8px 12px;gap:6px}
+    .bit-chip{padding:4px 9px}
+
+  </style>
+</head>
+<body>
+
+  <!-- 上部ヘッダー -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="app-title">
+        <span>🎨 ピクセル＆色数 イメージ変換シミュレーター（300×300マス）</span><span class="club-badge">パソコンクラブ用</span>
+      </div>
+      <div class="spec-badge">よこ300 × たて300 ＝ 合計 90,000マス</div>
+    </div>
+  </header>
+
+  <main class="main-wrap">
+
+    <!-- 上部操作コントロールバー -->
+    <section class="control-panel" aria-label="画像とビット数の選択">
+      <!-- 1行目：絵をえらぶ（4種類） -->
+      <div class="control-row">
+        <div class="control-label">🖼️ 絵をえらぶ：</div>
+        <div class="btn-group" id="sampleBtnGroup">
+          <button type="button" class="sample-btn active" data-sample="rainbow" onclick="selectSample('rainbow', this)">
+            🌈 にじのグラデーション
+          </button>
+          <button type="button" class="sample-btn" data-sample="apple" onclick="selectSample('apple', this)">
+            🍎 立体りんご
+          </button>
+          <button type="button" class="sample-btn" data-sample="sunset" onclick="selectSample('sunset', this)">
+            🌅 夕やけと海
+          </button>
+          <button type="button" class="sample-btn" data-sample="bubbles" onclick="selectSample('bubbles', this)">
+            🫧 シャボン玉（とうめいあり）
+          </button>
+        </div>
+      </div>
+
+      <!-- 2行目：ビット数（色数）をえらぶ（5段階） -->
+      <div class="control-row">
+        <div class="control-label">🎚️ 色数をえらぶ：</div>
+        <div class="btn-group" id="depthBtnGroup">
+          <button type="button" class="depth-btn" data-depth="1" onclick="selectDepth(1)">
+            <div class="d-top"><span>1bit 白黒</span><span class="d-bits-pill">1マス 1個</span></div>
+            <div class="d-sub">モノクロ白黒（2色）</div>
+          </button>
+
+          <button type="button" class="depth-btn" data-depth="8" onclick="selectDepth(8)">
+            <div class="d-top"><span>8bit 256色</span><span class="d-bits-pill">1マス 8個</span></div>
+            <div class="d-sub">赤3・緑3・青2（256色）</div>
+          </button>
+
+          <button type="button" class="depth-btn" data-depth="16" onclick="selectDepth(16)">
+            <div class="d-top"><span>16bit ハイカラー</span><span class="d-bits-pill">1マス 16個</span></div>
+            <div class="d-sub">赤5・緑6・青5（65,536色）</div>
+          </button>
+
+          <button type="button" class="depth-btn active" data-depth="24" onclick="selectDepth(24)">
+            <div class="d-top"><span>24bit フルカラー</span><span class="d-bits-pill">1マス 24個</span></div>
+            <div class="d-sub">フルカラー＝トゥルーカラー（同じ24bit / 1,677万色）</div>
+          </button>
+
+          <button type="button" class="depth-btn" data-depth="32" onclick="selectDepth(32)">
+            <div class="d-top"><span>32bit RGBA</span><span class="d-bits-pill">1マス 32個</span></div>
+            <div class="d-sub">1,677万色 ＋ とうめい256段階</div>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- メイン表示エリア（左右2カラム） -->
+    <div class="dashboard-grid">
+
+      <!-- 左カラム：300×300ピクセル変換キャンバス -->
+      <section class="canvas-card" aria-label="300×300ピクセル変換結果">
+        <div class="canvas-card-header">
+          <div class="canvas-title" id="canvasHeaderTitle">🌈 にじのグラデーション</div>
+          <button type="button" class="compare-hold-btn" id="holdOriginalBtn" title="押し続けている間、変換前の元の絵を表示します">
+            👁️ 元の絵とくらべる（長押し）
+          </button>
+        </div>
+
+        <div class="canvas-frame checkerboard">
+          <canvas id="mainArtCanvas" width="300" height="300"></canvas>
+          <div class="original-badge-overlay" id="originalOverlayTag">元の絵（32bit基準）を表示中</div>
+        </div>
+
+        <div class="visual-comment-box" id="visualCommentBox">
+          24bit（フルカラー＝トゥルーカラー）：約1,677万色使えるため、90,000マスのグラデーションがとてもなめらか！
+        </div>
+
+        <div class="tap-hint">
+          👆 絵の上をマウスや指でなぞると、右下の拡大ルーペで1マスの中身が見られます
+        </div>
+      </section>
+
+      <!-- 右カラム：上段（情報量メーター）＆下段（拡大ルーペ） -->
+      <div class="right-column">
+
+        <!-- 上段：90,000マス全体の情報量の差 -->
+        <section class="info-card" aria-label="90,000マス全体の情報量の差">
+          <div class="section-heading">
+            <span>📊 90,000マス全体の情報量の差</span>
+            <span style="font-size:0.82rem; font-weight:800; color:var(--text-sub);" id="currentModeBadge">
+              現在：24bit（フルカラー／トゥルーカラー）
+            </span>
+          </div>
+
+          <div class="stats-grid-4">
+            <div class="stat-box">
+              <div class="s-label">0と1の合計個数</div>
+              <div class="s-val accent" id="statTotalBits">2,160,000 個</div>
+              <div class="s-sub" id="statFormulaSub">90,000マス × 24個</div>
+            </div>
+
+            <div class="stat-box">
+              <div class="s-label">データ容量</div>
+              <div class="s-val" id="statKB">263.7 KB</div>
+              <div class="s-sub" id="statBytesSub">270,000 バイト</div>
+            </div>
+
+            <div class="stat-box">
+              <div class="s-label">白黒（1bit）の何倍？</div>
+              <div class="s-val purple" id="statRatio">24 倍</div>
+              <div class="s-sub">白黒は 90,000個</div>
+            </div>
+
+            <div class="stat-box">
+              <div class="s-label">両手10本の指で数えると</div>
+              <div class="s-val teal" id="statPeople">21.6 万人分</div>
+              <div class="s-sub">1人＝指10本（10bit）</div>
+            </div>
+          </div>
+
+          <!-- 全5モード比較横棒グラフ -->
+          <div class="bars-container">
+            <div class="bar-row" id="barRow-1" onclick="selectDepth(1)">
+              <span class="bar-name">1bit（白黒2色）</span>
+              <div class="bar-track"><div class="bar-fill" style="width: 3.125%;"></div></div>
+              <span class="bar-amount">90,000 個</span>
+            </div>
+
+            <div class="bar-row" id="barRow-8" onclick="selectDepth(8)">
+              <span class="bar-name">8bit（256色）</span>
+              <div class="bar-track"><div class="bar-fill" style="width: 25%;"></div></div>
+              <span class="bar-amount">720,000 個</span>
+            </div>
+
+            <div class="bar-row" id="barRow-16" onclick="selectDepth(16)">
+              <span class="bar-name">16bit（ハイカラー）</span>
+              <div class="bar-track"><div class="bar-fill" style="width: 50%;"></div></div>
+              <span class="bar-amount">1,440,000 個</span>
+            </div>
+
+            <div class="bar-row active-bar" id="barRow-24" onclick="selectDepth(24)">
+              <span class="bar-name">24bit（フル/トゥルー）</span>
+              <div class="bar-track"><div class="bar-fill" style="width: 75%;"></div></div>
+              <span class="bar-amount">2,160,000 個</span>
+            </div>
+
+            <div class="bar-row" id="barRow-32" onclick="selectDepth(32)">
+              <span class="bar-name">32bit（RGBA透明）</span>
+              <div class="bar-track"><div class="bar-fill" style="width: 100%;"></div></div>
+              <span class="bar-amount">2,880,000 個</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 下段：拡大ルーペ（15×15マス）＆ この1マスの0と1数列 -->
+        <section class="loupe-card" aria-label="15×15マス拡大ルーペと1マスの0と1数列">
+          <div class="section-heading" style="color:#FBBF24;">
+            <span>🔍 拡大ルーペ（15×15マス）＆ この1マスの0と1数列</span>
+            <span style="font-size:0.82rem; color:#CBD5E1;" id="loupeCoordLabel">座標：(x: 150, y: 150)</span>
+          </div>
+
+          <div class="loupe-body">
+            <div class="loupe-canvas-wrap">
+              <canvas id="loupeCanvas" width="150" height="150" class="checkerboard"></canvas>
+              <span style="font-size:0.76rem; font-weight:800; color:#94A3B8;">赤枠＝中心の1マス</span>
+            </div>
+
+            <div class="loupe-details">
+              <div class="pixel-summary-strip">
+                <div class="center-color-swatch checkerboard">
+                  <div class="center-color-fill" id="loupeCenterSwatch"></div>
+                </div>
+                <div>
+                  <div style="font-size:0.78rem; font-weight:800; color:#94A3B8;">変換後のこの1マスの色と数値</div>
+                  <div style="font-size:1.05rem; font-weight:900; color:#FFFFFF;" id="loupeRgbValue">
+                    R: 120　G: 200　B: 255
+                  </div>
+                </div>
+              </div>
+
+              <div class="bits-display-box">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                  <span style="font-size:0.8rem; font-weight:800; color:#CBD5E1;">
+                    💻 コンピュータが実際に送る「0と1の数列」
+                  </span>
+                  <span style="font-size:0.8rem; font-weight:900; color:#38BDF8;" id="loupeDigitCount">
+                    合計 24けた（24bit）
+                  </span>
+                </div>
+                <div class="bits-channels-wrap" id="loupeBitsChips"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <script>
+    /* ==========================================================================
+       定数と状態管理
+       ========================================================================== */
+    const ART_SIZE = 300;
+    const TOTAL_PIXELS = ART_SIZE * ART_SIZE; // 90,000マス
+
+    let currentSample = 'rainbow';
+    let currentDepth = 24;
+    let isShowingOriginal = false;
+
+    // 変換前の高精細（32bit RGBA）元画像を保持するオフスクリーンCanvas
+    const sourceCanvas = document.createElement('canvas');
+    sourceCanvas.width = ART_SIZE;
+    sourceCanvas.height = ART_SIZE;
+    const sourceCtx = sourceCanvas.getContext('2d', { willReadFrequently: true });
+
+    // 量子化済みImageDataキャッシュ（ルーペ高速描画用）
+    let currentDisplayImageData = null;
+
+    // 拡大ルーペの注視座標（絵ごとの見どころを初期座標に設定）
+    const SAMPLE_DEFAULT_COORDS = {
+      rainbow: { x: 140, y: 145 },
+      apple:   { x: 112, y: 136 },
+      sunset:  { x: 150, y: 170 },
+      bubbles: { x: 115, y: 120 }
+    };
+    let inspectX = 140;
+    let inspectY = 145;
+
+    /* ==========================================================================
+       4種類の高精細プリセット画像（300×300）生成
+       ========================================================================== */
+    function hslToRgb(h, s, l) {
+      s /= 100;
+      l /= 100;
+      const k = n => (n + h / 30) % 12;
+      const a = s * Math.min(l, 1 - l);
+      const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+      return {
+        r: Math.round(255 * f(0)),
+        g: Math.round(255 * f(8)),
+        b: Math.round(255 * f(4))
+      };
+    }
+
+    function generatePresetArt(name) {
+      sourceCtx.clearRect(0, 0, ART_SIZE, ART_SIZE);
+
+      if (name === 'rainbow') {
+        // 1. 🌈 にじのグラデーション（横：色相330度、縦：明度20%〜90%の連続変化）
+        const img = sourceCtx.createImageData(ART_SIZE, ART_SIZE);
+        const data = img.data;
+        for (let y = 0; y < ART_SIZE; y++) {
+          const light = 20 + (y / (ART_SIZE - 1)) * 70;
+          for (let x = 0; x < ART_SIZE; x++) {
+            const hue = (x / (ART_SIZE - 1)) * 330;
+            const rgb = hslToRgb(hue, 94, light);
+            const idx = (y * ART_SIZE + x) * 4;
+            data[idx] = rgb.r;
+            data[idx + 1] = rgb.g;
+            data[idx + 2] = rgb.b;
+            data[idx + 3] = 255;
+          }
+        }
+        sourceCtx.putImageData(img, 0, 0);
+        return;
+      }
+
+      if (name === 'apple') {
+        // 2. 🍎 立体りんご（丸みのあるツヤと影の連続グラデーション）
+        const bgGrad = sourceCtx.createLinearGradient(0, 0, 0, ART_SIZE);
+        bgGrad.addColorStop(0, '#E0F2FE');
+        bgGrad.addColorStop(1, '#FEF3C7');
+        sourceCtx.fillStyle = bgGrad;
+        sourceCtx.fillRect(0, 0, ART_SIZE, ART_SIZE);
+
+        // 床の影
+        const shadowGrad = sourceCtx.createRadialGradient(150, 260, 8, 150, 260, 96);
+        shadowGrad.addColorStop(0, 'rgba(15, 23, 42, 0.36)');
+        shadowGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        sourceCtx.fillStyle = shadowGrad;
+        sourceCtx.beginPath();
+        sourceCtx.ellipse(150, 260, 96, 20, 0, 0, Math.PI * 2);
+        sourceCtx.fill();
+
+        // 茎
+        sourceCtx.strokeStyle = '#78350F';
+        sourceCtx.lineWidth = 10;
+        sourceCtx.lineCap = 'round';
+        sourceCtx.beginPath();
+        sourceCtx.moveTo(150, 88);
+        sourceCtx.quadraticCurveTo(155, 50, 170, 38);
+        sourceCtx.stroke();
+
+        // 葉っぱ
+        const leafGrad = sourceCtx.createLinearGradient(152, 42, 224, 82);
+        leafGrad.addColorStop(0, '#4ADE80');
+        leafGrad.addColorStop(1, '#15803D');
+        sourceCtx.fillStyle = leafGrad;
+        sourceCtx.beginPath();
+        sourceCtx.ellipse(190, 58, 36, 15, -0.35, 0, Math.PI * 2);
+        sourceCtx.fill();
+
+        // りんご本体
+        const appleGrad = sourceCtx.createRadialGradient(112, 128, 12, 150, 165, 120);
+        appleGrad.addColorStop(0, '#FCA5A5');
+        appleGrad.addColorStop(0.26, '#EF4444');
+        appleGrad.addColorStop(0.74, '#B91C1C');
+        appleGrad.addColorStop(1, '#7F1D1D');
+        sourceCtx.fillStyle = appleGrad;
+
+        sourceCtx.beginPath();
+        sourceCtx.moveTo(150, 94);
+        sourceCtx.bezierCurveTo(94, 72, 50, 118, 60, 182);
+        sourceCtx.bezierCurveTo(68, 234, 118, 256, 150, 246);
+        sourceCtx.bezierCurveTo(182, 256, 232, 234, 240, 182);
+        sourceCtx.bezierCurveTo(250, 118, 206, 72, 150, 94);
+        sourceCtx.fill();
+
+        // 光沢ハイライト
+        const shineGrad = sourceCtx.createRadialGradient(108, 132, 2, 108, 132, 34);
+        shineGrad.addColorStop(0, 'rgba(255, 255, 255, 0.88)');
+        shineGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        sourceCtx.fillStyle = shineGrad;
+        sourceCtx.beginPath();
+        sourceCtx.ellipse(108, 132, 22, 34, -0.45, 0, Math.PI * 2);
+        sourceCtx.fill();
+        return;
+      }
+
+      if (name === 'sunset') {
+        // 3. 🌅 夕やけと海
+        const skyGrad = sourceCtx.createLinearGradient(0, 0, 0, 185);
+        skyGrad.addColorStop(0, '#1E1B4B');
+        skyGrad.addColorStop(0.36, '#831843');
+        skyGrad.addColorStop(0.72, '#EA580C');
+        skyGrad.addColorStop(1, '#FDE047');
+        sourceCtx.fillStyle = skyGrad;
+        sourceCtx.fillRect(0, 0, ART_SIZE, 185);
+
+        // 太陽と光の輪
+        const sunGrad = sourceCtx.createRadialGradient(150, 166, 14, 150, 166, 86);
+        sunGrad.addColorStop(0, '#FFFBEB');
+        sunGrad.addColorStop(0.35, '#FDE047');
+        sunGrad.addColorStop(0.7, 'rgba(251, 146, 60, 0.45)');
+        sunGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
+        sourceCtx.fillStyle = sunGrad;
+        sourceCtx.beginPath();
+        sourceCtx.arc(150, 166, 86, 0, Math.PI * 2);
+        sourceCtx.fill();
+
+        // 海のグラデーション
+        const seaGrad = sourceCtx.createLinearGradient(0, 185, 0, ART_SIZE);
+        seaGrad.addColorStop(0, '#1D4ED8');
+        seaGrad.addColorStop(0.5, '#1E3A8A');
+        seaGrad.addColorStop(1, '#0F172A');
+        sourceCtx.fillStyle = seaGrad;
+        sourceCtx.fillRect(0, 185, ART_SIZE, 115);
+
+        // 水面の光の反射
+        for (let y = 188; y < 294; y += 5) {
+          const w = 16 + Math.sin(y * 0.35) * 14 + (y - 185) * 0.36;
+          sourceCtx.fillStyle = '#FACC15';
+          sourceCtx.fillRect(150 - w / 2, y, w, 2.5);
+        }
+        return;
+      }
+
+      if (name === 'bubbles') {
+        // 4. 🫧 シャボン玉（とうめいあり）：背景は完全透明（alpha=0）にし、市松模様の上に半透明シャボン玉を描画
+        const bubbles = [
+          { x: 112, y: 115, r: 78, c1: 'rgba(56, 189, 248, 0.14)', c2: 'rgba(236, 72, 153, 0.58)' },
+          { x: 196, y: 162, r: 72, c1: 'rgba(250, 204, 21, 0.14)', c2: 'rgba(59, 130, 246, 0.62)' },
+          { x: 118, y: 224, r: 52, c1: 'rgba(74, 222, 128, 0.16)', c2: 'rgba(168, 85, 247, 0.60)' },
+          { x: 222, y: 74,  r: 36, c1: 'rgba(244, 114, 182, 0.16)', c2: 'rgba(14, 165, 233, 0.64)' }
+        ];
+
+        bubbles.forEach(b => {
+          // 球体の半透明グラデーション（中心は透けて見え、フチほど虹色に濃くなる）
+          const g = sourceCtx.createRadialGradient(b.x, b.y, b.r * 0.1, b.x, b.y, b.r);
+          g.addColorStop(0, b.c1);
+          g.addColorStop(0.68, 'rgba(255, 255, 255, 0.24)');
+          g.addColorStop(0.92, b.c2);
+          g.addColorStop(1, 'rgba(255, 255, 255, 0.85)');
+
+          sourceCtx.fillStyle = g;
+          sourceCtx.beginPath();
+          sourceCtx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+          sourceCtx.fill();
+
+          // キラッと光る白い反射（不透明〜半透明）
+          const shine = sourceCtx.createRadialGradient(
+            b.x - b.r * 0.35, b.y - b.r * 0.35, 1,
+            b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.28
+          );
+          shine.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+          shine.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          sourceCtx.fillStyle = shine;
+          sourceCtx.beginPath();
+          sourceCtx.arc(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.28, 0, Math.PI * 2);
+          sourceCtx.fill();
+        });
+      }
+    }
+
+    /* ==========================================================================
+       量子化（ビット深度変換）ロジック
+       ========================================================================== */
+    function quantizePixel(r, g, b, a, depth) {
+      if (depth === 1) {
+        // 1bit モノクロ白黒（透明部分は白背景として判定）
+        const effR = a < 128 ? 255 : r;
+        const effG = a < 128 ? 255 : g;
+        const effB = a < 128 ? 255 : b;
+        const lum = 0.299 * effR + 0.587 * effG + 0.114 * effB;
+        const bit = lum >= 128 ? 1 : 0;
+        const v = bit === 1 ? 255 : 0;
+        return {
+          r: v, g: v, b: v, a: 255,
+          summaryText: bit === 1 ? '1（しろ）' : '0（くろ）',
+          channels: [
+            { label: '白黒 (1けた)', bits: String(bit), cls: 'bc-mono' }
+          ]
+        };
+      }
+
+      if (depth === 8) {
+        // 8bit 256色（RGB 3-3-2）
+        const r3 = Math.round((r / 255) * 7);
+        const g3 = Math.round((g / 255) * 7);
+        const b2 = Math.round((b / 255) * 3);
+        const qr = Math.round((r3 / 7) * 255);
+        const qg = Math.round((g3 / 7) * 255);
+        const qb = Math.round((b2 / 3) * 255);
+        const qa = a >= 128 ? 255 : 0;
+        return {
+          r: qr, g: qg, b: qb, a: qa,
+          summaryText: qa === 0 ? 'とうめい（0）' : `R:${qr}  G:${qg}  B:${qb}`,
+          channels: [
+            { label: `赤 ${r3}/7 (3けた)`, bits: r3.toString(2).padStart(3, '0'), cls: 'bc-r' },
+            { label: `緑 ${g3}/7 (3けた)`, bits: g3.toString(2).padStart(3, '0'), cls: 'bc-g' },
+            { label: `青 ${b2}/3 (2けた)`, bits: b2.toString(2).padStart(2, '0'), cls: 'bc-b' }
+          ]
+        };
+      }
+
+      if (depth === 16) {
+        // 16bit ハイカラー（RGB 5-6-5）
+        const r5 = Math.round((r / 255) * 31);
+        const g6 = Math.round((g / 255) * 63);
+        const b5 = Math.round((b / 255) * 31);
+        const qr = Math.round((r5 / 31) * 255);
+        const qg = Math.round((g6 / 63) * 255);
+        const qb = Math.round((b5 / 31) * 255);
+        const qa = a >= 128 ? 255 : 0;
+        return {
+          r: qr, g: qg, b: qb, a: qa,
+          summaryText: qa === 0 ? 'とうめい（0）' : `R:${qr}  G:${qg}  B:${qb}`,
+          channels: [
+            { label: `赤 ${r5}/31 (5けた)`, bits: r5.toString(2).padStart(5, '0'), cls: 'bc-r' },
+            { label: `緑 ${g6}/63 (6けた)`, bits: g6.toString(2).padStart(6, '0'), cls: 'bc-g' },
+            { label: `青 ${b5}/31 (5けた)`, bits: b5.toString(2).padStart(5, '0'), cls: 'bc-b' }
+          ]
+        };
+      }
+
+      if (depth === 24) {
+        // 24bit フルカラー＝トゥルーカラー（RGB 8-8-8、半透明は不透明255になる）
+        const qa = a === 0 ? 0 : 255;
+        return {
+          r: r, g: g, b: b, a: qa,
+          summaryText: qa === 0 ? '背景（ぬりなし）' : `R:${r}  G:${g}  B:${b}`,
+          channels: [
+            { label: `赤 ${r} (8けた)`, bits: r.toString(2).padStart(8, '0'), cls: 'bc-r' },
+            { label: `緑 ${g} (8けた)`, bits: g.toString(2).padStart(8, '0'), cls: 'bc-g' },
+            { label: `青 ${b} (8けた)`, bits: b.toString(2).padStart(8, '0'), cls: 'bc-b' }
+          ]
+        };
+      }
+
+      // 32bit RGBA（8-8-8-8、半透明も0〜255の256段階で表現）
+      return {
+        r: r, g: g, b: b, a: a,
+        summaryText: `R:${r}  G:${g}  B:${b}  A(透明):${a}`,
+        channels: [
+          { label: `赤 ${r} (8けた)`, bits: r.toString(2).padStart(8, '0'), cls: 'bc-r' },
+          { label: `緑 ${g} (8けた)`, bits: g.toString(2).padStart(8, '0'), cls: 'bc-g' },
+          { label: `青 ${b} (8けた)`, bits: b.toString(2).padStart(8, '0'), cls: 'bc-b' },
+          { label: `透明 ${a} (8けた)`, bits: a.toString(2).padStart(8, '0'), cls: 'bc-a' }
+        ]
+      };
+    }
+
+    /* ==========================================================================
+       300×300キャンバスの高速レンダリング
+       ========================================================================== */
+    function renderMainCanvas() {
+      const mainCanvas = document.getElementById('mainArtCanvas');
+      const mainCtx = mainCanvas.getContext('2d');
+      const activeDepth = isShowingOriginal ? 32 : currentDepth;
+
+      const srcImg = sourceCtx.getImageData(0, 0, ART_SIZE, ART_SIZE);
+      const src = srcImg.data;
+      const outImg = mainCtx.createImageData(ART_SIZE, ART_SIZE);
+      const dst = outImg.data;
+
+      for (let i = 0; i < src.length; i += 4) {
+        const r = src[i];
+        const g = src[i + 1];
+        const b = src[i + 2];
+        const a = src[i + 3];
+
+        if (activeDepth === 1) {
+          const effR = a < 128 ? 255 : r;
+          const effG = a < 128 ? 255 : g;
+          const effB = a < 128 ? 255 : b;
+          const lum = 0.299 * effR + 0.587 * effG + 0.114 * effB;
+          const v = lum >= 128 ? 255 : 0;
+          dst[i] = v;
+          dst[i + 1] = v;
+          dst[i + 2] = v;
+          dst[i + 3] = 255;
+        } else if (activeDepth === 8) {
+          const r3 = Math.round((r / 255) * 7);
+          const g3 = Math.round((g / 255) * 7);
+          const b2 = Math.round((b / 255) * 3);
+          dst[i] = Math.round((r3 / 7) * 255);
+          dst[i + 1] = Math.round((g3 / 7) * 255);
+          dst[i + 2] = Math.round((b2 / 3) * 255);
+          dst[i + 3] = a >= 128 ? 255 : 0;
+        } else if (activeDepth === 16) {
+          const r5 = Math.round((r / 255) * 31);
+          const g6 = Math.round((g / 255) * 63);
+          const b5 = Math.round((b / 255) * 31);
+          dst[i] = Math.round((r5 / 31) * 255);
+          dst[i + 1] = Math.round((g6 / 63) * 255);
+          dst[i + 2] = Math.round((b5 / 31) * 255);
+          dst[i + 3] = a >= 128 ? 255 : 0;
+        } else if (activeDepth === 24) {
+          dst[i] = r;
+          dst[i + 1] = g;
+          dst[i + 2] = b;
+          dst[i + 3] = a === 0 ? 0 : 255;
+        } else {
+          dst[i] = r;
+          dst[i + 1] = g;
+          dst[i + 2] = b;
+          dst[i + 3] = a;
+        }
+      }
+
+      currentDisplayImageData = outImg;
+      mainCtx.putImageData(outImg, 0, 0);
+      updateLoupe(inspectX, inspectY);
+    }
+
+    /* ==========================================================================
+       拡大ルーペ（15×15マス）＆ 中心1マスの0・1数列更新
+       ========================================================================== */
+    function updateLoupe(cx, cy) {
+      inspectX = Math.max(0, Math.min(ART_SIZE - 1, Math.floor(cx)));
+      inspectY = Math.max(0, Math.min(ART_SIZE - 1, Math.floor(cy)));
+
+      if (!currentDisplayImageData) return;
+
+      const loupeCanvas = document.getElementById('loupeCanvas');
+      const lCtx = loupeCanvas.getContext('2d');
+      lCtx.clearRect(0, 0, 150, 150);
+
+      const dData = currentDisplayImageData.data;
+      const cell = 10; // 15×15マス × 10px = 150×150px
+
+      for (let dy = -7; dy <= 7; dy++) {
+        for (let dx = -7; dx <= 7; dx++) {
+          const px = inspectX + dx;
+          const py = inspectY + dy;
+          const drawX = (dx + 7) * cell;
+          const drawY = (dy + 7) * cell;
+
+          if (px >= 0 && px < ART_SIZE && py >= 0 && py < ART_SIZE) {
+            const idx = (py * ART_SIZE + px) * 4;
+            const r = dData[idx];
+            const g = dData[idx + 1];
+            const b = dData[idx + 2];
+            const a = dData[idx + 3];
+
+            lCtx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(2)})`;
+            lCtx.fillRect(drawX, drawY, cell, cell);
+          } else {
+            lCtx.fillStyle = '#334155';
+            lCtx.fillRect(drawX, drawY, cell, cell);
+          }
+
+          lCtx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
+          lCtx.lineWidth = 1;
+          lCtx.strokeRect(drawX, drawY, cell, cell);
+        }
+      }
+
+      // 中心1マスの赤枠ハイライト
+      lCtx.strokeStyle = '#EF4444';
+      lCtx.lineWidth = 2.5;
+      lCtx.strokeRect(7 * cell, 7 * cell, cell, cell);
+
+      // 中心1マスの色・数値・0と1数列を表示
+      const activeDepth = isShowingOriginal ? 32 : currentDepth;
+      const raw = sourceCtx.getImageData(inspectX, inspectY, 1, 1).data;
+      const q = quantizePixel(raw[0], raw[1], raw[2], raw[3], activeDepth);
+
+      document.getElementById('loupeCoordLabel').textContent = `座標：(x: ${inspectX}, y: ${inspectY})`;
+      document.getElementById('loupeCenterSwatch').style.backgroundColor =
+        `rgba(${q.r}, ${q.g}, ${q.b}, ${(q.a / 255).toFixed(2)})`;
+      document.getElementById('loupeRgbValue').textContent = q.summaryText;
+      document.getElementById('loupeDigitCount').textContent = `合計 ${activeDepth}けた（${activeDepth}bit）`;
+
+      document.getElementById('loupeBitsChips').innerHTML = q.channels.map(ch => `
+        <div class="bit-chip ${ch.cls}">
+          <span class="bc-lbl">${ch.label}</span>
+          <span class="bc-num">${ch.bits}</span>
+        </div>
+      `).join('');
+    }
+
+    /* ==========================================================================
+       UI更新＆イベント制御
+       ========================================================================== */
+    const SAMPLE_LABELS = {
+      rainbow: '🌈 にじのグラデーション',
+      apple:   '🍎 立体りんご',
+      sunset:  '🌅 夕やけと海',
+      bubbles: '🫧 シャボン玉（とうめいあり）'
+    };
+
+    const DEPTH_META = {
+      1: {
+        badge: '現在：1bit（モノクロ白黒 / 2色）',
+        comment: '1bit（白黒）：90,000マスすべてが白(1)か黒(0)の2色だけ！グラデーションや透明はすべて消えるよ。'
+      },
+      8: {
+        badge: '現在：8bit（256色 / RGB 3-3-2）',
+        comment: '8bit（256色）：使える色が少ないため、なめらかなグラデーションが階段のような縞模様になるよ！'
+      },
+      16: {
+        badge: '現在：16bit（ハイカラー / 65,536色）',
+        comment: '16bit（ハイカラー）：65,536色になりかなり自然だけど、淡いグラデーションに少し段差が残るよ。'
+      },
+      24: {
+        badge: '現在：24bit（フルカラー ＝ トゥルーカラー / 1,677万色）',
+        comment: '24bit（フルカラー＝トゥルーカラー）：約1,677万色使えるため、90,000マスのグラデーションがとてもなめらか！'
+      },
+      32: {
+        badge: '現在：32bit（RGBA / 1,677万色 ＋ 透明256段階）',
+        comment: '32bit（RGBA）：フルカラーに「透明度（A: 8bit）」が加わり、シャボン玉の半透明で後ろが透けて見える！'
+      }
+    };
+
+    function updateDashboardUI() {
+      document.getElementById('canvasHeaderTitle').textContent = SAMPLE_LABELS[currentSample];
+      document.getElementById('currentModeBadge').textContent = DEPTH_META[currentDepth].badge;
+      document.getElementById('visualCommentBox').textContent = DEPTH_META[currentDepth].comment;
+
+      // 情報量メーター計算（90,000マス基準）
+      const totalBits = TOTAL_PIXELS * currentDepth;
+      const totalBytes = totalBits / 8;
+      const totalKB = (totalBytes / 1024).toFixed(1);
+      const peopleMan = (totalBits / 10 / 10000).toFixed(1);
+
+      document.getElementById('statTotalBits').textContent = `${totalBits.toLocaleString()} 個`;
+      document.getElementById('statFormulaSub').textContent = `90,000マス × ${currentDepth}個`;
+      document.getElementById('statKB').textContent = `${totalKB} KB`;
+      document.getElementById('statBytesSub').textContent = `${totalBytes.toLocaleString()} バイト`;
+      document.getElementById('statRatio').textContent = currentDepth === 1 ? '基準（1倍）' : `${currentDepth} 倍`;
+      document.getElementById('statPeople').textContent = `${peopleMan} 万人分`;
+
+      // 比較棒グラフの選択ハイライト
+      [1, 8, 16, 24, 32].forEach(d => {
+        const row = document.getElementById(`barRow-${d}`);
+        if (row) row.classList.toggle('active-bar', d === currentDepth);
+      });
+
+      renderMainCanvas();
+    }
+
+    function selectSample(name, btnEl) {
+      currentSample = name;
+      document.querySelectorAll('#sampleBtnGroup .sample-btn').forEach(b => b.classList.remove('active'));
+      if (btnEl) btnEl.classList.add('active');
+
+      // シャボン玉を選んだときは、透明度が見えるよう未選択なら24bit→32bitの違いが試しやすい状態に
+      const def = SAMPLE_DEFAULT_COORDS[name];
+      inspectX = def.x;
+      inspectY = def.y;
+
+      generatePresetArt(name);
+      updateDashboardUI();
+    }
+
+    function selectDepth(depth) {
+      currentDepth = depth;
+      document.querySelectorAll('#depthBtnGroup .depth-btn').forEach(b => {
+        b.classList.toggle('active', Number(b.dataset.depth) === depth);
+      });
+      updateDashboardUI();
+    }
+
+    function bindCanvasAndHoldEvents() {
+      const canvas = document.getElementById('mainArtCanvas');
+
+      function handlePointer(e) {
+        const rect = canvas.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * ART_SIZE;
+        const y = ((e.clientY - rect.top) / rect.height) * ART_SIZE;
+        updateLoupe(x, y);
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        handlePointer(e);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        handlePointer(e);
+      });
+
+      // 「元の絵とくらべる（長押し）」ボタン制御
+      const holdBtn = document.getElementById('holdOriginalBtn');
+      const overlayTag = document.getElementById('originalOverlayTag');
+
+      function startHold(e) {
+        e.preventDefault();
+        isShowingOriginal = true;
+        holdBtn.classList.add('holding');
+        overlayTag.style.display = 'block';
+        renderMainCanvas();
+      }
+
+      function endHold() {
+        if (!isShowingOriginal) return;
+        isShowingOriginal = false;
+        holdBtn.classList.remove('holding');
+        overlayTag.style.display = 'none';
+        renderMainCanvas();
+      }
+
+      holdBtn.addEventListener('pointerdown', startHold);
+      window.addEventListener('pointerup', endHold);
+      window.addEventListener('pointercancel', endHold);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      bindCanvasAndHoldEvents();
+      generatePresetArt(currentSample);
+      updateDashboardUI();
+    });
+  </script>
+
+  <script>
+    /* 16:9画面に全体が収まるよう自動フィット（Chromebook対応）。
+       収まりきらない表示（「すべて表示」等）では縮小の下限を設け、その場合のみ縦スクロールを許可する。 */
+    (function(){
+      var MIN_ZOOM=0.7, timer=null;
+      function fit(){
+        var b=document.body; if(!b) return;
+        b.style.zoom='';
+        document.documentElement.style.overflow='';
+        var h=document.documentElement.scrollHeight, w=document.documentElement.scrollWidth;
+        var z=Math.min(1, window.innerHeight/h, window.innerWidth/w);
+        if(z>=0.999){ document.documentElement.style.overflow='hidden'; return; }
+        if(z<MIN_ZOOM){ b.style.zoom=MIN_ZOOM; document.documentElement.style.overflowY='auto'; return; }
+        b.style.zoom=(z*0.995);
+        if(document.documentElement.scrollHeight>window.innerHeight){
+          b.style.zoom=(z*0.995*window.innerHeight/document.documentElement.scrollHeight);
+        }
+        document.documentElement.style.overflow='hidden';
+      }
+      function schedule(){ clearTimeout(timer); timer=setTimeout(fit,60); setTimeout(fit,420); }
+      window.addEventListener('resize',schedule);
+      window.addEventListener('load',schedule);
+      document.addEventListener('click',schedule,true);
+      document.addEventListener('input',schedule,true);
+      if(window.MutationObserver){ new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden']}); }
+      schedule();
+    })();
+  </script>
+</body>
+</html>
