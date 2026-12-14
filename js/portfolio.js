@@ -10,7 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const items = cards.map(card => ({card,id:Number(card.dataset.registerOrder),title:card.querySelector('h3').textContent,grades:(card.dataset.grades||'').split(',').filter(Boolean),main:Number(card.dataset.mainGrade)||99,category:card.dataset.category,audience:card.dataset.audience,usage:card.dataset.usage,topics:card.dataset.topics.split(',').filter(Boolean),text:normalize([card.textContent,card.dataset.category,...(card.dataset.grades||'').split(',').filter(Boolean).map(gradeLabel)].join(' '))}));
   $('appCount').textContent = `${items.length}本`;
   items.forEach(item=>item.card.querySelector('[data-usage-label]').textContent=usages[item.usage]);
-  const state = {q:'',grade:'all',category:'all',usage:'all',audience:'all',topics:new Set(),sort:'mainGrade'};
+  const state = {q:'',grade:'all',category:'all',usage:'all',audience:'all',topics:new Set(),sort:'newest'};
   const controls = {q:'searchInput',grade:'gradeSelect',category:'categorySelect',usage:'usageSelect',audience:'audienceSelect',sort:'sortSelect'};
   const params = new URLSearchParams(location.search);
   Object.keys(controls).forEach(key=>{const value=params.get(key);if(value!==null&&(key==='q'||[...$(controls[key]).options].some(o=>o.value===value)))state[key]=value;$(controls[key]).value=state[key]});
@@ -35,7 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const sorted=items.slice().sort((a,b)=>state.sort==='newest'?b.id-a.id:state.sort==='registered'?a.id-b.id:state.sort==='title'?a.title.localeCompare(b.title,'ja'):a.main-b.main||a.id-b.id);
     sorted.forEach(i=>document.querySelector('.grid').append(i.card));
   }
-  function saveURL(){const p=new URLSearchParams();Object.entries(state).forEach(([key,value])=>{if(key==='topics'){if(value.size)p.set(key,[...value].join(','))}else if(value&&value!=='all'&&!(key==='sort'&&value==='mainGrade'))p.set(key,value)});try{history.replaceState(null,'',location.pathname+(p.size?'?'+p:'')+location.hash)}catch{}}
+  function saveURL(){const p=new URLSearchParams();Object.entries(state).forEach(([key,value])=>{if(key==='topics'){if(value.size)p.set(key,[...value].join(','))}else if(value&&value!=='all'&&!(key==='sort'&&value==='newest'))p.set(key,value)});try{history.replaceState(null,'',location.pathname+(p.size?'?'+p:'')+location.hash)}catch{}}
   function activeButton(label,clear){const button=document.createElement('button');button.type='button';button.textContent=label+' ×';button.setAttribute('aria-label',label+'の条件を解除');button.addEventListener('click',()=>{clear();apply();focusResults()});$('activeFilters').append(button)}
   function apply(){
     let count=0;items.forEach(item=>{const show=matches(item);item.card.hidden=!show;if(show)count++;else item.card.querySelector('video')?.pause()});
