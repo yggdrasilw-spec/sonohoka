@@ -1275,9 +1275,69 @@
     .stop-row.now { background: #fef9c3; border-color: #facc15; box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.35); }
     .stop-resume-btn { min-width: 240px; min-height: 48px; }
     .stop-resume-btn:disabled { background: #e2e8f0; color: #64748b; box-shadow: 0 4px 0 #cbd5e1; cursor: default; }
+
+    /* === ステージ固定スケーリング（スマホUI検証用） ===
+       設計サイズ1280x720を固定し、ビューポートに収まるよう縦横同倍率で
+       transform: scale() して中央配置する。余白はレターボックス。
+       スマホ縦持ちでも全体が見え、横持ちではほぼ全画面になる。
+       モーダル・ドロワー・Canvasもステージ内に入れて一緒に縮小する。
+       vw/vh/dvh依存の寸法は1280x720時点の値に固定し、二重縮小を防ぐ。 */
+    html, body { width: 100%; height: 100%; overflow: hidden; }
+    #stage-wrap {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at top, #3b3550 0%, #1d1a29 100%);
+    }
+    #stage {
+      width: 1280px; height: 720px; flex: none; position: relative; overflow: hidden;
+      transform-origin: center center;
+      background: linear-gradient(135deg, var(--bg-grad-1) 0%, var(--bg-grad-2) 100%);
+      transition: background 0.8s ease;
+    }
+    /* レベル背景進化はステージ側に適用（body側はレターボックスで隠れる） */
+    body.lv-2 #stage { background: linear-gradient(135deg, #fff0f6 0%, #e6f7ff 50%, #fffbe6 100%); }
+    body.lv-3 #stage { background: linear-gradient(135deg, #ffe3f1 0%, #e0f2fe 35%, #fef9c3 70%, #dcfce7 100%); }
+    body.lv-4 #stage {
+      background: linear-gradient(120deg, #ffd6e7, #d6f0ff, #fff3b0, #d8f8e1, #e8d6ff);
+      background-size: 300% 300%;
+      animation: bgFlow 8s ease infinite;
+    }
+    body.lv-5 #stage {
+      background: linear-gradient(120deg, #ffb8d9, #a8e6ff, #ffe885, #a3f7bf, #d3b8ff);
+      background-size: 400% 400%;
+      animation: bgFlow 5s ease infinite;
+    }
+    body.review-mode #stage {
+      background: linear-gradient(125deg, #fff0f6 0%, #f3e8ff 35%, #e0f2fe 70%, #fef9c3 100%) !important;
+      background-size: 300% 300% !important;
+      animation: bgFlow 6s ease infinite !important;
+    }
+    .app-shell {
+      width: 1280px; height: 720px; min-height: 720px; max-width: none;
+      margin: 0; padding: 8px 14px 10px;
+    }
+    /* 狭画面メディアクエリ（max-width:820px）の無効化：ステージ固定のため
+       ビューポート幅でレイアウトを変えると二重縮小・崩れになる */
+    .main-grid { grid-template-columns: 0.95fr 1.2fr; }
+    #kukunyan-svg { width: min(260px, 72%); }
+    .summary-cards { grid-template-columns: repeat(3, 1fr); }
+    .rank-grid { grid-template-columns: 1fr 1fr; }
+    .map-layout { grid-template-columns: 1.35fr 1fr; }
+    .dan-stats-list { grid-template-columns: repeat(3, 1fr); }
+    /* vw/vh/dvh依存寸法を1280x720時点の値に固定 */
+    .brand { font-size: 23px; }
+    .speech-bubble { font-size: 18.6px; }
+    .equation-row { gap: 16px; font-size: 46.4px; }
+    .answer-box { min-width: 116px; height: 50.4px; }
+    .key-btn { font-size: 29.6px; min-height: 0; }
+    .key-clear { font-size: 19.2px; }
+    .key-enter { font-size: 20.5px; }
+    #cutin-banner { font-size: 36.8px; }
+    .modal-card { max-height: 662px; }
+    .kuku-drawer { width: 350px; }
   </style>
 </head>
 <body class="lv-1">
+  <div id="stage-wrap"><div id="stage">
   <!-- フィーバー発光フレーム -->
   <div id="fever-frame"></div>
 
@@ -1640,7 +1700,22 @@
       </div>
     </div>
   </div>
+  </div></div>
 
+  <script>
+    // ステージをビューポートに収まるよう同倍率で縮小（拡大も可）して中央配置
+    (function fitStage() {
+      var stage = document.getElementById("stage");
+      function fit() {
+        var s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+        stage.style.transform = "scale(" + s + ")";
+      }
+      fit();
+      window.addEventListener("resize", fit);
+      window.addEventListener("orientationchange", fit);
+      if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);
+    })();
+  </script>
   <script>
     /* =========================================================
        1. 九九の読み方辞書 & 褒め言葉データ
@@ -1831,9 +1906,10 @@
       }
 
       resize() {
+        // ステージ固定スケーリングのため、座標系は設計サイズ1280x720に固定
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        this.w = window.innerWidth;
-        this.h = window.innerHeight;
+        this.w = 1280;
+        this.h = 720;
         this.canvas.width = this.w * dpr;
         this.canvas.height = this.h * dpr;
         this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -3894,8 +3970,11 @@
 
       const newLv = getGrowthStage();
       const rect = elAnswerDisplay.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
+      // ビューポート座標をステージ座標（1280x720）に変換
+      const stageRect = document.getElementById("stage").getBoundingClientRect();
+      const stageScale = stageRect.width / 1280;
+      const cx = (rect.left + rect.width / 2 - stageRect.left) / stageScale;
+      const cy = (rect.top + rect.height / 2 - stageRect.top) / stageScale;
 
       // パーティクル＆効果音
       fx.burstAt(cx, cy, 18 + Math.min(state.combo, 10) * 3);
@@ -3959,8 +4038,8 @@
       pauseTimer();
       sound.playStageClear();
       fx.shootConfetti(80);
-      fx.launchFirework(window.innerWidth * 0.25, window.innerHeight * 0.25);
-      setTimeout(() => fx.launchFirework(window.innerWidth * 0.75, window.innerHeight * 0.22), 320);
+      fx.launchFirework(1280 * 0.25, 720 * 0.25);
+      setTimeout(() => fx.launchFirework(1280 * 0.75, 720 * 0.22), 320);
 
       if (!state.isReviewMode && typeof state.dan === "number" && !state.clearedDans.includes(state.dan)) {
         state.clearedDans.push(state.dan);
