@@ -335,9 +335,26 @@
     }
 
     .choice-btn.selected {
-      background: var(--primary);
-      color: #FFFFFF;
-      border-color: var(--primary-dark);
+    background: var(--primary);
+    color: #FFFFFF;
+    border-color: var(--primary-dark);
+    }
+    .choice-btn.correct {
+    background: #059669;
+    border-color: #065F46;
+    color: #FFFFFF;
+    }
+    .choice-btn.wrong {
+    background: #DC2626;
+    border-color: #991B1B;
+    color: #FFFFFF;
+    }
+    .intro-feedback {
+    min-height: 1.6em;
+    margin-bottom: 14px;
+    font-size: 1.12rem;
+    font-weight: 900;
+    color: #1E293B;
     }
 
     .quiz-reveal {
@@ -1103,14 +1120,16 @@
       border-radius: 12px;
       font-weight: 800;
       box-shadow: 0 8px 20px rgba(0,0,0,0.25);
-      transform: translateY(100px);
+      transform: scale(0.92);
+      transform-origin: bottom right;
       opacity: 0;
-      transition: all 0.25s ease;
+      pointer-events: none;
+      transition: transform 0.2s ease, opacity 0.2s ease;
       z-index: 999;
     }
 
     .toast-msg.show {
-      transform: translateY(0);
+    transform: scale(1);
       opacity: 1;
     }
   
@@ -1144,6 +1163,9 @@
     .code-rows{gap:7px}
     .grid-wrapper{padding:8px;margin:6px 0}
 
+
+    /* ふりがな（配当外漢字） */
+    ruby rt{font-size:.52em;font-weight:700;letter-spacing:0}
   </style>
 </head>
 <body>
@@ -1190,12 +1212,13 @@
           <button class="choice-btn" onclick="selectIntroChoice(this, '100')">１００ まで</button>
         </div>
 
+        <div class="intro-feedback" id="introFeedback" aria-live="polite"></div>
         <button class="btn btn-accent" id="revealIntroBtn" onclick="revealIntroAnswer()">
           ✨ 答えを見る！
         </button>
 
         <div class="quiz-reveal" id="introRevealBox">
-          <p style="font-size:1.15rem; font-weight:800; color:#1E293B;">
+          <p style="font-size:1.15rem; font-weight:800; color:#1E293B;" id="introRevealLead">
             ふつうは「10」までだよね。でも、コンピュータの数え方（２進数）を使うと…
           </p>
           <div class="reveal-big">なんと「１０２３」まで数えられる！！</div>
@@ -1246,7 +1269,7 @@
         </div>
 
         <div class="number-input-group">
-          <input type="number" id="targetNumInput" min="0" max="1023" value="21" aria-label="表示したい数字">
+          <input type="number" id="targetNumInput" min="0" max="1023" value="21" aria-label="表示したい数字" onkeydown="if(event.key==='Enter'){event.preventDefault();applyInputNumber();}">
           <button class="btn btn-accent btn-sm" onclick="applyInputNumber()">指で表示！</button>
         </div>
       </div>
@@ -1256,7 +1279,7 @@
         <!-- JavaScriptでSVGを動的生成 -->
       </div>
       <div id="twoHandsGuideNote" style="display:none; text-align:center; font-size:0.95rem; font-weight:800; color:var(--primary-dark); background:#EFF6FF; padding:8px 14px; border-radius:10px; margin:-6px 0 12px 0;">
-        ※自分の両手のひらを自分に向けて、一番右の「右手の親指（1）」から左に向かって 1, 2, 4, 8, 16, 32, 64… と数えてみよう！
+        ※両手の甲を自分に向けて（手のひらは前向き）、右手の親指（1）から左へ 1, 2, 4, 8, 16, 32, 64… と数えよう！画面と同じ向きだよ。
       </div>
 
       <!-- リアルタイム計算ボード -->
@@ -1282,11 +1305,11 @@
 
       <!-- 先生用小ネタトグル -->
       <div class="teacher-tip-bar">
-        <button class="btn btn-outline btn-sm" onclick="toggleTeacherTip()">
-          💡 先生用小ネタ（右手の親指＝1の利点＆数字の「4」の注意！）を表示
+        <button class="btn btn-outline btn-sm" onclick="toggleTeacherTip()" aria-expanded="false" id="teacherTipBtn">
+        🔒 先生用メモ（授業前に先生だけ確認）
         </button>
         <div class="teacher-tip-box" id="teacherTipBox">
-          📢 クラスの声かけヒント：自分の両手のひらを自分に向けて、<strong>一番右端の「右手の親指」を1の位（1, 2, 4, 8, 16…）</strong>にすると、見た目の指の並びがそのまま「2進数の位取り（左が大きい位・右が1の位）」と1対1で一致します！なお「4」を作るときは<strong>右手の中指だけ1本</strong>立てる形になるので、先に「4はちょっと出しにくい指だけど、変な意味じゃないからね！」と笑いながら先手を打つとスムーズです。
+          📢 クラスの声かけヒント：自分の両手の甲を自分に向けて（手のひらは前の向き）、<strong>一番右<ruby>端<rt>はし</rt></ruby>の「右手の親指」を1の位（1, 2, 4, 8, 16…）</strong>にすると、見た目の指の並びがそのまま「2進数の位取り（左が大きい位・右が1の位）」と1対1で<ruby>一致<rt>いっち</rt></ruby>します！なお「4」を作るときは<strong>右手の中指だけ1本</strong>立てる形になるので、先に「4はちょっと出しにくい指だけど、変な意味じゃないからね！」と笑いながら先手を打つとスムーズです。
         </div>
       </div>
     </section>
@@ -1317,7 +1340,7 @@
             「 1 」（スイッチ ON）
           </div>
           <div class="voltage-sub" id="voltageSub">
-            ⚡ 電圧が高い状態（電気の勢いが強い！）
+            ⚡ 電圧が高い状態（「1」として読む約束だよ）
           </div>
 
           <!-- 波形SVG -->
@@ -1339,7 +1362,7 @@
             なぜ「0」と「1」なの？
           </h3>
           <p style="font-size:1.12rem; color:var(--text-main); font-weight:600;">
-            コンピュータの部品の中には、人間のような目や耳がありません。わかるのは<strong>「電気が強く流れているか（電圧が高い＝1）」「弱いか（電圧が低い＝0）」</strong>の2つだけ！
+            コンピュータの部品の中には、人間のような目や耳がありません。区別できるのは<strong>「電圧が高い状態」と「電圧が低い状態」</strong>の2つだけ。それを<strong>高い＝「1」、低い＝「0」</strong>と読む約束にしているんだ（電流の強さそのものを1と0にしているわけではないよ）。
           </p>
           <div style="background:#EFF6FF; padding:18px; border-radius:14px; border-left:6px solid var(--primary);">
             <div style="font-weight:900; font-size:1.15rem; color:var(--primary-dark); margin-bottom:6px;">
@@ -1402,7 +1425,8 @@
             </svg>
           </div>
           <div style="background:#EFF6FF; padding:12px 16px; border-radius:12px; font-weight:800; text-align:center;">
-            CDやスマホの音楽は、1秒間に 44,100回 も波の高さを数字にしている！
+            CDでは1秒間に 44,100回 も波の高さを数字にしている！スマホや動画では48,000回など、形式によって回数は変わるよ。<br>
+            <span style="font-size:0.88rem; color:var(--text-sub);">※図の数字は分かりやすくした例で、実際はもっと細かい段階の数字になります。</span>
           </div>
         </div>
 
@@ -1410,7 +1434,7 @@
         <div class="card media-card">
           <h3 style="color:var(--accent);">🖼️ 絵のデジタル化（マス目にして数字にする）</h3>
           <p style="font-size:1.05rem; font-weight:600; color:var(--text-sub);">
-            絵を細かいマス目（ピクセル）に分けて、<strong>「白＝0」「黒＝1」</strong>の数字に置き換えます。
+            絵を細かいマス目（ピクセル）に分けて、<strong>「白＝0」「黒＝1」</strong>の数字に置き<ruby>換<rt>か</rt></ruby>えます。
           </p>
           <div class="media-visual" style="flex-direction:row; gap:24px;">
             <!-- 3x3 ミニマス -->
@@ -1435,7 +1459,7 @@
             </div>
           </div>
           <div style="background:#FFF7ED; padding:12px 16px; border-radius:12px; font-weight:800; text-align:center; color:#9A3412;">
-            これなら「数字」を伝えるだけで、離れた相手にも同じ絵を送れる！
+            これなら「数字」を伝えるだけで、<ruby>離<rt>はな</rt></ruby>れた相手にも同じ絵を送れる！
           </div>
         </div>
       </div>
@@ -1476,7 +1500,7 @@
 
       <!-- 解読クイズ出題プリセットバー（第1問〜第6問） -->
       <div class="quiz-preset-bar" aria-label="解読クイズ出題プリセット">
-        <div class="quiz-preset-title">📝 解読クイズ出題ボタン：</div>
+        <div class="quiz-preset-title">📝 <ruby>解読<rt>かいどく</rt></ruby>クイズ出題ボタン：</div>
         <div class="quiz-preset-buttons" id="quizPresetButtons">
           <button class="quiz-preset-btn" data-quiz="1" onclick="startDecodeQuiz(1)">第1問（Lv.1 / 5×5）</button>
           <button class="quiz-preset-btn" data-quiz="2" onclick="startDecodeQuiz(2)">第2問（Lv.1 / 5×5）</button>
@@ -1509,7 +1533,7 @@
                 ひみつの絵がかくれています！
               </div>
               <p id="curtainSubDesc" style="font-size:1.05rem; color:#DBEAFE; font-weight:700; margin-bottom:18px;">
-                右の「送信データ（数字）」だけを見て、<br>紙のマス目に絵を描いてみよう！
+                右の「送信データ（数字）」だけを見て、<br>紙のマス目に絵を<ruby>描<rt>か</rt></ruby>いてみよう！
               </p>
               <button class="btn btn-accent" onclick="toggleQuizCurtain()">
                 👀 絵を表示する（答え合わせ）
@@ -1527,7 +1551,7 @@
             <div>
               <div style="font-weight:900; font-size:1.15rem;">📡 送信データ（数字の列）</div>
               <div style="font-size:0.9rem; color:var(--text-sub); font-weight:700;" id="ruleDescText">
-                白＝0、黒＝1 で左から1マスずつ並べます（数字を書き換えて復号もOK！）
+                白＝0、黒＝1 で左から1マスずつ並べます（数字を書き<ruby>換<rt>か</rt></ruby>えて<ruby>復号<rt>ふくごう</rt></ruby>もOK！）
               </div>
             </div>
 
@@ -1536,7 +1560,7 @@
                 レベル1：0と1直結
               </button>
               <button class="mode-btn" id="ruleLevel2Btn" onclick="setEncodingRule(2)">
-                レベル2：圧縮ルール
+                レベル2：<ruby>圧縮<rt>あっしゅく</rt></ruby>ルール
               </button>
             </div>
           </div>
@@ -1544,8 +1568,8 @@
           <div class="code-rows" id="codeRowsContainer"></div>
 
           <div class="compression-badge" id="compressionInfoBox">
-            <span id="compressionStatsText">データ量：25個の数字</span>
-            <span style="font-size:0.9rem; font-weight:700;">※数字を書き換えてEnterで左の絵に反映！</span>
+            <span id="compressionStatsText">送る量：25個の0/1 ＝ 25ビット</span>
+            
           </div>
         </div>
       </div>
@@ -1558,7 +1582,7 @@
       <div class="step-header">
         <div>
           <span class="step-badge">ステップ 6</span>
-          <h2 class="step-title" style="display:inline;">さあ、紙と鉛筆でやってみよう！（ペア活動）</h2>
+          <h2 class="step-title" style="display:inline;">さあ、紙と<ruby>鉛筆<rt>えんぴつ</rt></ruby>でやってみよう！（ペア活動）</h2>
         </div>
       </div>
 
@@ -1566,23 +1590,23 @@
         <!-- 左：ミッション掲示 -->
         <div class="mission-card-list">
           <div class="mission-item">
-            <h3 style="color:var(--primary);">🔍 ミッション①：ひみつの絵を解読しよう（受信）</h3>
-            <p>配られた紙の「数字」だけを見て、左から順番にマス目をぬり、隠された絵を当てよう！</p>
+            <h3 style="color:var(--primary);">🔍 ミッション①：ひみつの絵を<ruby>解読<rt>かいどく</rt></ruby>しよう（受信）</h3>
+            <p>配られた紙の「数字」だけを見て、左から順番にマス目をぬり、<ruby>隠<rt>かく</rt></ruby>された絵を当てよう！</p>
           </div>
 
           <div class="mission-item second">
             <h3 style="color:var(--accent);">📤 ミッション②：自分の絵を数字だけで送ろう（送信＆受信）</h3>
             <p>
-              1. 自分の5×5マスに好きな白黒の絵を描く（ペアには絶対に見せない！）<br>
+              1. 自分の5×5マスに好きな白黒の絵を<ruby>描<rt>か</rt></ruby>く（ペアには絶対に見せない！）<br>
               2. 行ごとの数字（0と1）だけを紙に書いてペアに渡す<br>
               3. ペアが元の絵を再現できたら大成功！
             </p>
           </div>
 
           <div class="tip-banner">
-            ✏️ スピードアップのコツ：マス目をまっ黒にベタ塗りすると時間がかかるよ！<br>
-            <strong>斜線（／／／）でサッとぬる</strong>と、何度もたくさん遊べるよ！<br>
-            🚀 早く終わった人は「レベル2（白と黒のつながる個数ルール）」にも挑戦しよう！
+            ✏️ スピードアップのコツ：マス目をまっ黒にベタ<ruby>塗<rt>ぬ</rt></ruby>りすると時間がかかるよ！<br>
+            <strong><ruby>斜線<rt>しゃせん</rt></ruby>（／／／）でサッとぬる</strong>と、何度もたくさん遊べるよ！<br>
+            🚀 早く終わった人は「レベル2（白と黒のつながる個数ルール）」にも<ruby>挑戦<rt>ちょうせん</rt></ruby>しよう！
           </div>
         </div>
 
@@ -1622,7 +1646,7 @@
           <div class="summary-num">大発見 1</div>
           <h3>「0」と「1」だけで何でも表せる</h3>
           <p style="font-weight:600; color:var(--text-sub);">
-            指10本で「1023」まで数えられたように、電気のON(1)とOFF(0)の組み合わせで、大きな数も文字も表せます。
+            指10本で「1023」まで数えられたように、電圧の高さ（1）と低さ（0）の組み合わせで、大きな数も文字も表せます。
           </p>
         </div>
 
@@ -1630,15 +1654,15 @@
           <div class="summary-num">大発見 2</div>
           <h3>絵もマス目にして数字で送れる</h3>
           <p style="font-weight:600; color:var(--text-sub);">
-            白＝0、黒＝1 に変えることで、声も身ぶりも使わず、数字の列だけで離れた相手に絵を正確に伝えられます。
+            白＝0、黒＝1 に変えることで、声も身ぶりも使わず、数字の列だけで<ruby>離<rt>はな</rt></ruby>れた相手に絵を正確に伝えられます。
           </p>
         </div>
 
         <div class="summary-card">
           <div class="summary-num">大発見 3</div>
-          <h3>工夫するとデータを短くできる</h3>
+          <h3>工夫するとデータを短くできる（こともある）</h3>
           <p style="font-weight:600; color:var(--text-sub);">
-            同じ色が続く個数で送る（圧縮する）と、伝える数字が減って、もっと速くデータを送ることができます。
+            同じ色が長く続く絵では、続く個数で送る（<ruby>圧縮<rt>あっしゅく</rt></ruby>する）と、送るビット数が減って速く伝えられます。ただし小さい絵や色が交互に変わる絵では、かえって増えることもあります。実際の送信量は<ruby>圧縮<rt>あっしゅく</rt></ruby>のしかたや形式で変わります。
           </p>
         </div>
       </div>
@@ -1652,7 +1676,7 @@
             今日のマス目が「何百万個」も集まっている！
           </h3>
           <p style="font-size:1.05rem; color:#CBD5E1; font-weight:600;">
-            しかも白と黒だけじゃなく、1マスごとに<strong>「赤・緑・青（RGB）」の光の強さ</strong>も0と1の数字で表しているから、カラフルな写真やゲーム画面が瞬時に届くんだよ！
+            しかも白と黒だけじゃなく、1マスごとに<strong>「赤・緑・青（RGB）」の光の強さ</strong>も0と1の数字で表しているから、カラフルな写真やゲーム画面が<ruby>瞬時<rt>しゅんじ</rt></ruby>に届くんだよ！
           </p>
         </div>
 
@@ -1727,14 +1751,28 @@
     /* ==========================================================================
        2. ステップ1：導入クイズインタラクション
        ========================================================================== */
-    function selectIntroChoice(btn) {
-      document.querySelectorAll('.choice-btn').forEach(b => b.classList.remove('selected'));
-      btn.classList.add('selected');
+    let introChoice = null;
+    function selectIntroChoice(btn, value) {
+    introChoice = value;
+    document.querySelectorAll('.choice-btn').forEach(b => b.classList.remove('selected', 'correct', 'wrong'));
+    const isCorrect = (value === '10');
+    btn.classList.add('selected', isCorrect? 'correct': 'wrong');
+    document.getElementById('introFeedback').textContent = isCorrect
+    ? '⭕ その通り！ふつうの数え方では両手で「10」までだね。'
+    : `❌ ざんねん。「${value}」じゃないよ。ふつうの数え方では両手の指10本で「10」までだね。`;
+    playTone(isCorrect? 783.99: 329.63, 0.12);
     }
-
     function revealIntroAnswer() {
-      const box = document.getElementById('introRevealBox');
-      box.classList.add('show');
+    const lead = document.getElementById('introRevealLead');
+    if (introChoice === '10') {
+    lead.textContent = '⭕ ふつうは「10」まで。その通り！でも、コンピュータの数え方（２進数）を使うと…';
+    } else if (introChoice!== null) {
+    lead.textContent = 'ふつうは「10」までだよね。でも、コンピュータの数え方（２進数）を使うと…';
+    } else {
+    lead.textContent = 'まだ選んでいない人は考えてみてね。ふつうは「10」まで。でも、コンピュータの数え方（２進数）を使うと…';
+    }
+    const box = document.getElementById('introRevealBox');
+    box.classList.add('show');
       playTone(523.25, 0.12);
       setTimeout(() => playTone(659.25, 0.12), 110);
       setTimeout(() => playTone(783.99, 0.22), 220);
@@ -1747,15 +1785,15 @@
     // 10ビット状態配列（インデックス0がLSB=1=右端親指、インデックス9がMSB=512=左端親指）
     let fingerBits = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
-    // 自分の手のひらを自分に向けた向きで、左から右へ 512 → 256 → 128 → 64 → 32 | 16 → 8 → 4 → 2 → 1 と並ぶメタデータ
+    // 自分の手の甲を自分に向けた向き（手のひらは前向き）で、左から右へ 512 → 256 → 128 → 64 → 32 | 16 → 8 → 4 → 2 → 1 と並ぶメタデータ
     const ALL_FINGERS_META = [
-      // 左手（32〜512の位：手のひらを自分に向けると左端が親指512、右端が小指32）
+      // 左手（32〜512の位：手の甲を自分に向けると左端が親指512、右端が小指32）
       { bitIndex: 9, weight: 512, name: '親指',     hand: 'left',  xOffset: 0,   len: 78,  width: 40, isThumb: true },
       { bitIndex: 8, weight: 256, name: '人差指',   hand: 'left',  xOffset: 48,  len: 110, width: 36 },
       { bitIndex: 7, weight: 128, name: '中指',     hand: 'left',  xOffset: 92,  len: 122, width: 38 },
       { bitIndex: 6, weight: 64,  name: 'くすり指', hand: 'left',  xOffset: 136, len: 112, width: 36 },
       { bitIndex: 5, weight: 32,  name: '小指',     hand: 'left',  xOffset: 180, len: 92,  width: 34 },
-      // 右手（1〜16の位：手のひらを自分に向けると左端が小指16、右端が親指1）
+      // 右手（1〜16の位：手の甲を自分に向けると左端が小指16、右端が親指1）
       { bitIndex: 4, weight: 16,  name: '小指',     hand: 'right', xOffset: 0,   len: 92,  width: 34 },
       { bitIndex: 3, weight: 8,   name: 'くすり指', hand: 'right', xOffset: 44,  len: 112, width: 36 },
       { bitIndex: 2, weight: 4,   name: '中指',     hand: 'right', xOffset: 88,  len: 122, width: 38 },
@@ -1807,8 +1845,17 @@
     }
 
     function applyInputNumber() {
-      const val = document.getElementById('targetNumInput').value;
-      setBinaryValue(val);
+    const input = document.getElementById('targetNumInput');
+    const raw = input.value.trim();
+    const val = Number(raw);
+    if (raw === '' ||!Number.isInteger(val) || val < 0 || val > 1023) {
+    showToast('⚠️ 0から1023までの整数を入れてね！');
+    input.focus();
+    input.select();
+    return;
+    }
+    setBinaryValue(val);
+    input.focus();
     }
 
     function setRandomBinary() {
@@ -1856,8 +1903,8 @@
       const palmW = 214;
       const palmH = 92;
       const handLabel = handGroup === 'left'
-        ? '左手（512〜32の位・手のひら側）'
-        : '右手（16〜1の位・手のひら側）';
+        ? '左手（512〜32の位・手の甲側）'
+        : '右手（16〜1の位・手の甲側）';
 
       let g = `<g transform="translate(${baseX}, 0)">`;
 
@@ -1870,7 +1917,7 @@
       // 各指の描画
       fingers.forEach(f => {
         const isOn = fingerBits[f.bitIndex] === 1;
-        // 立っているときは上に伸び、折れているときは手のひら側に縮む
+        // 立っているときは上に伸び、折れているときは短く縮む
         const activeLen = isOn ? f.len : 42;
         const fingerY = isOn ? (palmY - activeLen + 16) : (palmY - 12);
 
@@ -1888,8 +1935,12 @@
         const bitTextCol = isOn ? '#FFFFFF' : '#475569';
 
         g += `
-          <g class="finger-group" onclick="toggleFinger(${f.bitIndex})" ${filterAttr}>
-            <!-- 指本体 -->
+          <g class="finger-group" onclick="toggleFinger(${f.bitIndex})" ${filterAttr}
+          tabindex="0" role="button" aria-label="${f.weight}の位の${f.name}（${isOn? '立っている': '折れている'}）"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleFinger(${f.bitIndex});}">
+          <!-- クリック対象：指の列ぜんぶ（手のひら部分も反応する） -->
+          <rect x="${f.xOffset + f.width / 2 - 22}" y="0" width="44" height="${bitBoxY + 36}" fill="transparent"/>
+          <!-- 指本体 -->
             <rect class="finger-shape" x="${f.xOffset}" y="${fingerY}" width="${f.width}" height="${activeLen}" rx="${f.width / 2}"
                   fill="${fillCol}" stroke="${strokeCol}" stroke-width="3"/>
             <!-- 爪・関節ライン -->
@@ -1942,7 +1993,8 @@
     }
 
     function toggleTeacherTip() {
-      document.getElementById('teacherTipBox').classList.toggle('show');
+    const shown = document.getElementById('teacherTipBox').classList.toggle('show');
+    document.getElementById('teacherTipBtn').setAttribute('aria-expanded', String(shown));
     }
 
     /* ==========================================================================
@@ -1962,14 +2014,14 @@
       if (isVoltageHigh) {
         readout.textContent = '「 1 」（スイッチ ON）';
         readout.style.color = 'var(--accent)';
-        sub.textContent = '⚡ 電圧が高い状態（電気の勢いが強い！）';
+        sub.textContent = '⚡ 電圧が高い状態（「1」として読む約束だよ）';
         wave.setAttribute('d', 'M 70 55 L 110 55 L 110 18 L 250 18');
         wave.setAttribute('stroke', '#EA580C');
         playTone(659.25, 0.12);
       } else {
         readout.textContent = '「 0 」（スイッチ OFF）';
         readout.style.color = 'var(--primary)';
-        sub.textContent = '🔌 電圧が低い状態（電気の勢いが弱い！）';
+        sub.textContent = '🔌 電圧が低い状態（「0」として読む約束だよ）';
         wave.setAttribute('d', 'M 70 18 L 110 18 L 110 55 L 250 55');
         wave.setAttribute('stroke', '#2563EB');
         playTone(329.63, 0.12);
@@ -2018,14 +2070,14 @@
         num: 3,
         level: 1,
         size: 6,
-        answerName: '王冠（クラウン）',
+        answerName: '<ruby>王冠<rt>おうかん</rt></ruby>（クラウン）',
         grid: [
-          [1, 0, 0, 0, 0, 1],
-          [1, 1, 0, 0, 1, 1],
-          [1, 1, 1, 1, 1, 1],
-          [1, 0, 1, 1, 0, 1],
-          [1, 1, 1, 1, 1, 1],
-          [0, 1, 1, 1, 1, 0]
+        [1, 0, 1, 1, 0, 1],
+        [1, 1, 1, 1, 1, 1],
+        [1, 0, 1, 1, 0, 1],
+        [1, 1, 1, 1, 1, 1],
+        [0, 1, 1, 1, 1, 0],
+        [0, 0, 0, 0, 0, 0]
         ]
       },
       4: {
@@ -2045,7 +2097,7 @@
         num: 5,
         level: 2,
         size: 6,
-        answerName: '宇宙人（インベーダー）',
+        answerName: '<ruby>宇宙<rt>うちゅう</rt></ruby>人（インベーダー）',
         grid: [
           [0, 1, 0, 0, 1, 0],
           [0, 1, 1, 1, 1, 0],
@@ -2158,7 +2210,7 @@
 
       const desc = document.getElementById('ruleDescText');
       if (rule === 1) {
-        desc.textContent = '白＝0、黒＝1 で左から1マスずつ並べます（数字を書き換えて復号もOK！）';
+        desc.innerHTML = '白＝0、黒＝1 で左から1マスずつ並べます（数字を書き<ruby>換<rt>か</rt></ruby>えて<ruby>復号<rt>ふくごう</rt></ruby>もOK！）';
       } else {
         desc.textContent = '白と黒のつながる「個数」を交互に書きます（必ず白の数から！黒始まりは先頭に0）';
       }
@@ -2177,12 +2229,16 @@
         pixelGrid = PIXEL_PRESETS[gridSize][name].map(row => [...row]);
       }
 
+      const curtainEl = document.getElementById('quizCurtain');
+      if (curtainEl.classList.contains('active')) {
+      curtainEl.classList.remove('active');
+      document.getElementById('toggleCurtainBtn').textContent = '🙈 絵をかくす（送信クイズ出題）';
+      }
       if (playSnd) playTone(523.25, 0.08);
       renderPixelTable();
       renderCodeRows();
-    }
-
-    // 解読クイズ状態のクリア（通常のお題・手動描画へ戻すとき）
+      }
+      // 解読クイズ状態のクリア（通常のお題・手動描画へ戻すとき）
     function clearDecodeQuizState() {
       activeDecodeQuizNum = null;
       document.querySelectorAll('.quiz-preset-btn').forEach(btn => btn.classList.remove('active'));
@@ -2204,14 +2260,13 @@
         btn.classList.toggle('active', Number(btn.dataset.quiz) === quizNum);
       });
 
-      // サイズとレベルを自動設定
+      // サイズとパターンを先にセットしてからレベル設定する
+      // （先にgridSizeだけ6にすると、旧5行のpixelGrid[5]を読んで例外になる）
       gridSize = quiz.size;
+      pixelGrid = quiz.grid.map(row => [...row]);
       document.getElementById('grid5Btn').classList.toggle('active', quiz.size === 5);
       document.getElementById('grid6Btn').classList.toggle('active', quiz.size === 6);
       setEncodingRule(quiz.level);
-
-      // パターンをセット
-      pixelGrid = quiz.grid.map(row => [...row]);
       renderPixelTable();
       renderCodeRows();
 
@@ -2248,37 +2303,7 @@
       showToast('キャンバスを白紙にもどしました！');
     }
 
-    function setEncodingRule(rule) {
-      encodingRule = rule;
-      document.getElementById('ruleLevel1Btn').classList.toggle('active', rule === 1);
-      document.getElementById('ruleLevel2Btn').classList.toggle('active', rule === 2);
-
-      const desc = document.getElementById('ruleDescText');
-      if (rule === 1) {
-        desc.textContent = '白＝0、黒＝1 で左から1マスずつ並べます（数字を書き換えて復号もOK！）';
-      } else {
-        desc.textContent = '白と黒のつながる「個数」を交互に書きます（必ず白の数から！黒始まりは先頭に0）';
-      }
-      renderCodeRows();
-    }
-
-    function applyPixelPreset(name, playSnd = true) {
-      if (name === 'clear') {
-        pixelGrid = Array.from({ length: gridSize }, () => Array(gridSize).fill(0));
-      } else if (name === 'random') {
-        pixelGrid = Array.from({ length: gridSize }, () =>
-          Array.from({ length: gridSize }, () => (Math.random() > 0.5 ? 1 : 0))
-        );
-      } else if (PIXEL_PRESETS[gridSize] && PIXEL_PRESETS[gridSize][name]) {
-        pixelGrid = PIXEL_PRESETS[gridSize][name].map(row => [...row]);
-      }
-
-      if (playSnd) playTone(523.25, 0.08);
-      renderPixelTable();
-      renderCodeRows();
-    }
-
-    function renderPixelTable() {
+function renderPixelTable() {
       const table = document.getElementById('pixelTable');
       const cellPx = gridSize === 6 ? 46 : 54;
       let html = '<thead><tr><th></th>';
@@ -2329,8 +2354,9 @@
     });
 
     function setPixelCell(r, c, val) {
-      if (pixelGrid[r][c] === val) return;
-      pixelGrid[r][c] = val;
+    if (pixelGrid[r][c] === val) return;
+    if (activeDecodeQuizNum !== null) clearDecodeQuizState();
+    pixelGrid[r][c] = val;
       renderPixelTable();
       renderCodeRows();
     }
@@ -2363,10 +2389,10 @@
       for (let r = 0; r < gridSize; r++) {
         let codeStr = '';
         if (encodingRule === 1) {
-          codeStr = pixelGrid[r].join(' ');
+          codeStr = (pixelGrid[r] || []).join(' ');
           totalNumbers += gridSize;
         } else {
-          const rle = encodeRunLength(pixelGrid[r]);
+          const rle = encodeRunLength(pixelGrid[r] || []);
           codeStr = rle.join(', ');
           totalNumbers += rle.length;
         }
@@ -2375,62 +2401,95 @@
           <div class="code-row-item">
             <span class="row-badge">${r + 1}行目</span>
             <input type="text" class="code-input" value="${codeStr}"
-                   data-row="${r}" aria-label="${r + 1}行目の送信データ"
-                   onchange="decodeRowInput(${r}, this.value)">
+            data-row="${r}" aria-label="${r + 1}行目の送信データ"
+            onchange="decodeRowInput(${r}, this.value)"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();decodeRowInput(${r}, this.value, true);}">
           </div>
         `;
       }
 
       container.innerHTML = html;
 
-      // データ量・圧縮効果表示
+      // データ量・圧縮効果表示（数字の個数ではなくビット数で比べる）
       const statsEl = document.getElementById('compressionStatsText');
+      const noteHtml = '<br><span style="font-size:0.85rem; font-weight:700;">※数字の個数だけでは比べられないよ。実際の送信量は<ruby>圧縮<rt>あっしゅく</rt></ruby>のしかたや形式で変わります。数字を書き<ruby>換<rt>か</rt></ruby>えてEnterで左の絵に反映！</span>';
       if (encodingRule === 1) {
-        statsEl.textContent = `送る数字の数：${totalNumbers} 個（${gridSize}×${gridSize}マスそのまま）`;
+      statsEl.innerHTML = `送る量：${totalNumbers}個の0/1 ＝ ${totalNumbers}ビット（${gridSize}×${gridSize}マスそのまま）` + noteHtml;
       } else {
-        const diff = rawTotal - totalNumbers;
-        const diffMsg = diff > 0 ? `（${diff}個も短くなった！圧縮成功！）` : '（白と黒が交互だと長くなることもあるよ）';
-        statsEl.textContent = `送る数字の数：${totalNumbers} 個 ${diffMsg}`;
+      // 個数は0〜6の7通りあるので、1個を表すのに3ビット（0〜7）必要という数え方の一例
+      const totalBits = totalNumbers * 3;
+      const diffBits = rawTotal - totalBits;
+      const diffMsg = diffBits > 0
+      ? `元の${rawTotal}ビットより${diffBits}ビット少ない！<ruby>圧縮<rt>あっしゅく</rt></ruby>成功！`
+      : (diffBits < 0
+      ? `元の${rawTotal}ビットより${-diffBits}ビット多い（小さい絵や白黒が交互だと増えることもあるよ）`
+      : `元の${rawTotal}ビットと同じ`);
+      statsEl.innerHTML = `送る量：数字${totalNumbers}個（1個＝3ビットで数えると${totalBits}ビット）${diffMsg}` + noteHtml;
       }
     }
 
     // 右側の数字入力欄を編集したとき、左側のピクセル絵に復号反映する
-    function decodeRowInput(rowIndex, inputText) {
-      const nums = inputText.trim().split(/[\s,、]+/).filter(s => s !== '').map(Number);
-      if (nums.some(isNaN)) {
-        showToast('数字だけを入力してね！');
-        renderCodeRows();
-        return;
-      }
-
-      const newRow = Array(gridSize).fill(0);
-
-      if (encodingRule === 1) {
-        // 0と1直結ルール：一桁ずつ分解も許可（例: "01110" でも "0 1 1 1 0" でもOK）
-        const flatBits = inputText.replace(/[^01]/g, '').split('').map(Number);
-        for (let c = 0; c < Math.min(gridSize, flatBits.length); c++) {
-          newRow[c] = flatBits[c];
-        }
-      } else {
-        // ランレングス圧縮ルール：白(0)と黒(1)を交互に展開
-        let col = 0;
-        let color = 0;
-        for (let i = 0; i < nums.length; i++) {
-          const run = Math.max(0, Math.floor(nums[i]));
-          for (let k = 0; k < run && col < gridSize; k++) {
-            newRow[col++] = color;
-          }
-          color = color === 0 ? 1 : 0;
-        }
-      }
-
-      pixelGrid[rowIndex] = newRow;
-      renderPixelTable();
-      renderCodeRows();
-      playTone(659.25, 0.08);
-    }
-
-    function toggleQuizCurtain() {
+    function focusCodeInput(rowIndex) {
+const el = document.querySelector(`.code-input[data-row="${rowIndex}"]`);
+if (el) {
+el.focus();
+el.setSelectionRange(el.value.length, el.value.length);
+}
+}
+// 右側の数字入力欄を編集したとき、左側のピクセル絵に復号反映する
+// ルールに合わない入力は黙って直さず、警告を出して元の数字に戻す
+function decodeRowInput(rowIndex, inputText, refocus = false) {
+const warn = (msg) => {
+showToast('⚠️ ' + msg);
+renderCodeRows();
+if (refocus) focusCodeInput(rowIndex);
+};
+const newRow = Array(gridSize).fill(0);
+if (encodingRule === 1) {
+// 0と1直結ルール：一桁ずつ分解も許可（例: "01110" でも "0 1 1 1 0" でもOK）
+const compact = inputText.replace(/[\s,、]/g, '');
+if (/[^01]/.test(compact)) {
+warn('レベル1は0と1だけ！「2」などの数字は使えないよ');
+return;
+}
+if (compact.length !== gridSize) {
+warn(`${gridSize}マス分、0と1を${gridSize}個入れてね（今は${compact.length}個）`);
+return;
+}
+for (let c = 0; c < gridSize; c++) newRow[c] = Number(compact[c]);
+} else {
+const tokens = inputText.trim().split(/[\s,、]+/).filter(t => t !== '');
+const nums = tokens.map(Number);
+if (tokens.length === 0 || nums.some(n => !Number.isInteger(n) || n < 0)) {
+warn('レベル2は0以上の整数だけ！マイナスや小数は使えないよ');
+return;
+}
+if (nums.some(n => n > gridSize)) {
+warn(`${gridSize}より大きい個数は1行に入らないよ`);
+return;
+}
+const sum = nums.reduce((a, b) => a + b, 0);
+if (sum !== gridSize) {
+warn(`白と黒の個数の合計が${gridSize}になるようにしてね（今の合計は${sum}）`);
+return;
+}
+let col = 0;
+let color = 0;
+for (let i = 0; i < nums.length; i++) {
+for (let k = 0; k < nums[i] && col < gridSize; k++) {
+newRow[col++] = color;
+}
+color = color === 0 ? 1 : 0;
+}
+}
+if (activeDecodeQuizNum !== null) clearDecodeQuizState();
+pixelGrid[rowIndex] = newRow;
+renderPixelTable();
+renderCodeRows();
+if (refocus) focusCodeInput(rowIndex);
+playTone(659.25, 0.08);
+}
+function toggleQuizCurtain() {
       const curtain = document.getElementById('quizCurtain');
       const btn = document.getElementById('toggleCurtainBtn');
       const ansBadge = document.getElementById('answerRevealBadge');
@@ -2444,7 +2503,7 @@
         btn.textContent = '🙈 絵をかくす（送信クイズ出題）';
         if (activeDecodeQuizNum && DECODE_QUIZ_PRESETS[activeDecodeQuizNum]) {
           const quiz = DECODE_QUIZ_PRESETS[activeDecodeQuizNum];
-          ansBadge.textContent = `🎉 正解：${quiz.answerName}`;
+          ansBadge.innerHTML = `🎉 正解：${quiz.answerName}`;
           ansBadge.classList.add('show');
         }
         playTone(783.99, 0.15);
@@ -2567,27 +2626,45 @@
     /* 16:9画面に全体が収まるよう自動フィット（Chromebook対応）。
        収まりきらない表示（「すべて表示」等）では縮小の下限を設け、その場合のみ縦スクロールを許可する。 */
     (function(){
-      var MIN_ZOOM=0.7, timer=null;
+      var MIN_ZOOM=0.7, timer=null, observer=null;
+      var OBS_OPTS={childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden']};
       function fit(){
         var b=document.body; if(!b) return;
+        /* 自分が書き換える style（zoom / overflow）を observer が拾って
+           fit→変更→fit… の無限ループにならないよう、実行中は切断する。
+           切断中の変更記録は破棄されるので、自己変更では再実行されない。 */
+        if(observer) observer.disconnect();
         b.style.zoom='';
         document.documentElement.style.overflow='';
         var h=document.documentElement.scrollHeight, w=document.documentElement.scrollWidth;
         var z=Math.min(1, window.innerHeight/h, window.innerWidth/w);
-        if(z>=0.999){ document.documentElement.style.overflow='hidden'; return; }
-        if(z<MIN_ZOOM){ b.style.zoom=MIN_ZOOM; document.documentElement.style.overflowY='auto'; return; }
-        b.style.zoom=(z*0.995);
-        if(document.documentElement.scrollHeight>window.innerHeight){
-          b.style.zoom=(z*0.995*window.innerHeight/document.documentElement.scrollHeight);
+        if(z>=0.999){
+          document.documentElement.style.overflow='hidden';
+        } else if(z<MIN_ZOOM){
+          b.style.zoom=MIN_ZOOM; document.documentElement.style.overflowY='auto';
+        } else {
+          b.style.zoom=(z*0.995);
+          if(document.documentElement.scrollHeight>window.innerHeight){
+            b.style.zoom=(z*0.995*window.innerHeight/document.documentElement.scrollHeight);
+          }
+          document.documentElement.style.overflow='hidden';
         }
-        document.documentElement.style.overflow='hidden';
+        if(observer) observer.observe(document.body,OBS_OPTS);
       }
-      function schedule(){ clearTimeout(timer); timer=setTimeout(fit,60); setTimeout(fit,420); }
+      function schedule(){ clearTimeout(timer); timer=setTimeout(fit,60); }
+      function onMutations(records){
+        /* タイマー表示・トーストの文字変化など、高さに影響しない変更では再フィットしない */
+        var relevant=records.some(function(r){
+          var t=(r.target.nodeType===1)?r.target:r.target.parentElement;
+          return !(t && t.closest && t.closest('#timerDisplay,#toastMsg'));
+        });
+        if(relevant) schedule();
+      }
       window.addEventListener('resize',schedule);
       window.addEventListener('load',schedule);
       document.addEventListener('click',schedule,true);
       document.addEventListener('input',schedule,true);
-      if(window.MutationObserver){ new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden']}); }
+      if(window.MutationObserver){ observer=new MutationObserver(onMutations); observer.observe(document.body,OBS_OPTS); }
       schedule();
     })();
   </script>

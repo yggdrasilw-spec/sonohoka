@@ -162,7 +162,7 @@
     .forecast-bar-bg { width: 100%; height: 15px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-bottom: 5px; }
     .forecast-bar-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
     .forecast-sub { font-size: 0.78rem; font-weight: 700; color: #78350f; margin-bottom: 3px; }
-    .forecast-msg { font-size: 0.86rem; font-weight: 800; color: #92400e; }
+    .forecast-msg { font-size: 0.86rem; font-weight: 800; color: #92400e; white-space: pre-line; line-height: 1.5; }
 
     .course-grid { display: flex; flex-direction: column; gap: 10px; flex: 1; }
     .course-btn {
@@ -178,7 +178,7 @@
     .course-sub { font-size: 0.82rem; font-weight: 700; color: var(--text-sub); margin-top: 2px; }
     .course-hint {
       font-size: 0.78rem; font-weight: 800; padding: 4px 10px; border-radius: 999px;
-      background: #f1f5f9; color: #334155; white-space: nowrap;
+      background: #f1f5f9; color: #334155; text-align: right; max-width: 46%;
     }
 
     /* =========================================================================
@@ -370,6 +370,12 @@
     .feedback-msg { font-size: 1rem; font-weight: 900; color: #d97706; min-height: 1.35em; }
 
     .choices-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .choice-btn { position: relative; }
+    .choice-key {
+      position: absolute; top: 5px; left: 7px; font-size: 0.72rem; font-weight: 900;
+      background: #e2e8f0; color: #475569; border-radius: 6px; padding: 1px 6px; line-height: 1.4;
+    }
+    .choice-btn:focus-visible { outline: 4px solid #f59e0b; outline-offset: 2px; }
     .choice-btn {
       padding: 14px 10px; font-size: 1.8rem; font-weight: 900; border-radius: var(--radius-md);
       background: #f8fafc; color: var(--text-main); border: 3px solid #94a3b8; box-shadow: 0 4px 0 #94a3b8;
@@ -386,13 +392,13 @@
     }
     .btn-kuku-toggle.open { background: #f59e0b; color: #fff; }
 
-    /* 全81問対応 九九表ドロワー */
+    /* 全81問対応 九九表（固定幅を常時確保：開閉でステージ・選択肢の位置/大きさを変えない） */
     .kuku-panel {
-      display: none; width: 350px; flex-shrink: 0; background: #fffbeb;
+      display: flex; visibility: hidden; width: 350px; flex-shrink: 0; background: #fffbeb;
       border: 3px solid #f59e0b; border-radius: var(--radius-lg); padding: 12px;
       flex-direction: column; gap: 8px; overflow: hidden;
     }
-    .kuku-panel.open { display: flex; }
+    .kuku-panel.open { visibility: visible; }
     .kuku-panel-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #fde68a; padding-bottom: 6px; flex-shrink: 0; }
     .kuku-panel-title { font-size: 1.02rem; font-weight: 900; color: #92400e; }
     .kuku-dan-tabs { display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; flex-shrink: 0; }
@@ -408,6 +414,7 @@
       padding: 6px 10px; background: #fff; border-radius: 8px; border: 2px solid #fde68a;
     }
     .kuku-row.highlight-dan { background: #fef9c3; border-color: #f59e0b; }
+    .kuku-row.current-q { background: #fde68a; border-color: #d97706; box-shadow: 0 0 0 2px #f59e0b; }
     .kuku-formula { font-size: 1.1rem; font-weight: 900; color: #1e293b; min-width: 90px; }
     .kuku-reading { font-size: 0.88rem; font-weight: 800; color: #b45309; text-align: right; }
 
@@ -458,7 +465,11 @@
       .dungeon-grid { grid-template-columns: repeat(2, 1fr); }
       .prep-layout { grid-template-columns: 1fr; }
       .battle-body { flex-direction: column; }
-      .kuku-panel { width: 100%; max-height: 36dvh; }
+      .kuku-panel {
+        position: fixed; right: 10px; top: 50%; transform: translateY(-50%);
+        width: min(92vw, 350px); height: min(92dvh, 640px); z-index: 90;
+        box-shadow: 0 18px 44px rgba(0,0,0,0.5);
+      }
       .hero-svg-box, .enemy-svg-box { width: 118px; height: 118px; }
       .question-text { font-size: 1.75rem; }
       .choice-btn { font-size: 1.5rem; padding: 12px 8px; }
@@ -505,6 +516,7 @@
         </div>
       </header>
       <div class="home-lead">すきな だんの ダンジョンを えらぼう！（九九ひょうを みながらでも だいじょうぶ！）</div>
+      <button id="btn-pending-chests" class="btn" style="display:none; background:#f59e0b; color:#fff; align-self:center;"></button>
       <div id="dungeon-grid" class="dungeon-grid"></div>
     </section>
 
@@ -533,7 +545,7 @@
 
           <div class="forecast-box">
             <div class="forecast-header">
-              <span>📊 いまの 実力よそく（ぜんぶ九九ひょうあり）</span>
+              <span>📊 いまの <ruby>実力<rt>じつりょく</rt></ruby>よそく（ぜんぶ九九ひょうあり）</span>
               <span id="forecast-pct" style="font-size: 1.12rem; color: #b45309;">0%</span>
             </div>
             <div class="forecast-bar-bg"><div id="forecast-bar-fill" class="forecast-bar-fill"></div></div>
@@ -865,10 +877,31 @@
     /* =========================================================================
        3. セーブデータ管理（旧データ安全マージ対応）
        ========================================================================= */
+    const ITEM_LV_MAX = 99;
+    // 未習漢字にふりがなを付ける（表示用）
+    const RUBY_WORDS = [
+      ["紋章", "もんしょう"], ["宝箱", "たからばこ"], ["解放", "かいほう"], ["最短", "さいたん"],
+      ["完走", "かんそう"], ["実力", "じつりょく"], ["聖剣", "せいけん"], ["魔剣", "まけん"],
+      ["王冠", "おうかん"], ["豪華", "ごうか"], ["属性魔法陣", "ぞくせいまほうじん"], ["宝石", "ほうせき"],
+      ["肩当て", "かたあて"], ["深海", "しんかい"], ["太陽", "たいよう"], ["紅蓮", "ぐれん"],
+      ["火種", "ひだね"], ["大樹", "たいじゅ"], ["翡翠", "ひすい"], ["木霊", "こだま"],
+      ["氷結", "ひょうけつ"], ["氷晶", "ひょうしょう"], ["雪花", "せっか"], ["雷光", "らいこう"],
+      ["稲妻", "いなずま"], ["闇夜", "やみよ"], ["紫紺", "しこん"], ["月影", "つきかげ"],
+      ["銀河", "ぎんが"], ["星屑", "ほしくず"], ["王者", "おうじゃ"], ["若葉", "わかば"],
+      ["星くず", "ほしくず"], ["剣", "けん"], ["石", "いし"], ["証", "あかし"]
+    ];
+    function rubyText(str) {
+      let out = String(str);
+      for (const [word, yomi] of RUBY_WORDS) {
+        out = out.split(word).join(`<ruby>${word}<rt>${yomi}</rt></ruby>`);
+      }
+      return out;
+    }
+
     function createDefaultSave() {
       const items = {};
       for (let d = 1; d <= 9; d++) items[d] = { weapon: 0, stone: 0, charm: 0 };
-      return { badges: [], items, bestBossTurns: {}, bestMaxDamage: {}, totalRuns: 0 };
+      return { badges: [], items, bestBossTurns: {}, bestMaxDamage: {}, totalRuns: 0, pendingChests: [] };
     }
 
     function loadSave() {
@@ -879,13 +912,14 @@
         const safe = createDefaultSave();
         if (parsed && typeof parsed === "object") {
           if (Array.isArray(parsed.badges)) {
-            safe.badges = parsed.badges.filter(n => Number.isInteger(n) && n >= 1 && n <= 9);
+            safe.badges = [...new Set(parsed.badges.filter(n => Number.isInteger(n) && n >= 1 && n <= 9))].slice(0, 9);
           }
           for (let d = 1; d <= 9; d++) {
             if (parsed.items && parsed.items[d]) {
-              safe.items[d].weapon = Math.max(0, Number(parsed.items[d].weapon) || 0);
-              safe.items[d].stone = Math.max(0, Number(parsed.items[d].stone) || 0);
-              safe.items[d].charm = Math.max(0, Number(parsed.items[d].charm) || 0);
+              for (const slot of ["weapon", "stone", "charm"]) {
+                const v = Number(parsed.items[d][slot]);
+                safe.items[d][slot] = Number.isFinite(v) ? Math.min(ITEM_LV_MAX, Math.max(0, Math.floor(v))) : 0;
+              }
             }
             if (parsed.bestBossTurns && Number.isInteger(parsed.bestBossTurns[d])) {
               const t = parsed.bestBossTurns[d];
@@ -893,10 +927,23 @@
             }
             const legacyMax = parsed.bestMaxDamage || parsed.bestFullPowerDmg;
             if (legacyMax && Number.isFinite(legacyMax[d]) && legacyMax[d] > 0) {
-              safe.bestMaxDamage[d] = Math.floor(legacyMax[d]);
+              safe.bestMaxDamage[d] = Math.min(999999, Math.floor(legacyMax[d]));
             }
           }
-          safe.totalRuns = Math.max(0, Number(parsed.totalRuns) || 0);
+          const runs = Number(parsed.totalRuns);
+          safe.totalRuns = Number.isFinite(runs) ? Math.min(1000000, Math.max(0, Math.floor(runs))) : 0;
+          if (Array.isArray(parsed.pendingChests)) {
+            safe.pendingChests = parsed.pendingChests.filter(ch =>
+              ch && Number.isInteger(ch.dan) && ch.dan >= 1 && ch.dan <= 9 &&
+              ["wood", "silver", "gold"].includes(ch.tier) &&
+              ["weapon", "stone", "charm"].includes(ch.slot) &&
+              Number.isInteger(ch.gain) && ch.gain >= 1 && ch.gain <= 3
+            ).slice(0, 20).map(ch => ({
+              dan: ch.dan, tier: ch.tier, slot: ch.slot, gain: ch.gain,
+              label: typeof ch.label === "string" ? ch.label : "たからばこ",
+              itemName: DUNGEONS[ch.dan].items[ch.slot]
+            }));
+          }
         }
         return safe;
       } catch (e) {
@@ -928,13 +975,27 @@
 
     function getWeaponAtkInfo(dan) {
       const lv = save.items[dan].weapon;
-      if (lv >= 1) return { atk: 10 + (lv * 6), isAssist: false, lv };
       let maxOther = 0;
       for (let d = 1; d <= 9; d++) {
         if (d !== dan && save.items[d].weapon > maxOther) maxOther = save.items[d].weapon;
       }
       const assistBonus = Math.min(12, maxOther * 2);
-      return { atk: 10 + assistBonus, isAssist: maxOther > 0, assistBonus, lv: 0 };
+      const ownAtk = lv >= 1 ? 10 + (lv * 6) : 10;
+      const assistAtk = 10 + assistBonus;
+      // 自段の武器を手に入れても他段おたすけ補正より弱くならない（大きい方を採用）
+      const atk = Math.max(ownAtk, assistAtk);
+      return { atk, ownAtk, assistAtk, isAssist: assistAtk > ownAtk, assistBonus, lv };
+    }
+    // ボスを倒すのに必要な武器Lvの目安（他の装備は今のままとして計算）
+    function recommendedWeaponLv(dan) {
+      const d = DUNGEONS[dan];
+      const cur = save.items[dan].weapon;
+      for (let lv = cur + 1; lv <= ITEM_LV_MAX; lv++) {
+        const atk = Math.max(10 + lv * 6, getWeaponAtkInfo(dan).assistAtk);
+        const dmg = Math.floor((getBaseAtk() + atk) * getStoneMult(dan)) * 9;
+        if (dmg >= d.bossHp) return lv;
+      }
+      return null;
     }
 
     function getStoneMult(dan) {
@@ -1027,6 +1088,13 @@
       document.getElementById("home-badges").textContent = `${save.badges.length}/9`;
       document.getElementById("home-items").textContent = `${getDiscoveredCount()}/27`;
       document.getElementById("home-runs").textContent = save.totalRuns;
+      const pendingBtn = document.getElementById("btn-pending-chests");
+      if (save.pendingChests.length > 0) {
+        pendingBtn.style.display = "";
+        pendingBtn.textContent = `🎁 あけてない たからばこが ${save.pendingChests.length}こ あるよ！ タップして あけよう`;
+      } else {
+        pendingBtn.style.display = "none";
+      }
 
       const grid = document.getElementById("dungeon-grid");
       grid.innerHTML = "";
@@ -1048,7 +1116,7 @@
             </div>
             <div class="dungeon-name">${d.nameKana}</div>
             <div class="dungeon-badges">
-              ${isCleared ? `<span class="cleared-stamp">🏅 クリア！${bestTurn ? ` 最短${bestTurn}ターン` : ""}</span>` : ""}
+              ${isCleared ? `<span class="cleared-stamp">🏅 クリア！ ${bestTurn ? `${rubyText("最短")}${bestTurn}ターン` : `${rubyText("最短")}きろくは まだ`}</span>` : ""}
               ${bestMax > 0 ? `<span class="fullpower-stamp">🔥 さいだい${bestMax}</span>` : ""}
             </div>
           </div>
@@ -1089,46 +1157,62 @@
       else if (sLv >= 1) gearTexts.push("💎 宝石の盾");
       if (cLv >= 3) gearTexts.push("👑 金の王冠＋豪華マント");
       else if (cLv >= 1) gearTexts.push("🧣 肩当て＋豪華マント");
-      document.getElementById("prep-hero-gear-summary").textContent = `いまのそうび：${gearTexts.join(" ／ ")}`;
+      document.getElementById("prep-hero-gear-summary").innerHTML = `いまのそうび：${rubyText(gearTexts.join(" ／ "))}`;
 
       document.getElementById("prep-equip-list").innerHTML = `
         <div class="equip-item">
           <div class="equip-icon" style="background:#fee2e2;">${renderAsset("items", `w${currentDan}`, renderItemIconSvg("weapon", d.color))}</div>
           <div class="equip-info">
-            <div class="equip-name"><span>${d.items.weapon}</span><span class="equip-lv ${wInfo.lv ? "" : "empty"}">${wInfo.lv ? "Lv." + wInfo.lv : "みしょじ"}</span></div>
-            <div class="equip-desc">${wInfo.lv ? `ぶきATK +${wInfo.atk}` : (wInfo.isAssist ? `基本ATK10＋他段おたすけ補正(+${wInfo.assistBonus})` : "きほんぶき こうげき力 +10（あつめるとアップ！）")}</div>
+            <div class="equip-name"><span>${rubyText(d.items.weapon)}</span><span class="equip-lv ${wInfo.lv ? "" : "empty"}">${wInfo.lv ? "Lv." + wInfo.lv : "みしょじ"}</span></div>
+            <div class="equip-desc">${wInfo.lv
+              ? (wInfo.isAssist ? `ぶきの力 +${wInfo.ownAtk}（他段おたすけで +${wInfo.atk} になってるよ）` : `ぶきの力 +${wInfo.atk}`)
+              : (wInfo.isAssist ? `きほんの力 +10＋他段おたすけ(+${wInfo.assistBonus})` : "きほんぶき こうげき力 +10（あつめるとアップ！）")}</div>
           </div>
         </div>
         <div class="equip-item">
           <div class="equip-icon" style="background:#e0f2fe;">${renderAsset("items", `s${currentDan}`, renderItemIconSvg("stone", d.color))}</div>
           <div class="equip-info">
-            <div class="equip-name"><span>${d.items.stone}</span><span class="equip-lv ${sLv ? "" : "empty"}">${sLv ? "Lv." + sLv : "みしょじ"}</span></div>
-            <div class="equip-desc">まほう石ばいりつ ×${getStoneMult(currentDan).toFixed(2)}</div>
+            <div class="equip-name"><span>${rubyText(d.items.stone)}</span><span class="equip-lv ${sLv ? "" : "empty"}">${sLv ? "Lv." + sLv : "みしょじ"}</span></div>
+            <div class="equip-desc">まほう${rubyText("石")}ばいりつ ×${getStoneMult(currentDan).toFixed(2)}（100ダメージが ${Math.round(100 * getStoneMult(currentDan))}くらいに なるよ）</div>
           </div>
         </div>
         <div class="equip-item">
           <div class="equip-icon" style="background:#fef3c7;">${renderAsset("items", `c${currentDan}`, renderItemIconSvg("charm", d.color))}</div>
           <div class="equip-info">
-            <div class="equip-name"><span>${d.items.charm}</span><span class="equip-lv ${cLv ? "" : "empty"}">${cLv ? "Lv." + cLv : "みしょじ"}</span></div>
-            <div class="equip-desc">ひらめきアタック（表なし1ぱつ）×${getHiramekiMult(currentDan).toFixed(2)}</div>
+            <div class="equip-name"><span>${rubyText(d.items.charm)}</span><span class="equip-lv ${cLv ? "" : "empty"}">${cLv ? "Lv." + cLv : "みしょじ"}</span></div>
+            <div class="equip-desc">ひらめきアタック（表なし1ぱつ）×${getHiramekiMult(currentDan).toFixed(2)}（100ダメージが ${Math.round(100 * getHiramekiMult(currentDan))}くらいに なるよ）</div>
           </div>
         </div>
       `;
 
       const anshin9 = calcDamage(currentDan, false) * 9;
       const hirameki9 = calcDamage(currentDan, true) * 9;
-      const rawPct = Math.round((anshin9 / d.bossHp) * 100);
-      const hiraPct = Math.round((hirameki9 / d.bossHp) * 100);
+      // 判定は丸め前の実数で行い、％表示は切り捨てて過大表示しない
+      const canWin = anshin9 >= d.bossHp;
+      const rawPct = Math.floor((anshin9 / d.bossHp) * 100);
+      const hiraPct = Math.floor((hirameki9 / d.bossHp) * 100);
+      const wari = (pct) => pct >= 100 ? "ボスHPぜんぶぶん" : `ボスHPの だいたい${Math.max(0, Math.floor(pct / 10))}わり`;
 
-      document.getElementById("forecast-pct").textContent = `${rawPct}% けずれる！`;
+      document.getElementById("forecast-pct").textContent = `${rawPct}%（${wari(rawPct)}）けずれる！`;
       const fill = document.getElementById("forecast-bar-fill");
-      fill.style.width = `${Math.min(100, rawPct)}%`;
-      fill.style.background = rawPct >= 100 ? "#10b981" : rawPct >= 75 ? "#f59e0b" : "#ef4444";
-      document.getElementById("forecast-sub").textContent = `（さんこう：ぜんもん ひらめきなら ${hiraPct}% / ${hirameki9}ダメージ）`;
-      document.getElementById("forecast-msg").textContent =
-        rawPct >= 100 ? "じゅんびOK！九九ひょうを みながらでも かてるよ！" :
-        rawPct >= 75 ? "いいかんじ！ひらめきが いくつか出れば かてるかも！" :
-        "まずは あがりみち などで そうびを あつめて パワーアップしよう！";
+      fill.style.width = `${Math.min(100, (anshin9 / d.bossHp) * 100)}%`;
+      fill.style.background = canWin ? "#10b981" : rawPct >= 75 ? "#f59e0b" : "#ef4444";
+      document.getElementById("forecast-sub").textContent = `（さんこう：ぜんもん ひらめきなら ${hiraPct}%（${wari(hiraPct)}）/ ${hirameki9}ダメージ）`;
+      let forecastMsg;
+      if (canWin) {
+        forecastMsg = "じゅんびOK！九九ひょうを みながらでも かてるよ！";
+      } else {
+        const shortPerHit = Math.ceil((d.bossHp - anshin9) / 9);
+        const recLv = recommendedWeaponLv(currentDan);
+        const recText = recLv !== null
+          ? `おすすめ：ぶきLv.${recLv}くらい（まほう石・お守りでもOK）まで そうびを あつめよう！`
+          : "おすすめ：そうびを たくさん あつめてから ちょうせんしよう！";
+        forecastMsg = (hirameki9 >= d.bossHp
+          ? "ひらめきが たくさん出れば かてるかも！でも まだ あんしんでは ないよ。"
+          : "いまの そうびでは ボスに かてないよ。")
+          + `\nあと1かい ${shortPerHit}ダメージ たりないよ。${recText}`;
+      }
+      document.getElementById("forecast-msg").textContent = forecastMsg;
 
       const isCleared = save.badges.includes(currentDan);
       const bestTurn = save.bestBossTurns[currentDan];
@@ -1136,14 +1220,14 @@
       const canFullPower = bestTurn === 1;
 
       const courses = [
-        { id: "up", title: "🚩 あがりみち", sub: "×1 → ×9 じゅんばんに すすむ", hint: "木70% / 銀25% / 金5%", cls: "" },
-        { id: "down", title: "🚩 さがりみち", sub: "×9 → ×1 ぎゃくに すすむ", hint: "木45% / 銀40% / 金15%", cls: "" },
-        { id: "maze", title: "🚩 めいろ", sub: "ランダム9もんに ちょうせん！", hint: "木20% / 銀50% / 金30%", cls: "" },
+        { id: "up", title: "🚩 あがりみち", sub: "×1 → ×9 じゅんばんに すすむ", hint: "木70%（10かいで7かいくらい）/ 銀25% / 金5%", cls: "" },
+        { id: "down", title: "🚩 さがりみち", sub: "×9 → ×1 ぎゃくに すすむ", hint: "木45%（10かいで4〜5かいくらい）/ 銀40% / 金15%", cls: "" },
+        { id: "maze", title: "🚩 めいろ", sub: "ランダム9もんに ちょうせん！", hint: "木20%（10かいで2かいくらい）/ 銀50% / 金30%", cls: "" },
         {
           id: "boss",
-          title: isCleared ? `👑 ボスのへや（うでだめし・最短${bestTurn || "-"}ターン）` : "👑 ボスのへや",
+          title: isCleared ? `👑 ボスのへや（うでだめし・最短${bestTurn || "きろくまだ"}ターン）` : "👑 ボスのへや",
           sub: isCleared ? "クリアずみのため たからばこなし。最短ターンきろくに ちょうせん！" : "初回クリアで 紋章＋宝箱×2！（9ターンいないに たおそう）",
-          hint: isCleared ? "うでだめし" : "銀50% / 金50% ×2",
+          hint: isCleared ? "うでだめし" : "銀50%（はんぶん）/ 金50% ×2",
           cls: "boss-course"
         }
       ];
@@ -1153,7 +1237,7 @@
       courses.forEach(c => {
         const btn = document.createElement("button");
         btn.className = `course-btn ${c.cls}`;
-        btn.innerHTML = `<div><div class="course-title">${c.title}</div><div class="course-sub">${c.sub}</div></div><span class="course-hint">${c.hint}</span>`;
+        btn.innerHTML = `<div><div class="course-title">${rubyText(c.title)}</div><div class="course-sub">${rubyText(c.sub)}</div></div><span class="course-hint">${c.hint}</span>`;
         btn.addEventListener("click", () => { currentCourseId = c.id; startBattle(currentDan, c.id); });
         grid.appendChild(btn);
       });
@@ -1164,7 +1248,7 @@
         fpBtn.innerHTML = `
           <div>
             <div class="course-title">🔥 ぜんりょくチャレンジ（さいだいダメージ記録）</div>
-            <div class="course-sub">9もん完走！HP0から げんかいとっぱ！ついげきラッシュ！（たからばこなし）</div>
+            <div class="course-sub">9もん${rubyText("完走")}！HP0から げんかいとっぱ！ついげきラッシュ！（たからばこなし）</div>
           </div>
           <span class="course-hint" style="background:#fef08a;color:#9a3412;">${bestMax > 0 ? `ベスト：${bestMax}` : "はつちょうせん！"}</span>
         `;
@@ -1172,7 +1256,7 @@
       } else {
         fpBtn.className = "course-btn locked-hint";
         fpBtn.disabled = true;
-        fpBtn.innerHTML = `<div><div class="course-title" style="font-size:0.95rem;">🔒 ぜんりょくチャレンジ</div><div class="course-sub">ボスを 1ターンで たおすと 解放されるよ！</div></div><span class="course-hint">みかいほう</span>`;
+        fpBtn.innerHTML = `<div><div class="course-title" style="font-size:0.95rem;">🔒 ぜんりょくチャレンジ</div><div class="course-sub">ボスを 1ターンで たおすと ${rubyText("解放")}されるよ！</div></div><span class="course-hint">みかいほう</span>`;
       }
       grid.appendChild(fpBtn);
     }
@@ -1198,10 +1282,10 @@
 
       const list = document.getElementById("kuku-list");
       list.innerHTML = "";
-      const isCurrentBattleDan = battle && danToShow === battle.dan;
+      const currentM = (battle && danToShow === battle.dan) ? battle.questions[battle.index] : null;
       for (let m = 1; m <= 9; m++) {
         const row = document.createElement("div");
-        row.className = "kuku-row" + (isCurrentBattleDan ? " highlight-dan" : "");
+        row.className = "kuku-row" + (m === currentM ? " current-q" : "");
         row.innerHTML = `<span class="kuku-formula">${danToShow} × ${m} = ${danToShow * m}</span><span class="kuku-reading">${KUKU_READINGS[danToShow][m - 1]}</span>`;
         list.appendChild(row);
       }
@@ -1324,10 +1408,11 @@
 
       const grid = document.getElementById("choices-grid");
       grid.innerHTML = "";
-      choices.forEach(val => {
+      choices.forEach((val, i) => {
         const btn = document.createElement("button");
         btn.className = "choice-btn";
-        btn.textContent = val;
+        btn.dataset.idx = i;
+        btn.innerHTML = `<span class="choice-key">${i + 1}</span>${val}`;
         btn.addEventListener("click", () => handleChoice(btn, val, ans));
         grid.appendChild(btn);
       });
@@ -1347,7 +1432,11 @@
         battle.missedThisQ = true;
         btn.classList.add("wrong");
         btn.disabled = true;
-        document.getElementById("feedback-msg").textContent = "おしい！もういちど！（九九ひょうを みても いいよ）";
+        // となり合う答え（差が1段ぶん）のときだけ「おしい」、遠いときは中立な文言
+        const isNear = Math.abs(selected - correct) <= battle.dan;
+        document.getElementById("feedback-msg").textContent = isNear
+          ? "おしい！もういちど！（九九ひょうを みても いいよ）"
+          : "ちがうみたい。もういちど かんがえてみよう！（九九ひょうを みても いいよ）";
         return;
       }
 
@@ -1487,9 +1576,9 @@
           recordMsg = `きろく：${turnsUsed}ターンで げきは！`;
         } else if (!prevTurn || turnsUsed < prevTurn) {
           save.bestBossTurns[b.dan] = turnsUsed;
-          recordMsg = `🏆 最短ターン新きろく！（${prevTurn ? prevTurn + "→" : ""}${turnsUsed}ターン）`;
+          recordMsg = `🏆 ${rubyText("最短")}ターン新きろく！（${prevTurn ? prevTurn + "→" : ""}${turnsUsed}ターン）`;
         } else {
-          recordMsg = `${turnsUsed}ターンで げきは！（最短きろく：${prevTurn}ターン）`;
+          recordMsg = `${turnsUsed}ターンで げきは！（${rubyText("最短")}きろく：${prevTurn}ターン）`;
         }
       }
 
@@ -1497,13 +1586,14 @@
       if (b.isFullPower) chestCount = 0;
       else if (b.isBoss) chestCount = wasCleared ? 0 : (bossDefeated ? 2 : 1);
 
+      // 宝箱は開封するまで付与しない。未開封のまま保存し、リロード後もホームから開けられる。
       const chests = [];
       for (let i = 0; i < chestCount; i++) {
         const t = rollChestTier(b.courseId, bossDefeated);
         const slot = rollItemSlot(b.dan);
-        const beforeLv = save.items[b.dan][slot];
-        save.items[b.dan][slot] = beforeLv + t.gain;
-        chests.push({ ...t, slot, itemName: d.items[slot], beforeLv, afterLv: beforeLv + t.gain, opened: false });
+        const entry = { dan: b.dan, tier: t.tier, label: t.label, gain: t.gain, slot, itemName: d.items[slot] };
+        save.pendingChests.push(entry);
+        chests.push(entry);
       }
       persistSave();
 
@@ -1518,12 +1608,22 @@
           banner.style.background = "linear-gradient(135deg,#f59e0b,#ef4444)";
           banner.textContent = `🎉 ボスげきは！ ${d.bossName}を たおした！`;
           submsg.innerHTML = gotNewBadge
-            ? `🏅 「${d.dan}のだんの 紋章」を てにいれた！<br><span style="color:#d97706;">${recordMsg}</span>`
+            ? `🏅 「${d.dan}のだんの ${rubyText("紋章")}」を てにいれた！<br><span style="color:#d97706;">${recordMsg}</span>`
             : `<span style="color:#d97706;">${recordMsg}</span>`;
         } else {
           banner.style.background = "linear-gradient(135deg,#3b82f6,#6366f1)";
-          banner.textContent = "ボスは にげだした！あとすこし！";
-          submsg.textContent = wasCleared ? "うでだめしのため たからばこは ありません。" : "よく がんばったね！さんかしょうの たからばこを どうぞ！";
+          // 残HP割合に応じた正直な文言
+          const remainRatio = b.bossMaxHp > 0 ? b.bossHp / b.bossMaxHp : 0;
+          banner.textContent =
+            remainRatio <= 0.15 ? `ボスは にげだした！あとすこしだった！（のこりHP ${b.bossHp}）` :
+            remainRatio <= 0.4 ? `ボスは にげだした！もうすこしで たおせそうだった！（のこりHP ${b.bossHp}）` :
+            remainRatio <= 0.7 ? `ボスは にげだした！まだ HPが ${b.bossHp} のこってるよ` :
+            `ボスは まだ げんきいっぱい！（のこりHP ${b.bossHp} / ${b.bossMaxHp}）`;
+          submsg.textContent = wasCleared
+            ? "うでだめしのため たからばこは ありません。"
+            : (remainRatio > 0.4
+              ? "そうびを あつめて パワーアップしてから また ちょうせんしよう！さんかしょうの たからばこを どうぞ！"
+              : "よく がんばったね！さんかしょうの たからばこを どうぞ！");
         }
       } else {
         banner.style.background = `linear-gradient(135deg,${d.color},#0f172a)`;
@@ -1536,49 +1636,67 @@
         <div class="result-stat-box"><div class="result-stat-label">⚡ ひらめき</div><div class="result-stat-val">${b.hiramekiCount} / ${turnsUsed} かい</div></div>
       `;
 
+      renderChestArea(chests);
+      showScreen("screen-result");
+    }
+
+    // 宝箱表示（開封時に付与・保存。開封前でも戻れるようボタンは常時表示）
+    function renderChestArea(chests) {
       const chestTitle = document.getElementById("result-chest-title");
       const chestArea = document.getElementById("chest-area");
       const actions = document.getElementById("result-actions");
       chestArea.innerHTML = "";
-
+      actions.style.display = "flex";
       if (chests.length === 0) {
         chestTitle.style.display = "none";
         chestArea.style.display = "none";
-        actions.style.display = "flex";
-      } else {
-        chestTitle.style.display = "block";
-        chestArea.style.display = "flex";
-        actions.style.display = "none";
-        let openedCount = 0;
-
-        chests.forEach(ch => {
-          const card = document.createElement("div");
-          card.className = "chest-card";
-          const btn = document.createElement("button");
-          btn.className = "chest-btn";
-          btn.innerHTML = `${renderChestSvg(ch.tier, false)}<div style="font-weight:900;">${ch.label}</div><div class="chest-tap-hint">タップして あける！</div>`;
-          btn.addEventListener("click", () => {
-            if (ch.opened) return;
-            ch.opened = true;
-            openedCount++;
-            const isNew = ch.beforeLv === 0;
-            const slotPrefix = ch.slot === "weapon" ? "w" : ch.slot === "stone" ? "s" : "c";
-            card.innerHTML = `
-              <div class="reward-reveal">
-                ${renderChestSvg(ch.tier, true)}
-                <span class="reward-tag ${isNew ? "new" : "up"}">${isNew ? "NEW! てにいれた！" : "パワーアップ！"}</span>
-                <div style="margin:2px 0;">${renderAsset("items", `${slotPrefix}${b.dan}`, renderItemIconSvg(ch.slot, d.color))}</div>
-                <div style="font-size:1.12rem;font-weight:900;">${ch.itemName}</div>
-                <div style="font-size:0.96rem;font-weight:800;color:#059669;">${isNew ? `Lv.${ch.afterLv} になった！` : `Lv.${ch.beforeLv} → Lv.${ch.afterLv} (+${ch.gain})`}</div>
-              </div>
-            `;
-            if (openedCount === chests.length) actions.style.display = "flex";
-          });
-          card.appendChild(btn);
-          chestArea.appendChild(card);
-        });
+        return;
       }
+      chestTitle.style.display = "block";
+      chestTitle.innerHTML = `🎁 ${rubyText("宝箱")}を タップして あけよう！（あとで ホームからも あけられるよ）`;
+      chestArea.style.display = "flex";
+      chests.forEach(entry => {
+        const d = DUNGEONS[entry.dan];
+        const card = document.createElement("div");
+        card.className = "chest-card";
+        const btn = document.createElement("button");
+        btn.className = "chest-btn";
+        btn.innerHTML = `${renderChestSvg(entry.tier, false)}<div style="font-weight:900;">${entry.label}</div><div class="chest-tap-hint">タップして あける！</div>`;
+        btn.addEventListener("click", () => {
+          const idx = save.pendingChests.indexOf(entry);
+          if (idx === -1) return; // 開封ずみ
+          save.pendingChests.splice(idx, 1);
+          const beforeLv = save.items[entry.dan][entry.slot];
+          const afterLv = Math.min(ITEM_LV_MAX, beforeLv + entry.gain);
+          save.items[entry.dan][entry.slot] = afterLv;
+          persistSave();
+          const isNew = beforeLv === 0;
+          const slotPrefix = entry.slot === "weapon" ? "w" : entry.slot === "stone" ? "s" : "c";
+          card.innerHTML = `
+            <div class="reward-reveal">
+              ${renderChestSvg(entry.tier, true)}
+              <span class="reward-tag ${isNew ? "new" : "up"}">${isNew ? "NEW! てにいれた！" : "パワーアップ！"}</span>
+              <div style="margin:2px 0;">${renderAsset("items", `${slotPrefix}${entry.dan}`, renderItemIconSvg(entry.slot, d.color))}</div>
+              <div style="font-size:1.12rem;font-weight:900;">${rubyText(entry.itemName)}</div>
+              <div style="font-size:0.96rem;font-weight:800;color:#059669;">${isNew ? `Lv.${afterLv} になった！` : `Lv.${beforeLv} → Lv.${afterLv} (+${afterLv - beforeLv})`}</div>
+            </div>
+          `;
+        });
+        card.appendChild(btn);
+        chestArea.appendChild(card);
+      });
+    }
 
+    // ホームから未開封の宝箱を開ける
+    function openPendingChests() {
+      if (save.pendingChests.length === 0) return;
+      currentDan = save.pendingChests[0].dan;
+      const banner = document.getElementById("result-banner");
+      banner.style.background = "linear-gradient(135deg,#f59e0b,#d97706)";
+      banner.innerHTML = `🎁 ${rubyText("宝箱")}を あけよう！`;
+      document.getElementById("result-submsg").textContent = "まえに もらった たからばこだよ。";
+      document.getElementById("result-stats").innerHTML = "";
+      renderChestArea([...save.pendingChests]);
       showScreen("screen-result");
     }
 
@@ -1586,6 +1704,7 @@
        10. イベントリスナー設定
        ========================================================================= */
     document.getElementById("btn-back-home").addEventListener("click", () => { renderHome(); showScreen("screen-home"); });
+    document.getElementById("btn-pending-chests").addEventListener("click", openPendingChests);
     document.getElementById("btn-quit-battle").addEventListener("click", () => { renderPrep(); showScreen("screen-prep"); });
     document.getElementById("btn-kuku-toggle").addEventListener("click", () => setKukuOpen(!document.getElementById("kuku-panel").classList.contains("open")));
     document.getElementById("btn-kuku-close").addEventListener("click", () => setKukuOpen(false));
@@ -1597,7 +1716,7 @@
     document.getElementById("btn-open-reset").addEventListener("click", () => {
       resetStep = 1;
       document.getElementById("modal-reset-title").textContent = "ほんとうに データを けしますか？";
-      document.getElementById("modal-reset-desc").textContent = "あつめた アイテムや もんしょうが さいしょからに なります。";
+      document.getElementById("modal-reset-desc").textContent = "あつめた アイテムや もんしょう（紋章）が さいしょからに なります。";
       document.getElementById("btn-reset-confirm").textContent = "つぎへ";
       modalReset.classList.add("open");
     });
@@ -1614,6 +1733,48 @@
         modalReset.classList.remove("open");
         resetStep = 0;
         renderHome();
+      }
+    });
+
+    // キーボード操作：数字キー1-4で選択、矢印で移動、Enterで決定、Escで九九ひょうを閉じる
+    window.addEventListener("keydown", (e) => {
+      if (document.getElementById("modal-reset").classList.contains("open")) {
+        if (e.key === "Escape") { document.getElementById("modal-reset").classList.remove("open"); resetStep = 0; }
+        return;
+      }
+      const battleActive = document.getElementById("screen-battle").classList.contains("active");
+      if (!battleActive) return;
+      if (e.key === "Escape") {
+        if (document.getElementById("kuku-panel").classList.contains("open")) setKukuOpen(false);
+        return;
+      }
+      const btns = [...document.querySelectorAll("#choices-grid .choice-btn")];
+      if (btns.length === 0) return;
+      const digit = e.key.replace(/[１-４]/g, ch => String(ch.charCodeAt(0) - 0xFF10));
+      if (/^[1-4]$/.test(digit)) {
+        e.preventDefault();
+        const btn = btns[Number(digit) - 1];
+        if (btn && !btn.disabled) btn.click();
+        return;
+      }
+      const curIdx = btns.indexOf(document.activeElement);
+      const move = (delta) => {
+        e.preventDefault();
+        let idx = curIdx === -1 ? 0 : (curIdx + delta + btns.length) % btns.length;
+        // 無効化された選択肢は飛ばす
+        for (let i = 0; i < btns.length && btns[idx].disabled; i++) {
+          idx = (idx + (delta >= 0 ? 1 : -1) + btns.length) % btns.length;
+        }
+        btns[idx].focus();
+      };
+      if (e.key === "ArrowRight") move(1);
+      else if (e.key === "ArrowLeft") move(-1);
+      else if (e.key === "ArrowDown") move(2);
+      else if (e.key === "ArrowUp") move(-2);
+      else if (e.key === "Enter") {
+        e.preventDefault();
+        if (curIdx >= 0 && !btns[curIdx].disabled) btns[curIdx].click();
+        else { const first = btns.find(b => !b.disabled); if (first) first.focus(); }
       }
     });
 
