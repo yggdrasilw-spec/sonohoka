@@ -1363,9 +1363,7 @@ const AnimEngine = {
       from: { ...c },
       to: next,
       arc: opts.arc ?? 0,
-      shake: opts.shake ?? 0,
-      bounceX: opts.bounceX ?? 0,
-      bounceY: opts.bounceY ?? 0,
+      pulse: opts.pulse ?? 0,
       highlight: !!opts.highlight,
       ease: opts.ease === 'inOut' ? easeInOutQuad : easeOutCubic
     };
@@ -1421,16 +1419,20 @@ const AnimEngine = {
 
         let drawX = c.x, drawY = c.y;
         if (a.arc) drawY -= Math.sin(Math.PI * rawT) * a.arc;
-        if (a.shake) drawX += Math.sin(rawT * Math.PI * 5) * a.shake * (1 - rawT);
-        if (a.bounceX) drawX += Math.sin(rawT * Math.PI * 2.5) * a.bounceX * (1 - rawT);
-        if (a.bounceY) drawY -= Math.abs(Math.sin(rawT * Math.PI * 2)) * a.bounceY * (1 - rawT);
+        // 強調は位置をずらさず、その場で膨らんで光る（旧・揺れ演出の置換）
+        let drawScale = c.scale;
+        if (a.pulse) {
+          const swell = Math.sin(Math.PI * rawT);
+          drawScale = c.scale * (1 + swell * 0.022 * a.pulse);
+          entry.node.style.filter = `drop-shadow(0 0 ${4 + swell * 6}px rgba(245, 158, 11, 0.95)) brightness(${1 + swell * 0.12})`;
+        }
 
-        this.apply(entry.node, { ...c, x: drawX, y: drawY });
+        this.apply(entry.node, { ...c, x: drawX, y: drawY, scale: drawScale });
 
         if (rawT < 1) active = true;
         else {
           entry.anim = null;
-          if (a.highlight) this.setHighlight(key, false);
+          if (a.highlight || a.pulse) this.setHighlight(key, false);
         }
       }
 
@@ -1858,7 +1860,7 @@ function buildConcreteScene(p, container) {
           const pp = pearPoolPos(i);
           const isRemFocus = (step === 8 && prevStep !== 8 && i >= 28);
           AnimEngine.to(`pear_${i}`, { x: pp.x, y: pp.y, scale: (showRem && !showDone && i >= 28) ? 1.08 : 0.85 }, {
-            duration: 420, arc: 28, shake: isRemFocus ? 5 : 0, highlight: isRemFocus, force: isRemFocus
+            duration: 420, arc: 28, pulse: isRemFocus ? 5 : 0, highlight: isRemFocus, force: isRemFocus
           });
         }
       }
@@ -1917,7 +1919,7 @@ function buildConcreteScene(p, container) {
           const kp = kidPoolPos(i);
           const isRemFocus = (step === 5 && prevStep !== 5 && i >= 24);
           AnimEngine.to(`kid_${i}`, { x: kp.x, y: kp.y, scale: (showRem && !showDone && i >= 24) ? 1.05 : 0.82 }, {
-            duration: 420, arc: 26, shake: isRemFocus ? 5 : 0, highlight: isRemFocus, force: isRemFocus
+            duration: 420, arc: 26, pulse: isRemFocus ? 5 : 0, highlight: isRemFocus, force: isRemFocus
           });
         }
       }
@@ -2160,7 +2162,7 @@ function buildConcreteScene(p, container) {
           const cp = cargoPoolPos(i);
           const isRemFocus = (step === 6 && prevStep !== 6 && i === 10);
           AnimEngine.to(`cargo_${i}`, { x: cp.x, y: cp.y, scale: (showRem && !showDone && i === 10) ? 1.12 : 1 }, {
-            duration: 360, shake: isRemFocus ? 6 : 0, highlight: isRemFocus, force: isRemFocus
+            duration: 360, pulse: isRemFocus ? 6 : 0, highlight: isRemFocus, force: isRemFocus
           });
         }
       }
@@ -2296,7 +2298,7 @@ function buildConcreteScene(p, container) {
         const bp = bagPos(b);
         const on = b < filled || (b === 7 && showDone);
         AnimEngine.to(`bag_${b}`, { x: on ? bp.x : bp.x + 60, y: bp.y, opacity: on ? 1 : 0 }, {
-          duration: 380, shake: (b === 7 && showDone && prevStep !== 9) ? 7 : 0
+          duration: 380, pulse: (b === 7 && showDone && prevStep !== 9) ? 7 : 0
         });
       }
       for (let i = 0; i < 23; i++) {
@@ -2307,13 +2309,13 @@ function buildConcreteScene(p, container) {
           const bp = bagPos(bIdx);
           AnimEngine.to(`jelly_${i}`, { x: bp.x + 42 + slot * 56, y: bp.y + 35, scale: 1.0 }, {
             duration: 500, delay: slot * 105, arc: 44, highlight: bIdx === activeBag,
-            shake: (bIdx === 7 && showDone && prevStep !== 9) ? 6 : 0
+            pulse: (bIdx === 7 && showDone && prevStep !== 9) ? 6 : 0
           });
         } else {
           const jp = jellyPoolPos(i);
           const isRemFocus = (step === 8 && prevStep !== 8 && i >= 21);
           AnimEngine.to(`jelly_${i}`, { x: jp.x, y: jp.y, scale: (showRem && !showDone && i >= 21) ? 1.12 : 0.9 }, {
-            duration: 420, arc: 28, shake: isRemFocus ? 5 : 0, highlight: isRemFocus, force: isRemFocus
+            duration: 420, arc: 28, pulse: isRemFocus ? 5 : 0, highlight: isRemFocus, force: isRemFocus
           });
         }
       }
@@ -2359,7 +2361,7 @@ function buildConcreteScene(p, container) {
         const pp = pizzaPos(pz);
         const on = pz < filled || (pz === 6 && showDone);
         AnimEngine.to(`pizza_${pz}`, { x: on ? pp.x : pp.x + 60, y: pp.y, opacity: on ? 1 : 0 }, {
-          duration: 380, shake: (pz === 6 && showDone && prevStep !== 8) ? 7 : 0
+          duration: 380, pulse: (pz === 6 && showDone && prevStep !== 8) ? 7 : 0
         });
       }
       for (let i = 0; i < 45; i++) {
@@ -2371,13 +2373,13 @@ function buildConcreteScene(p, container) {
           const [ox, oy] = tOffsets[slot];
           AnimEngine.to(`tom_${i}`, { x: pp.x + ox, y: pp.y + oy, scale: 0.85 }, {
             duration: 460, delay: slot * 70, arc: 40, highlight: pz === activePz,
-            shake: (pz === 6 && showDone && prevStep !== 8) ? 6 : 0
+            pulse: (pz === 6 && showDone && prevStep !== 8) ? 6 : 0
           });
         } else {
           const tp = tomPoolPos(i);
           const isRemFocus = (step === 7 && prevStep !== 7 && i >= 42);
           AnimEngine.to(`tom_${i}`, { x: tp.x, y: tp.y, scale: (showRem && !showDone && i >= 42) ? 1.15 : 0.9 }, {
-            duration: 400, arc: 24, shake: isRemFocus ? 5 : 0, highlight: isRemFocus, force: isRemFocus
+            duration: 400, arc: 24, pulse: isRemFocus ? 5 : 0, highlight: isRemFocus, force: isRemFocus
           });
         }
       }
@@ -2441,10 +2443,10 @@ function buildConcreteScene(p, container) {
         if (c < filled) {
           AnimEngine.to(`coin_${c}`, { x: 382, y: 62, opacity: 0 }, { duration: 420, arc: 34, highlight: c === activeIdx });
         } else if (c === 8 && showDone && prevStep !== 10) {
-          AnimEngine.to(`coin_${c}`, { x: cp.x, y: cp.y, opacity: 1 }, { duration: 580, bounceX: 68, highlight: true, force: true });
+          AnimEngine.to(`coin_${c}`, { x: cp.x, y: cp.y, opacity: 1 }, { duration: 580, pulse: 8, highlight: true, force: true });
         } else {
           const isRemFocus = (step === 9 && prevStep !== 9 && c === 8);
-          AnimEngine.to(`coin_${c}`, { x: cp.x, y: cp.y, opacity: 1 }, { duration: 380, shake: isRemFocus ? 5 : 0, highlight: isRemFocus, force: isRemFocus });
+          AnimEngine.to(`coin_${c}`, { x: cp.x, y: cp.y, opacity: 1 }, { duration: 380, pulse: isRemFocus ? 5 : 0, highlight: isRemFocus, force: isRemFocus });
         }
       }
       for (let r = 0; r < 9; r++) {
@@ -2454,7 +2456,7 @@ function buildConcreteScene(p, container) {
           AnimEngine.to(`ramune_${r}`, { x: bp.x, y: bp.y, scale: 1.05 }, { duration: 500, delay: 90, arc: 48, highlight: r === activeIdx });
         } else {
           const isBadFocus = (r === 8 && showDone && prevStep !== 10);
-          AnimEngine.to(`ramune_${r}`, { x: sp.x, y: sp.y, scale: 0.9 }, { duration: 420, shake: isBadFocus ? 6 : 0, force: isBadFocus });
+          AnimEngine.to(`ramune_${r}`, { x: sp.x, y: sp.y, scale: 0.9 }, { duration: 420, pulse: isBadFocus ? 6 : 0, force: isBadFocus });
         }
       }
       AnimEngine.to('nobuy', { x: 785, y: 188, opacity: showDone ? 1 : 0 }, { duration: 380 });
@@ -2521,7 +2523,7 @@ function buildConcreteScene(p, container) {
           const isHitNow = prevStep !== 9;
           if (isHitNow) playSfx('hit');
           AnimEngine.to(`book_${b}`, { x: shelfX + 2 + 7 * 100, y: shelfY + 12, scale: 1.0 }, {
-            duration: 620, bounceY: isHitNow ? 36 : 0, shake: isHitNow ? 8 : 0, highlight: isHitNow, force: isHitNow
+            duration: 620, pulse: isHitNow ? 8 : 0, highlight: isHitNow, force: isHitNow
           });
         } else {
           const bp = bookPoolPos(b);
@@ -2594,7 +2596,7 @@ function buildConcreteScene(p, container) {
           const kp = kidPoolPos(i);
           const isRemFocus = (step === 7 && prevStep !== 7 && i >= 24);
           AnimEngine.to(`kid_${i}`, { x: kp.x, y: kp.y, scale: (showRem && !showDone && i >= 24) ? 1.08 : 0.78 }, {
-            duration: 420, arc: 24, shake: isRemFocus ? 6 : 0, highlight: isRemFocus, force: isRemFocus
+            duration: 420, arc: 24, pulse: isRemFocus ? 6 : 0, highlight: isRemFocus, force: isRemFocus
           });
         }
       }
@@ -2779,10 +2781,10 @@ function buildConcreteScene(p, container) {
             duration: 500, arc: cut ? 32 : 0, highlight: i === step - 1
           });
         } else {
-          AnimEngine.to(`rslot_6`, { opacity: showDone ? 1 : 0 }, { duration: 360, shake: (showDone && prevStep !== 8) ? 7 : 0 });
+          AnimEngine.to(`rslot_6`, { opacity: showDone ? 1 : 0 }, { duration: 360, pulse: (showDone && prevStep !== 8) ? 7 : 0 });
           const isRemFocus = (step === 7 && prevStep !== 7);
           AnimEngine.to(`rib_6`, { x: showDone ? sp.x + 38 : startX + 24 * mPx, y: showDone ? sp.y + 12 : 40 }, {
-            duration: 520, arc: showDone ? 30 : 0, shake: (isRemFocus || (showDone && prevStep !== 8)) ? 6 : 0, highlight: isRemFocus || (showDone && prevStep !== 8), force: isRemFocus
+            duration: 520, arc: showDone ? 30 : 0, pulse: (isRemFocus || (showDone && prevStep !== 8)) ? 6 : 0, highlight: isRemFocus || (showDone && prevStep !== 8), force: isRemFocus
           });
         }
       }
@@ -2833,7 +2835,7 @@ function buildConcreteScene(p, container) {
         const cp = carPos(c);
         const on = c < filled || (c === 4 && showDone);
         AnimEngine.to(`car_${c}`, { x: on ? cp.x : cp.x + 50, y: cp.y, opacity: on ? 1 : 0 }, {
-          duration: 380, shake: (c === 4 && showDone && prevStep !== 6) ? 7 : 0
+          duration: 380, pulse: (c === 4 && showDone && prevStep !== 6) ? 7 : 0
         });
       }
       for (let i = 0; i < 19; i++) {
@@ -2845,13 +2847,13 @@ function buildConcreteScene(p, container) {
           const [ox, oy] = wheelOffsets[slot];
           AnimEngine.to(`tire_${i}`, { x: cp.x + ox, y: cp.y + oy, scale: 1.0 }, {
             duration: 480, delay: slot * 90, arc: 36, highlight: cIdx === activeCar,
-            shake: (cIdx === 4 && showDone && prevStep !== 6) ? 6 : 0
+            pulse: (cIdx === 4 && showDone && prevStep !== 6) ? 6 : 0
           });
         } else {
           const tp = tirePoolPos(i);
           const isRemFocus = (step === 5 && prevStep !== 5 && i >= 16);
           AnimEngine.to(`tire_${i}`, { x: tp.x, y: tp.y, scale: (showRem && !showDone && i >= 16) ? 1.15 : 0.95 }, {
-            duration: 400, arc: 24, shake: isRemFocus ? 6 : 0, highlight: isRemFocus, force: isRemFocus
+            duration: 400, arc: 24, pulse: isRemFocus ? 6 : 0, highlight: isRemFocus, force: isRemFocus
           });
         }
       }
@@ -2917,7 +2919,7 @@ function buildConcreteScene(p, container) {
           const kp = kidPoolPos(i);
           const isRemFocus = (step === 6 && prevStep !== 6 && i >= 20);
           AnimEngine.to(`kid_${i}`, { x: kp.x, y: kp.y, scale: (showRem && i >= 20) ? 1.15 : 0.85, opacity: 1 }, {
-            duration: 420, shake: isRemFocus ? 6 : 0, highlight: isRemFocus || showDone, force: isRemFocus
+            duration: 420, pulse: isRemFocus ? 6 : 0, highlight: isRemFocus || showDone, force: isRemFocus
           });
         }
       }
@@ -2990,7 +2992,7 @@ function buildConcreteScene(p, container) {
           const dp = donPoolPos(i);
           const isRemFocus = (step === 5 && prevStep !== 5 && i >= 24);
           AnimEngine.to(`don_${i}`, { x: dp.x, y: dp.y, scale: (showRem && !showDone && i >= 24) ? 1.15 : 0.85 }, {
-            duration: 400, shake: isRemFocus ? 6 : 0, highlight: isRemFocus, force: isRemFocus
+            duration: 400, pulse: isRemFocus ? 6 : 0, highlight: isRemFocus, force: isRemFocus
           });
         }
       }
@@ -3137,7 +3139,7 @@ function buildConcreteScene(p, container) {
         } else {
           const isRemFocus = (step === 8 && prevStep !== 8 && i === 28);
           AnimEngine.to(`card_${i}`, { x: 450, y: 64, scale: (showRem && i === 28) ? 1.2 : 1 }, {
-            duration: 380, shake: (isRemFocus || (showDone && prevStep !== 9 && i === 28)) ? 7 : 0, highlight: (i === 28 && (isRemFocus || showDone)), force: isRemFocus
+            duration: 380, pulse: (isRemFocus || (showDone && prevStep !== 9 && i === 28)) ? 7 : 0, highlight: (i === 28 && (isRemFocus || showDone)), force: isRemFocus
           });
         }
       }

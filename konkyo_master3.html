@@ -1141,7 +1141,7 @@ const AnimEngine = {
       startTime: performance.now() + (opts.delay || 0) * mult,
       dur: Math.max(90, (opts.duration || 450) * mult),
       from: { ...c }, to: next,
-      arc: opts.arc || 0, shake: opts.shake || 0
+      arc: opts.arc || 0, pulse: opts.pulse || 0
     };
     this.ensureLoop();
   },
@@ -1172,10 +1172,16 @@ const AnimEngine = {
         if (a.to.width !== null && a.from.width !== null) c.width = a.from.width + (a.to.width - a.from.width) * t;
         let dx = c.x, dy = c.y;
         if (a.arc) dy -= Math.sin(Math.PI * rawT) * a.arc;
-        if (a.shake) dx += Math.sin(rawT * Math.PI * 5) * a.shake * (1 - rawT);
-        this.apply(entry.node, { ...c, x: dx, y: dy });
+        // 強調は位置をずらさず、その場で膨らんで光る（旧・揺れ演出の置換）
+        let drawScale = c.scale;
+        if (a.pulse) {
+          const swell = Math.sin(Math.PI * rawT);
+          drawScale = c.scale * (1 + swell * 0.022 * a.pulse);
+          entry.node.style.filter = `drop-shadow(0 0 ${4 + swell * 6}px rgba(245, 158, 11, 0.95)) brightness(${1 + swell * 0.12})`;
+        }
+        this.apply(entry.node, { ...c, x: dx, y: dy, scale: drawScale });
         if (rawT < 1) active = true;
-        else entry.anim = null;
+        else { entry.anim = null; if (a.pulse) entry.node.style.filter = ''; }
       }
       this.rafId = active ? requestAnimationFrame(tick) : null;
     };
@@ -1707,7 +1713,7 @@ function buildVerifyScenes(p) {
           AnimEngine.to(`eq_${i}`, { x: px, y: py, scale: 1 }, { duration: 440, delay: person * 80, arc: 34 });
         } else {
           const sp = poolPos(i), isRemItem = showRem && i >= q * people;
-          AnimEngine.to(`eq_${i}`, { x: sp.x, y: sp.y, scale: isRemItem ? 1.25 : 1 }, { duration: 360, shake: (st === q + 1 && isRemItem) ? 5 : 0 });
+          AnimEngine.to(`eq_${i}`, { x: sp.x, y: sp.y, scale: isRemItem ? 1.25 : 1 }, { duration: 360, pulse: (st === q + 1 && isRemItem) ? 5 : 0 });
         }
       }
     };
@@ -1832,7 +1838,7 @@ function buildVerifyScenes(p) {
 
       for (let b = 0; b < maxBoxes; b++) {
         const bp = slotPos(b), on = b < filled || (b === q && showDone);
-        AnimEngine.to(`grpb_${b}`, { x: on ? bp.x : bp.x + 50, y: bp.y, opacity: on ? 1 : 0 }, { duration: 360, shake: (b === q && showDone && isExact) ? 7 : 0, force: (b === q && showDone && isExact) });
+        AnimEngine.to(`grpb_${b}`, { x: on ? bp.x : bp.x + 50, y: bp.y, opacity: on ? 1 : 0 }, { duration: 360, pulse: (b === q && showDone && isExact) ? 7 : 0, force: (b === q && showDone && isExact) });
       }
       for (let i = 0; i < total; i++) {
         const bIdx = Math.floor(i / unit), slot = i % unit;
@@ -1840,10 +1846,10 @@ function buildVerifyScenes(p) {
           const bp = slotPos(bIdx);
           const stepX = unit > 1 ? Math.min(42, 148 / (unit - 1)) : 0;
           const startOff = (196 - (unit - 1) * stepX) / 2;
-          AnimEngine.to(`grpi_${i}`, { x: bp.x + startOff + slot * stepX, y: bp.y + 29, scale: 1 }, { duration: 450, delay: slot * 65, arc: 32, shake: (bIdx === q && showDone && isExact) ? 6 : 0 });
+          AnimEngine.to(`grpi_${i}`, { x: bp.x + startOff + slot * stepX, y: bp.y + 29, scale: 1 }, { duration: 450, delay: slot * 65, arc: 32, pulse: (bIdx === q && showDone && isExact) ? 6 : 0 });
         } else {
           const ip = itemPos(i), isRemItem = showRem && i >= q * unit;
-          AnimEngine.to(`grpi_${i}`, { x: ip.x, y: ip.y, scale: isRemItem ? 1.25 : 1 }, { duration: 360, shake: (st === q + 1 && isRemItem) ? 5 : 0 });
+          AnimEngine.to(`grpi_${i}`, { x: ip.x, y: ip.y, scale: isRemItem ? 1.25 : 1 }, { duration: 360, pulse: (st === q + 1 && isRemItem) ? 5 : 0 });
         }
       }
     };
