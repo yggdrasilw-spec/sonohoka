@@ -750,6 +750,15 @@
     }
   }
 </style>
+<style>
+@media (max-width: 620px) {
+  :root { --toolbar-h: 104px; }
+  #toolbar { align-content: center; justify-content: flex-start; flex-wrap: wrap; gap: 5px; padding: 6px; overflow: auto; }
+  #toolbar .tb-group { gap: 4px; }
+  #toolbar .tb-btn, #page-label { min-height: 32px; font-size: .74rem; padding: 4px 7px; }
+  #page-label { max-width: 142px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+</style>
 </head>
 <body class="size-m show-vocab">
 
@@ -760,6 +769,8 @@
     <button id="page-label" type="button" title="もくじを ひらく">📖 p.1 - p.2（つかいかた・感動する）</button>
     <button id="btn-prev" class="tb-btn" type="button">まえの ページ ▶</button>
   </div>
+
+<span data-edu-feedback="edu-app-157" data-edu-title="心情を表す言葉 類語ずかん" data-edu-version="20261216-1" data-edu-icon-only=""></span>
 
   <div class="tb-group">
     <button id="btn-ruby" class="tb-btn active" type="button">ふりがな：オン</button>
@@ -772,6 +783,7 @@
     <button class="tb-btn size-btn active" data-size="m" type="button">中</button>
     <button class="tb-btn size-btn" data-size="l" type="button">大</button>
   </div>
+
 </header>
 
 <!-- メイン縦書き見開きエリア -->
@@ -1831,6 +1843,29 @@
   /* =========================================================
      語彙解説モーダル
   ========================================================= */
+  let dialogOpener = null;
+  let activeDialog = null;
+  const bookRegions = [document.getElementById('toolbar'), document.getElementById('scroll-viewport'),
+    document.getElementById('bottombar')];
+
+  function openBookDialog(dialog, firstControl) {
+    dialogOpener = document.activeElement;
+    activeDialog = dialog;
+    bookRegions.forEach(region => { region.inert = true; });
+    dialog.classList.add('open');
+    firstControl.focus();
+  }
+
+  function closeBookDialog(dialog) {
+    if (activeDialog !== dialog) return;
+    dialog.classList.remove('open');
+    activeDialog = null;
+    bookRegions.forEach(region => { region.inert = false; });
+    if (dialogOpener?.isConnected) dialogOpener.focus({ preventScroll: true });
+    else pageLabelBtn.focus({ preventScroll: true });
+    dialogOpener = null;
+  }
+
   function openVocabModal(id) {
     const data = VOCAB_DB[id];
     if (!data) return;
@@ -1854,11 +1889,11 @@
     mExample.innerHTML = data.exampleHtml;
     currentSpeakText = data.speakText;
 
-    modalBackdrop.classList.add('open');
+    openBookDialog(modalBackdrop, vocabClose);
   }
 
   function closeVocabModal() {
-    modalBackdrop.classList.remove('open');
+    closeBookDialog(modalBackdrop);
     stopSpeech();
   }
 
@@ -1901,18 +1936,18 @@
     tocList.querySelectorAll('.toc-item').forEach(btn => {
       btn.addEventListener('click', () => {
         const idx = Number(btn.getAttribute('data-index'));
-        tocBackdrop.classList.remove('open');
+        closeBookDialog(tocBackdrop);
         renderSpread(idx);
       });
     });
 
-    tocBackdrop.classList.add('open');
+    openBookDialog(tocBackdrop, tocList.querySelector('.current') || tocClose);
   }
 
   pageLabelBtn.addEventListener('click', openTocModal);
-  tocClose.addEventListener('click', () => tocBackdrop.classList.remove('open'));
+  tocClose.addEventListener('click', () => closeBookDialog(tocBackdrop));
   tocBackdrop.addEventListener('click', (e) => {
-    if (e.target === tocBackdrop) tocBackdrop.classList.remove('open');
+    if (e.target === tocBackdrop) closeBookDialog(tocBackdrop);
   });
 
   /* =========================================================
@@ -1955,9 +1990,18 @@
   });
 
   document.addEventListener('keydown', (e) => {
+    if (!activeDialog || e.defaultPrevented) return;
     if (e.key === 'Escape') {
-      closeVocabModal();
-      tocBackdrop.classList.remove('open');
+      e.preventDefault();
+      if (activeDialog === modalBackdrop) closeVocabModal();
+      else closeBookDialog(tocBackdrop);
+    } else if (e.key === 'Tab') {
+      const controls = [...activeDialog.querySelectorAll('button:not(:disabled)')];
+      const edge = e.shiftKey ? controls[0] : controls.at(-1);
+      if (document.activeElement === edge || !activeDialog.contains(document.activeElement)) {
+        e.preventDefault();
+        (e.shiftKey ? controls.at(-1) : controls[0]).focus();
+      }
     }
   });
 
@@ -1967,5 +2011,6 @@
   renderSpread(0);
 })();
 </script>
+<script type="module" data-edu-feedback-loader src="https://yggdrasilw-spec.github.io/sonohoka/edu-feedback/v1/feedback.mjs"></script>
 </body>
 </html>

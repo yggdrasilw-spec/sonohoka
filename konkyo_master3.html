@@ -619,6 +619,41 @@
   main:has(.quiz-bar .fb-box) .q-btn { min-height: 40px; }
   .callout-card .btn.ghost { min-width: 38px; min-height: 38px; font-size: 1rem; }
 </style>
+<style>
+@media (max-width: 620px) and (orientation: portrait) {
+  html, body { height: auto; min-height: 100%; overflow: auto; }
+  body { display: block; }
+  #stage, #stageOuter, #stageWrap {
+    position: relative; inset: auto; display: flex; flex-direction: column; margin: 0;
+    width: 100% !important; height: auto !important; min-height: 100dvh;
+    transform: none !important; overflow: visible; box-shadow: none;
+  }
+  #stage > header { height: auto; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; }
+  #stage > header > *, .header-controls { min-width: 0; flex-wrap: wrap; }
+  #stage > main { display: flex; height: auto; min-height: 0; overflow: visible; padding: 8px; }
+  #stage > main > * { flex-shrink: 0; min-width: 0; }
+  #stage .problem-bar, #stage .formula-panel, #stage .ctrl-bar, #stage .ctrl-grp, #stage .quiz-bar {
+    height: auto; min-height: 0; flex-wrap: wrap; overflow: visible;
+  }
+  #stage .problem-sentence, #stage .quiz-q, #stage .quiz-fb, #stage .hint-line { white-space: normal; }
+  #stage .formula-row, #stage .step-flow, #stage .flow-strip, #stage .ctrl-bar { flex-wrap: wrap; }
+  #stage .problem-meta-row { height: auto; flex-wrap: wrap; }
+  #stage .stage-wrap { height: auto; min-height: 0; flex: none; }
+  #stage .stage-wrap .svg-panel { flex: none; min-height: 0; }
+  #stage #concreteBox svg, #stage #tapeBox svg { display: block; width: 100%; height: auto; max-height: none; }
+  #stage button { min-height: 36px; }
+  #stage .c-btn, #stage .btn.primary, #stage .btn.success, #stage .menu-btn { min-height: 42px; }
+  #stage .callout-band, #stage .compare-wrap, #stage .ctrl-row { height: auto; }
+  #stage #navOverlay, #stage #menuOverlay { position: fixed; overflow-y: auto; height: 100dvh; }
+  #stage .nav-grid, #stage .compare-grid, #stage .compare-grid.cols3 { grid-template-columns: 1fr; flex: none; min-height: auto; }
+  #stage .nav-card { height: auto; }
+
+  #stage .ans-area, #stage .algo-row { flex-wrap: wrap; margin-left: 0; }
+  #stage .quiz-btns, #stage .qr-options { flex-wrap: wrap; }
+  #stage .flowbar, #stage .formula-row, #stage .mode-tabs, #stage .summary-row { flex-wrap: wrap; }
+  #stage .zukan-grid, #stage .concept-grid, #stage .concept-cards { grid-template-columns: 1fr; }
+}
+</style>
 </head>
 <body>
 <div id="stage">
@@ -633,6 +668,7 @@
     <button id="btnSpeech" class="icon-btn" type="button" title="読み上げ ON/OFF" aria-label="読み上げ ON/OFF" onclick="toggleSpeech()">🗣️</button>
     <button id="btnSound" class="icon-btn" type="button" title="効果音 ON/OFF" aria-label="効果音 ON/OFF" onclick="toggleSound()">🔊</button>
   </div>
+<span data-edu-feedback="edu-app-160" data-edu-title="小3 文章題・立式のこんきょマスター" data-edu-version="20261216-1" data-edu-icon-only=""></span>
 </header>
 
 <main id="mainApp"></main>
@@ -2257,19 +2293,36 @@ function buildRemTape(svgT, total, unit, q, r, remType, itemU, finalText) {
   };
 }
 
+function visibleStepLabel(p) {
+  if (state.answerRevealed || state.animStep < p.maxStep) return p.stepLabels[state.animStep] || '';
+  return '図を見て、答えを考えよう！';
+}
+
+function syncFigureAnswer(p) {
+  const numbers = new Set([p.answer, p.q, p.r].filter(Number.isFinite));
+  const shouldMask = !state.answerRevealed && state.animStep >= p.maxStep;
+  document.querySelectorAll('#concreteBox svg text, #tapeBox svg text').forEach(node => {
+    const original = node.dataset.hiddenAnswer ?? node.textContent;
+    const masked = shouldMask ? original.replace(/\d+/g, n => numbers.has(Number(n)) ? '？' : n) : original;
+    if (masked !== original) node.dataset.hiddenAnswer = original;
+    else delete node.dataset.hiddenAnswer;
+    if (node.textContent !== masked) node.textContent = masked;
+  });
+}
+
 function updateVerifyAnim() {
   const p = PROBLEMS[state.probIdx];
   if (concreteUpdater) concreteUpdater(state.animStep);
   if (tapeUpdater) tapeUpdater(state.animStep);
 
-  if (state.animStep >= p.maxStep && !state.answerRevealed) { state.answerRevealed = true; syncAnswerReveal(); }
-  if (state.animStep >= p.maxStep && !state.clearedIds.has(p.id)) {
+  syncFigureAnswer(p);
+  if (state.animStep >= p.maxStep && state.answerRevealed && !state.clearedIds.has(p.id)) {
     state.clearedIds.add(p.id);
     lsSet('konkyo3_cleared', JSON.stringify([...state.clearedIds]));
     renderNav();
   }
 
-  const stTxt = `ステップ ${state.animStep} / ${p.maxStep}：${p.stepLabels[state.animStep] || ''}`;
+  const stTxt = `ステップ ${state.animStep} / ${p.maxStep}：${visibleStepLabel(p)}`;
   const sc = document.getElementById('statusConcrete');
   const st = document.getElementById('statusTape');
   if (sc) sc.textContent = stTxt;
@@ -2282,7 +2335,7 @@ function updateVerifyAnim() {
       let fb = '';
       if (state.quizChoice) {
         const ok = state.quizChoice === p.remType;
-        fb = `<div class="fb-box ${ok ? 'ok' : 'ng'}" style="padding:6px 11px;font-size:0.84rem;">${p.remFeedback[state.quizChoice]}</div>`;
+        fb = `<div class="fb-box ${ok ? 'ok' : 'ng'}" style="padding:6px 11px;font-size:0.84rem;">${ok && !state.answerRevealed ? '考え方は合っているよ。図を見て答えを考えよう。' : p.remFeedback[state.quizChoice]}</div>`;
       }
       if (!state._quizSpoken && !state.quizChoice) { state._quizSpoken = true; speak(`あまり、${p.r}${p.numbers[0].unit}が出たよ。このあまり、どう答える？`); }
       qb.innerHTML = `<div style="font-weight:900;color:#92400e;font-size:0.92rem;">💡 あまり（${p.r}${p.numbers[0].unit}）が出たよ！ このあまり、どう答える？</div>
@@ -2748,8 +2801,8 @@ function inspectPart(part) {
   }
 }
 
-function goAnimStep(n) { stopAuto(); state.animStep = n; state.quizChoice = null; state._quizSpoken = false; updateVerifyAnim(); syncStep4Controls(); speak(PROBLEMS[state.probIdx].stepLabels[n] || ''); }
-function prevAnimStep() { stopAuto(); if (state.animStep > 0) { state.animStep--; state.quizChoice = null; state._quizSpoken = false; playSfx('move'); updateVerifyAnim(); syncStep4Controls(); speak(PROBLEMS[state.probIdx].stepLabels[state.animStep] || ''); } }
+function goAnimStep(n) { stopAuto(); state.animStep = n; state.quizChoice = null; state._quizSpoken = false; updateVerifyAnim(); syncStep4Controls(); speak(visibleStepLabel(PROBLEMS[state.probIdx])); }
+function prevAnimStep() { stopAuto(); if (state.animStep > 0) { state.animStep--; state.quizChoice = null; state._quizSpoken = false; playSfx('move'); updateVerifyAnim(); syncStep4Controls(); speak(visibleStepLabel(PROBLEMS[state.probIdx])); } }
 function nextAnimStep(fromAuto = false) {
   if (!fromAuto) stopAuto();
   const p = PROBLEMS[state.probIdx];
@@ -2759,15 +2812,14 @@ function nextAnimStep(fromAuto = false) {
     else playSfx(state.animStep === p.maxStep ? 'ok' : 'move');
     state._quizSpoken = false;
     updateVerifyAnim(); syncStep4Controls();
-    if (!(p.op === 'div' && p.r > 0 && state.animStep === p.q + 1)) speak(p.stepLabels[state.animStep] || '');
+    if (!(p.op === 'div' && p.r > 0 && state.animStep === p.q + 1)) speak(visibleStepLabel(p));
   }
 }
 
 function answerRemQuiz(choice) {
   const p = PROBLEMS[state.probIdx];
   state.quizChoice = choice;
-  if (choice === p.remType && !state.answerRevealed) { state.answerRevealed = true; syncAnswerReveal(); }
-  speak(p.remFeedback[choice]);
+  speak(choice === p.remType && !state.answerRevealed ? '考え方は合っているよ。図を見て答えを考えよう。' : p.remFeedback[choice]);
   if (choice === p.remType) {
     playSfx('ok'); updateVerifyAnim();
     scheduleAfterSpeech(700, () => { if (state.animStep === p.q + 1) { state.animStep = p.q + 2; updateVerifyAnim(); syncStep4Controls(); } });
@@ -2775,7 +2827,7 @@ function answerRemQuiz(choice) {
 }
 
 function togglePlay() {
-  if (state.isPlaying) { stopAuto(); syncStep4Controls(); return; }
+  if (state.isPlaying) { stopAuto(); stopSpeech(); syncStep4Controls(); return; }
   const p = PROBLEMS[state.probIdx];
   if (state.animStep >= p.maxStep) { state.animStep = 0; updateVerifyAnim(); }
   state.isPlaying = true; syncStep4Controls();
@@ -2834,19 +2886,6 @@ function revealAnswer() {
   const p = PROBLEMS[state.probIdx], c = getConcept(p.conceptId);
   speak(`もとめる答えは、${p.finalAnswerText}だよ。${c.title}。${c.desc}`);
 }
-/* 図を最後まで進めた／あまりクイズ正解時の自動開示：再描画せず式だけ差し替える */
-function syncAnswerReveal() {
-  const p = PROBLEMS[state.probIdx];
-  const hasRem = p.op === 'div' && p.r > 0;
-  const an = document.getElementById('ansNum');
-  if (an) an.textContent = state.answerRevealed ? (hasRem ? p.q : p.answer) : '？';
-  const rn = document.getElementById('remNum');
-  if (rn) rn.textContent = state.answerRevealed ? p.r : '？';
-  const host = document.getElementById('revealHost');
-  if (host) host.innerHTML = state.answerRevealed ? '' : '<button class="btn success reveal-btn" type="button" onclick="revealAnswer()">👀 答えをたしかめる</button>';
-  syncStep4Controls(); // algoRow の最終答えチップも追従させる
-}
-
 function syncSettingsUI() {
   document.querySelectorAll('[data-speech-scope]').forEach(b =>
     b.classList.toggle('active', b.getAttribute('data-speech-scope') === state.speechScope));
@@ -2939,5 +2978,6 @@ if ('speechSynthesis' in window && speechSynthesis.getVoices) speechSynthesis.ge
 
 renderNav(); renderMain();
 </script>
+<script type="module" data-edu-feedback-loader src="https://yggdrasilw-spec.github.io/sonohoka/edu-feedback/v1/feedback.mjs"></script>
 </body>
 </html>

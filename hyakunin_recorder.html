@@ -369,7 +369,9 @@
     <span id="totalProgress" style="font-size:13px; color:#d7e3f0;">録音済み: 0 / 202</span>
     <button id="btnColorEdit">色割り当て編集</button>
     <button id="btnDownloadCurrent">この1本をWAV保存</button>
+    <button id="btnDiscardPending" hidden>次の録音へ</button>
     <button id="btnExportZip" class="btn-ok">録音済みをZIPで一括保存</button>
+  <span data-edu-feedback="edu-app-163" data-edu-title="五色百人一首 カンペ付き自動命名レコーダー" data-edu-version="20261216-1"></span>
   </div>
 </header>
 
@@ -427,7 +429,7 @@
     </div>
 
     <div class="status-line">
-      <span id="statusMsg">マイク待機中：「録音開始」または Space キーを押すとマイク許可を求めて開始します。</span>
+      <span id="statusMsg" role="status">マイク待機中：「録音開始」または Space キーを押すとマイク許可を求めて開始します。</span>
       <button id="btnJumpUnrecorded" style="font-size:12px;padding:4px 10px;">次の未録音へジャンプ (U)</button>
     </div>
   </section>
@@ -442,6 +444,7 @@
   <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px;">
     <button id="btnColorCancel">キャンセル</button>
     <button id="btnColorSave" class="btn-primary">保存</button>
+    <p id="colorError" role="alert" hidden></p>
   </div>
 </dialog>
 
@@ -627,6 +630,7 @@ async function dbPut(key, arrayBuffer) {
     const tx = db.transaction(STORE_NAME, "readwrite");
     tx.objectStore(STORE_NAME).put(arrayBuffer, key);
     tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error || new Error("保存が中断されました"));
     tx.onerror = () => reject(tx.error);
   });
 }
@@ -660,6 +664,25 @@ let processorNode = null;
 let recordedChunks = [];
 let recordedSampleRate = 44100;
 let isRecording = false;
+let recordingBusy = false;
+let pendingRecording = null;
+let recordingKey = null;
+
+function recordingLocked() {
+  return isRecording || recordingBusy || pendingRecording !== null;
+}
+
+function releaseMicrophone() {
+  processorNode?.disconnect();
+  if (processorNode) processorNode.onaudioprocess = null;
+  processorNode = null;
+  sourceNode?.disconnect();
+  analyserNode?.disconnect();
+  mediaStream?.getTracks().forEach(track => track.stop());
+  mediaStream = sourceNode = analyserNode = null;
+  if (audioCtx && audioCtx.state !== "closed") audioCtx.close().catch(() => {});
+  audioCtx = null;
+}
 let recStartTime = 0;
 let rafId = null;
 
@@ -815,7 +838,7 @@ function renderTabs() {
     btn.className = "tab" + (activeTab === key ? " active" : "");
     btn.innerHTML = `<span class="dot" style="background:${COLOR_META[key].hex}"></span>${COLOR_META[key].label}<span class="cnt">${done}/${list.length * 2}</span>`;
     btn.onclick = () => {
-      if (isRecording) return;
+      if (recordingLocked()) return;
       activeTab = key;
       const items = getFilteredPoems(key);
       if (items.length && !items.some(p => p.id === currentPoemId)) {
@@ -847,7 +870,7 @@ function renderSidebar() {
       </span>
     `;
     div.onclick = () => {
-      if (isRecording) return;
+      if (recordingLocked()) return;
       currentPoemId = p.id;
       currentPart = kDone && !sDone ? "shimo" : "kami";
       renderAll();
@@ -889,11 +912,23 @@ function renderStage() {
     : `この歌の上の句：${p.kami_k}`;
 
   document.getElementById("guideSec").textContent = isKami ? "目安: 5〜6秒" : "目安: 5〜8秒（余韻含む）";
-  document.getElementById("btnPlay").disabled = !hasRec || isRecording;
-  document.getElementById("btnRedo").disabled = !hasRec || isRecording;
-  document.getElementById("btnDownloadCurrent").disabled = !hasRec || isRecording;
+  const locked = recordingLocked();
+  document.getElementById("btnPlay").disabled = !hasRec || locked;
+  document.getElementById("btnRedo").disabled = !hasRec || locked;
+  for (const id of ["btnPrev", "btnNext", "btnPartKami", "btnPartShimo", "btnJumpUnrecorded", "btnColorEdit"]) {
+    document.getElementById(id).disabled = locked;
+  }
+  if (!pendingRecording) document.getElementById("btnDiscardPending").hidden = true;
+  const download = document.getElementById("btnDownloadCurrent");
+  download.disabled = recordingBusy || isRecording || (!pendingRecording && !hasRec);
+  download.textContent = pendingRecording ? "未保存の録音をWAV保存" : "この1本をWAV保存";
   document.getElementById("kanpeBox").classList.toggle("recording", isRecording);
-  document.getElementById("btnRecord").textContent = isRecording ? "■ 停止して保存 (Space)" : "● 録音開始 (Space)";
+  const button = document.getElementById("btnRecord");
+  button.disabled = recordingBusy;
+  if (recordingBusy) button.textContent = isRecording ? "処理中…" : pendingRecording ? "保存中…" : "マイクの許可待ち…";
+  else if (isRecording) button.textContent = "■ 停止して保存 (Space)";
+  else if (pendingRecording) button.textContent = "保存をやり直す (Space)";
+  else button.textContent = "● 録音開始 (Space)";
 }
 
 function renderAll() {
@@ -943,6 +978,10 @@ function setStatus(msg) {
 }
 
 async function startRecording() {
+  if (recordingLocked()) return;
+  recordingBusy = true;
+  recordingKey = fileKey(currentPoemId, currentPart);
+  renderStage();
   try {
     if (currentAudioPlayer) { currentAudioPlayer.pause(); currentAudioPlayer = null; }
     await ensureMic();
@@ -959,6 +998,7 @@ async function startRecording() {
     processorNode.connect(audioCtx.destination);
 
     isRecording = true;
+    recordingBusy = false;
     recStartTime = performance.now();
     renderStage();
     setStatus(`録音中: ${fileKey(currentPoemId, currentPart)} ... 読み終わったら Space キーで停止`);
@@ -980,37 +1020,60 @@ async function startRecording() {
     };
     rafId = requestAnimationFrame(tick);
   } catch (err) {
+    isRecording = false;
+    recordingBusy = false;
+    releaseMicrophone();
+    renderStage();
     setStatus("マイクを起動できませんでした。ブラウザのマイク許可を確認してください: " + err.message);
   }
 }
 
 async function stopRecordingAndSave() {
-  if (!isRecording) return;
+  if (!isRecording || recordingBusy) return;
   isRecording = false;
   if (rafId) cancelAnimationFrame(rafId);
-  if (processorNode) {
-    processorNode.disconnect();
-    processorNode = null;
-  }
+  releaseMicrophone();
   document.getElementById("meterFill").style.width = "0%";
 
-  const key = fileKey(currentPoemId, currentPart);
-  const wavBuf = encodeWavPCM16(recordedChunks, recordedSampleRate);
-  await dbPut(key, wavBuf);
-  recordedSet.add(key);
-
-  const dur = ((performance.now() - recStartTime) / 1000).toFixed(1);
-  setStatus(`保存完了: ${key} (${dur}秒)`);
-
-  if (document.getElementById("chkAutoNext").checked) {
-    moveStep(1);
-  } else {
-    renderAll();
+  if (!recordedChunks.length) {
+    renderStage();
+    setStatus("音声を取り込めませんでした。マイクを確認し、もう一度録音してください。");
+    return;
   }
+  pendingRecording = {
+    key: recordingKey,
+    wav: encodeWavPCM16(recordedChunks, recordedSampleRate),
+    duration: ((performance.now() - recStartTime) / 1000).toFixed(1)
+  };
+  recordedChunks = [];
+  await savePendingRecording();
+}
+
+async function savePendingRecording() {
+  if (!pendingRecording || recordingBusy) return;
+  recordingBusy = true;
+  renderStage();
+  const { key, wav, duration } = pendingRecording;
+  try {
+    await dbPut(key, wav);
+  } catch (error) {
+    recordingBusy = false;
+    renderStage();
+    setStatus(`保存に失敗しました: ${key}。保存をやり直すか、未保存の録音をWAVで保存してください。`);
+    return;
+  }
+  recordedSet.add(key);
+  pendingRecording = null;
+  recordingBusy = false;
+  setStatus(`保存完了: ${key} (${duration}秒)`);
+  if (document.getElementById("chkAutoNext").checked) moveStep(1);
+  else renderAll();
 }
 
 async function toggleRecording() {
+  if (recordingBusy) return;
   if (isRecording) await stopRecordingAndSave();
+  else if (pendingRecording) await savePendingRecording();
   else await startRecording();
 }
 
@@ -1027,14 +1090,20 @@ async function playCurrent() {
 }
 
 async function downloadSingleWav() {
-  const key = fileKey(currentPoemId, currentPart);
-  const buf = await dbGet(key);
+  if (recordingBusy || isRecording) return;
+  const pending = pendingRecording;
+  const key = pending?.key ?? fileKey(currentPoemId, currentPart);
+  const buf = pending?.wav ?? await dbGet(key);
   if (!buf) return;
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
   a.download = key;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  if (pending) {
+    setStatus("WAVのダウンロードを開始しました。端末に保存できたことを確認してください。");
+    document.getElementById("btnDiscardPending").hidden = false;
+  }
 }
 
 async function exportAllZip() {
@@ -1061,18 +1130,33 @@ async function exportAllZip() {
 // イベント接続
 document.getElementById("btnRecord").onclick = toggleRecording;
 document.getElementById("btnPlay").onclick = playCurrent;
-document.getElementById("btnRedo").onclick = async () => { if (!isRecording) await startRecording(); };
-document.getElementById("btnPrev").onclick = () => { if (!isRecording) moveStep(-1); };
-document.getElementById("btnNext").onclick = () => { if (!isRecording) moveStep(1); };
-document.getElementById("btnPartKami").onclick = () => { if (!isRecording) { currentPart = "kami"; renderStage(); } };
-document.getElementById("btnPartShimo").onclick = () => { if (!isRecording) { currentPart = "shimo"; renderStage(); } };
-document.getElementById("btnJumpUnrecorded").onclick = () => { if (!isRecording) jumpToNextUnrecorded(); };
+document.getElementById("btnRedo").onclick = async () => { if (!recordingLocked()) await startRecording(); };
+document.getElementById("btnPrev").onclick = () => { if (!recordingLocked()) moveStep(-1); };
+document.getElementById("btnNext").onclick = () => { if (!recordingLocked()) moveStep(1); };
+document.getElementById("btnPartKami").onclick = () => { if (!recordingLocked()) { currentPart = "kami"; renderStage(); } };
+document.getElementById("btnPartShimo").onclick = () => { if (!recordingLocked()) { currentPart = "shimo"; renderStage(); } };
+document.getElementById("btnJumpUnrecorded").onclick = () => { if (!recordingLocked()) jumpToNextUnrecorded(); };
 document.getElementById("btnDownloadCurrent").onclick = downloadSingleWav;
 document.getElementById("btnExportZip").onclick = exportAllZip;
+document.getElementById("btnDiscardPending").onclick = () => {
+  if (recordingBusy || !pendingRecording ||
+      !window.confirm("ダウンロードしたWAVを確認しましたか？ 録音はアプリの一覧には入りません。")) return;
+  pendingRecording = null;
+  document.getElementById("btnDiscardPending").hidden = true;
+  setStatus("次の録音を開始できます。");
+  renderStage();
+};
+window.addEventListener("beforeunload", event => {
+  if (!recordingLocked()) return;
+  event.preventDefault();
+  event.returnValue = "";
+});
 
 // 色割り当て編集ダイアログ
 const dialog = document.getElementById("colorDialog");
 document.getElementById("btnColorEdit").onclick = () => {
+  if (recordingLocked()) return;
+  document.getElementById("colorError").hidden = true;
   const wrap = document.getElementById("colorInputs");
   wrap.innerHTML = "";
   for (const k of ["blue","pink","yellow","green","orange"]) {
@@ -1086,12 +1170,40 @@ document.getElementById("btnColorEdit").onclick = () => {
 document.getElementById("btnColorCancel").onclick = () => dialog.close();
 document.getElementById("btnColorSave").onclick = () => {
   const next = {};
+  const counts = new Map();
+  const errors = [];
   for (const ta of dialog.querySelectorAll("textarea")) {
-    const nums = ta.value.split(/[,\s、・]+/).map(s => parseInt(s, 10)).filter(n => n >= 1 && n <= 100);
-    next[ta.dataset.color] = Array.from(new Set(nums));
+    const label = COLOR_META[ta.dataset.color].label;
+    const tokens = ta.value.normalize("NFKC").split(/[,\s、・]+/).filter(Boolean);
+    const nums = [];
+    for (const token of tokens) {
+      const n = Number(token);
+      if (!/^\d+$/.test(token) || n < 1 || n > 100) {
+        errors.push(`${label}に無効な番号があります。`);
+        continue;
+      }
+      nums.push(n);
+      counts.set(n, (counts.get(n) || 0) + 1);
+    }
+    if (nums.length !== 20) errors.push(`${label}は20首にしてください（現在${nums.length}首）。`);
+    next[ta.dataset.color] = nums;
+  }
+  const duplicate = [...counts].filter(([, count]) => count > 1).map(([n]) => n);
+  const missing = Array.from({ length: 100 }, (_, i) => i + 1).filter(n => !counts.has(n));
+  if (duplicate.length) errors.push(`重複: ${duplicate.join("、")}`);
+  if (missing.length) errors.push(`未割当: ${missing.join("、")}`);
+  const message = document.getElementById("colorError");
+  try {
+    if (!errors.length) localStorage.setItem("goshoku_color_groups_v1", JSON.stringify(next));
+  } catch {
+    errors.push("色割り当てを保存できませんでした。ブラウザの保存設定を確認してください。");
+  }
+  if (errors.length) {
+    message.textContent = [...new Set(errors)].join(" ");
+    message.hidden = false;
+    return;
   }
   colorGroups = next;
-  localStorage.setItem("goshoku_color_groups_v1", JSON.stringify(colorGroups));
   dialog.close();
   renderAll();
   setStatus("色割り当てを保存しました。");
@@ -1100,20 +1212,26 @@ document.getElementById("btnColorSave").onclick = () => {
 // キーボードショートカット
 window.addEventListener("keydown", (e) => {
   if (dialog.open || e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
-  if (e.code === "Space") { e.preventDefault(); toggleRecording(); }
-  else if (e.key.toLowerCase() === "p" && !isRecording) { e.preventDefault(); playCurrent(); }
-  else if (e.key.toLowerCase() === "r" && !isRecording) { e.preventDefault(); startRecording(); }
-  else if (e.key.toLowerCase() === "u" && !isRecording) { e.preventDefault(); jumpToNextUnrecorded(); }
-  else if (e.key === "ArrowRight" && !isRecording) { e.preventDefault(); moveStep(1); }
-  else if (e.key === "ArrowLeft" && !isRecording) { e.preventDefault(); moveStep(-1); }
+  if (e.code === "Space" && e.target.closest("button, a, select, [role=button], edu-feedback, [data-edu-feedback]") &&
+      e.target.id !== "btnRecord") return;
+  if (e.code === "Space") { e.preventDefault(); if (!e.repeat) toggleRecording(); }
+  else if (e.key.toLowerCase() === "p" && !recordingLocked()) { e.preventDefault(); playCurrent(); }
+  else if (e.key.toLowerCase() === "r" && !recordingLocked()) { e.preventDefault(); startRecording(); }
+  else if (e.key.toLowerCase() === "u" && !recordingLocked()) { e.preventDefault(); jumpToNextUnrecorded(); }
+  else if (e.key === "ArrowRight" && !recordingLocked()) { e.preventDefault(); moveStep(1); }
+  else if (e.key === "ArrowLeft" && !recordingLocked()) { e.preventDefault(); moveStep(-1); }
 });
 
 // 初期化
 (async () => {
-  const keys = await dbGetAllKeys();
-  recordedSet = new Set(keys);
+  try {
+    recordedSet = new Set(await dbGetAllKeys());
+  } catch {
+    setStatus("保存済みの録音を読み込めませんでした。録音後、WAVを端末に保存できます。");
+  }
   renderAll();
 })();
 </script>
+<script type="module" data-edu-feedback-loader src="https://yggdrasilw-spec.github.io/sonohoka/edu-feedback/v1/feedback.mjs"></script>
 </body>
 </html>
