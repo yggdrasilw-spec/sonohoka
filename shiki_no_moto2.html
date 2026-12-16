@@ -1098,6 +1098,27 @@ function speechAllowed(kind, force) {
   if (state.speechScope === 'all') return true;
   return state.speechScope === kind;
 }
+/* 読み上げ完了の追跡：自動再生は発話の onend ＋余韻350ms を待ってから次へ進む。
+   読み上げOFF・音声なしでは従来の間隔で進み、異常に長引く場合は上限20秒で進む。 */
+let speechSeq = 0, speechDonePromise = null, speechResolve = null, speechWaitGen = 0;
+function finishSpeech(seq) {
+  if (seq === speechSeq && speechResolve) {
+    const r = speechResolve; speechResolve = null; speechDonePromise = null; r();
+  }
+}
+function scheduleAfterSpeech(baseMs, fn) {
+  const gen = ++speechWaitGen;
+  const started = Date.now();
+  const pending = speechDonePromise;
+  const wait = pending
+    ? Promise.race([pending, new Promise(r => setTimeout(r, 20000))])
+    : Promise.resolve();
+  wait.then(() => {
+    if (gen !== speechWaitGen) return;
+    const delay = Math.max(baseMs - (Date.now() - started), pending ? 350 : 0, 0);
+    autoTimer = setTimeout(() => { if (gen === speechWaitGen) fn(); }, delay);
+  });
+}
 function speak(text, opts = {}) {
   const kind = opts.kind || 'explain';
   if (!speechAllowed(kind, opts.force)) return false;
@@ -1108,17 +1129,23 @@ function speak(text, opts = {}) {
   const { voices, ja } = jaVoice();
   if (voices.length > 0 && !ja) return false; // 日本語音声が無い環境では静かに無効化
   try {
+    const seq = ++speechSeq;
     if (!opts.queue) synth.cancel();
     const u = new SpeechSynthesisUtterance(t);
     u.lang = 'ja-JP';
     if (ja) u.voice = ja;
     u.rate = state.speechRate;
     u.pitch = 1.0;
+    speechDonePromise = new Promise(r => { speechResolve = r; });
+    u.onend = () => finishSpeech(seq);
+    u.onerror = () => finishSpeech(seq);
     synth.speak(u);
     return true;
   } catch (e) { return false; }
 }
 function stopSpeech() {
+  speechSeq++;
+  if (speechResolve) { const r = speechResolve; speechResolve = null; speechDonePromise = null; r(); }
   try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
 }
 function problemSentenceText(p) {
@@ -2680,7 +2707,7 @@ function renderStep4(p) {
 /* ==========================================================================
    8. 操作ハンドラ
    ========================================================================== */
-function stopAuto() { state.isPlaying = false; if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; } }
+function stopAuto() { speechWaitGen++; state.isPlaying = false; if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; } }
 
 function toggleMenuScreen() {
   stopAuto(); AnimEngine.clear(); stopSpeech(); playSfx('click');
@@ -2872,13 +2899,12 @@ function nextAnimStep(fromAuto = false) {
     state.animStep++;
     playSfx(state.animStep === p.maxStep ? 'ok' : 'move');
     updateVerifyAnim(); syncStep4Controls();
-    if (!fromAuto || state.animStep >= p.maxStep) speakAnimLabel();
+    speakAnimLabel();
   }
 }
 
 function togglePlay() {
   if (state.isPlaying) { stopAuto(); stopSpeech(); syncStep4Controls(); return; }
-  stopSpeech();
   const p = PROBLEMS[state.probIdx];
   if (state.animStep >= p.maxStep) { state.animStep = 0; updateVerifyAnim(); }
   state.isPlaying = true; syncStep4Controls();
@@ -2886,11 +2912,11 @@ function togglePlay() {
     if (!state.isPlaying) return;
     if (state.animStep < p.maxStep) {
       nextAnimStep(true);
-      if (state.animStep < p.maxStep) autoTimer = setTimeout(loop, Math.round(880 * SPEED_MULT[state.speed]));
+      if (state.animStep < p.maxStep) scheduleAfterSpeech(Math.round(880 * SPEED_MULT[state.speed]), loop);
       else { stopAuto(); syncStep4Controls(); }
     }
   };
-  autoTimer = setTimeout(loop, Math.round(520 * SPEED_MULT[state.speed]));
+  scheduleAfterSpeech(Math.round(520 * SPEED_MULT[state.speed]), loop);
 }
 
 function setSpeed(sp) { state.speed = sp; syncStep4Controls(); }

@@ -1252,8 +1252,31 @@ function speechText(t) {
     .replace(/＝/g, 'は').replace(/◯/g, 'まる').replace(/△/g, 'さんかく')
     .replace(/『/g, '「').replace(/』/g, '」').trim();
 }
+/* 読み上げ完了の追跡：自動再生は発話の onend ＋余韻350ms を待ってから次へ進む。
+   読み上げOFF・音声なしでは従来の間隔で進み、異常に長引く場合は上限20秒で進む。 */
+let speechSeq = 0, speechDonePromise = null, speechResolve = null, speechWaitGen = 0;
+function finishSpeech(seq) {
+  if (seq === speechSeq && speechResolve) {
+    const r = speechResolve; speechResolve = null; speechDonePromise = null; r();
+  }
+}
 function stopSpeech() {
+  speechSeq++;
+  if (speechResolve) { const r = speechResolve; speechResolve = null; speechDonePromise = null; r(); }
   try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+}
+function scheduleAfterSpeech(baseMs, fn) {
+  const gen = ++speechWaitGen;
+  const started = Date.now();
+  const pending = speechDonePromise;
+  const wait = pending
+    ? Promise.race([pending, new Promise(r => setTimeout(r, 20000))])
+    : Promise.resolve();
+  wait.then(() => {
+    if (gen !== speechWaitGen) return;
+    const delay = Math.max(baseMs - (Date.now() - started), pending ? 350 : 0, 0);
+    autoTimer = setTimeout(() => { if (gen === speechWaitGen) fn(); }, delay);
+  });
 }
 /* kind: 'problem'（問題文）| 'explain'（ヒント・解説・案内）。
    force=true は👂ボタン等、児童・先生が明示的に押した読み上げで、ON/OFF・範囲・授業モードを問わず読む。
@@ -1272,10 +1295,14 @@ function speak(text, force = false, kind = 'explain') {
     const voices = speechSynthesis.getVoices ? speechSynthesis.getVoices() : [];
     const ja = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('ja'));
     if (voices.length > 0 && !ja) return; // 日本語音声が無い環境では読まない
+    const seq = ++speechSeq;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(t);
     u.lang = 'ja-JP'; u.rate = state.speechRate; u.pitch = 1.05;
     if (ja) u.voice = ja;
+    speechDonePromise = new Promise(r => { speechResolve = r; });
+    u.onend = () => finishSpeech(seq);
+    u.onerror = () => finishSpeech(seq);
     speechSynthesis.speak(u);
   } catch (e) {}
 }
@@ -2580,7 +2607,7 @@ function renderStep4(p) {
 /* ==========================================================================
    8. 操作ハンドラ
    ========================================================================== */
-function stopAuto() { state.isPlaying = false; if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; } }
+function stopAuto() { speechWaitGen++; state.isPlaying = false; if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; } }
 
 function openMenu() { stopSpeech(); renderNav(); document.getElementById('menuOverlay').classList.remove('hidden'); }
 function closeMenu() { document.getElementById('menuOverlay').classList.add('hidden'); }
@@ -2743,7 +2770,7 @@ function answerRemQuiz(choice) {
   speak(p.remFeedback[choice]);
   if (choice === p.remType) {
     playSfx('ok'); updateVerifyAnim();
-    autoTimer = setTimeout(() => { if (state.animStep === p.q + 1) { state.animStep = p.q + 2; updateVerifyAnim(); syncStep4Controls(); } }, 700);
+    scheduleAfterSpeech(700, () => { if (state.animStep === p.q + 1) { state.animStep = p.q + 2; updateVerifyAnim(); syncStep4Controls(); } });
   } else { playSfx('ng'); updateVerifyAnim(); }
 }
 
@@ -2757,11 +2784,11 @@ function togglePlay() {
     if (state.animStep < p.maxStep) {
       nextAnimStep(true);
       if (p.op === 'div' && p.r > 0 && state.animStep === p.q + 1) { stopAuto(); syncStep4Controls(); return; }
-      if (state.animStep < p.maxStep) autoTimer = setTimeout(loop, Math.round(880 * SPEED_MULT[state.speed]));
+      if (state.animStep < p.maxStep) scheduleAfterSpeech(Math.round(880 * SPEED_MULT[state.speed]), loop);
       else { stopAuto(); syncStep4Controls(); }
     }
   };
-  autoTimer = setTimeout(loop, Math.round(520 * SPEED_MULT[state.speed]));
+  scheduleAfterSpeech(Math.round(520 * SPEED_MULT[state.speed]), loop);
 }
 
 function setSpeed(sp) { state.speed = sp; syncStep4Controls(); }

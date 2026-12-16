@@ -1053,6 +1053,18 @@ window.__B1Speech = (() => {
   // （ヒント・正誤フィードバック・解説は guide ではないので毎回読む）
   let prefs = __B1Store.getSpeechPrefs();
   let pending = null, lastText = "", lastAt = 0;
+  // 読み上げ完了の追跡：自動進行は発話の onend ＋余韻350ms を待つ（上限20秒）
+  let speechSeq = 0, speechDonePromise = null, speechResolve = null, waitGen = 0;
+  function beginSpeech() {
+    const my = ++speechSeq;
+    speechDonePromise = new Promise(r => { speechResolve = r; });
+    return my;
+  }
+  function finishSpeech(my) {
+    if (my === speechSeq && speechResolve) {
+      const r = speechResolve; speechResolve = null; speechDonePromise = null; r();
+    }
+  }
   const seenGuides = new Set();
   function clean(t) {
     return String(t || "").replace(/<[^>]+>/g, "")
@@ -1067,12 +1079,28 @@ window.__B1Speech = (() => {
       return vs.find(v => /^ja/i.test(v.lang)) || null; // ja音声なし→静かに無効
     } catch (e) { return null; }
   }
-  function utter(text) {
+  function utter(text, my, isLast) {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "ja-JP"; u.rate = prefs.rate; u.pitch = 1.0;
     const v = jaVoice(); if (v) u.voice = v;
+    if (isLast !== false) { u.onend = () => finishSpeech(my); u.onerror = () => finishSpeech(my); }
     window.speechSynthesis.speak(u);
   }
+  // 読み上げが終わってから（＋余韻350ms）fn を実行。OFF・音声なしでは従来の baseMs で進む
+  function waitThen(baseMs, fn) {
+    const gen = ++waitGen;
+    const started = Date.now();
+    const pendingSpeech = speechDonePromise;
+    const wait = pendingSpeech
+      ? Promise.race([pendingSpeech, new Promise(r => setTimeout(r, 20000))])
+      : Promise.resolve();
+    wait.then(() => {
+      if (gen !== waitGen) return;
+      const delay = Math.max(baseMs - (Date.now() - started), pendingSpeech ? 350 : 0, 0);
+      setTimeout(() => { if (gen === waitGen) fn(); }, delay);
+    });
+  }
+  function cancelWait() { waitGen++; }
   function ready() { return prefs.enabled && ("speechSynthesis" in window) && jaVoice() !== null; }
   function scopeOk(kind) {
     return prefs.scope === "all" || prefs.scope === kind;
@@ -1096,6 +1124,9 @@ window.__B1Speech = (() => {
     items.forEach(it => { if (it.guide) seenGuides.add(it.text); });
   }
   function stop() {
+    waitGen++;
+    speechSeq++;
+    if (speechResolve) { const r = speechResolve; speechResolve = null; speechDonePromise = null; r(); }
     if (pending) { clearTimeout(pending); pending = null; }
     try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (e) {}
   }
@@ -1108,17 +1139,18 @@ window.__B1Speech = (() => {
     const now = Date.now();
     if (text === lastText && now - lastAt < 4000) return;
     if (pending) clearTimeout(pending);
+    const my = beginSpeech(); // 発話開始前（60ms待ち）から完了待ちの対象にする
     pending = setTimeout(() => {
       pending = null;
       // 待っている間に設定が変わっていたら、最新の範囲・指示設定で判定し直す
       const again = pick([{ text, kind: (opts && opts.kind) || "explain",
                             guide: !!(opts && opts.guide), force: !!(opts && opts.force) }]);
-      if (!again.length) return;
+      if (!again.length) { finishSpeech(my); return; }
       try {
         window.speechSynthesis.cancel();
-        utter(again[0].text); markSeen(again);
+        utter(again[0].text, my); markSeen(again);
         lastText = again[0].text; lastAt = Date.now();
-      } catch (e) {}
+      } catch (e) { finishSpeech(my); }
     }, 60);
   }
   // 問題文→指示のように順に読む（保留中の単発読み上げは破棄）。
@@ -1127,12 +1159,13 @@ window.__B1Speech = (() => {
     const items = pick(rawList);
     if (!items.length) { if (pending) { clearTimeout(pending); pending = null; } return; }
     if (pending) { clearTimeout(pending); pending = null; }
+    const my = beginSpeech();
     try {
       window.speechSynthesis.cancel();
-      items.forEach(it => utter(it.text));
+      items.forEach((it, i) => utter(it.text, my, i === items.length - 1));
       markSeen(items);
       lastText = items[items.length - 1].text; lastAt = Date.now();
-    } catch (e) {}
+    } catch (e) { finishSpeech(my); }
   }
   function refreshButtons() {
     document.querySelectorAll(".speech-btn").forEach(b => {
@@ -1179,7 +1212,7 @@ window.__B1Speech = (() => {
   });
   if ("speechSynthesis" in window && window.speechSynthesis.addEventListener)
     window.speechSynthesis.addEventListener("voiceschanged", () => {});
-  return { say, saySeq, stop, toggle, setEnabled, setScope, setRate, setGuideMode,
+  return { say, saySeq, stop, waitThen, cancelWait, toggle, setEnabled, setScope, setRate, setGuideMode,
            openSettings, closeSettings, refreshButtons,
            isEnabled: () => prefs.enabled, getPrefs: () => Object.assign({}, prefs) };
 })();
@@ -2490,6 +2523,7 @@ function renderRightStep() {
 }
 
 function goStep(s) {
+  __B1Speech.cancelWait(); // 手動で進んだら読み上げ待ちの自動進行は取り消す
   beep("tap");
   cur.step = s;
   renderLeftVis();
@@ -2554,7 +2588,7 @@ function placeCard(val) {
 
   if (!nextEmpty) {
     setOwl("テープずが かんせい したね！ つぎは しきを つくろう！", "ok");
-    setTimeout(() => goStep(2), 550);
+    __B1Speech.waitThen(550, () => goStep(2)); // 読み上げが終わってから次へ
   }
 }
 

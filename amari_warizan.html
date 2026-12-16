@@ -1250,8 +1250,31 @@ function speechText(t) {
     .replace(/＋/g, ' たす ')
     .replace(/\s+/g, ' ').trim();
 }
+/* 読み上げ完了の追跡：自動再生は発話の onend ＋余韻350ms を待ってから次へ進む。
+   読み上げOFF・音声なしでは従来の間隔で進み、異常に長引く場合は上限20秒で進む。 */
+let speechSeq = 0, speechDonePromise = null, speechResolve = null, speechWaitGen = 0;
+function finishSpeech(seq) {
+  if (seq === speechSeq && speechResolve) {
+    const r = speechResolve; speechResolve = null; speechDonePromise = null; r();
+  }
+}
 function cancelSpeech() {
+  speechSeq++;
+  if (speechResolve) { const r = speechResolve; speechResolve = null; speechDonePromise = null; r(); }
   try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* 静かに無効 */ }
+}
+function scheduleAfterSpeech(baseMs, fn) {
+  const gen = ++speechWaitGen;
+  const started = Date.now();
+  const pending = speechDonePromise;
+  const wait = pending
+    ? Promise.race([pending, new Promise(r => setTimeout(r, 20000))])
+    : Promise.resolve();
+  wait.then(() => {
+    if (gen !== speechWaitGen) return;
+    const delay = Math.max(baseMs - (Date.now() - started), pending ? 350 : 0, 0);
+    autoTimer = setTimeout(() => { if (gen === speechWaitGen) fn(); }, delay);
+  });
 }
 function speak(t, queue = false, kind = 'explain') {
   if (!state.speechOn || state.teacherMode || !speechReady || !t) return;
@@ -1259,6 +1282,7 @@ function speak(t, queue = false, kind = 'explain') {
   try {
     const synth = window.speechSynthesis;
     if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return;
+    const seq = ++speechSeq;
     if (!queue) synth.cancel();
     const u = new SpeechSynthesisUtterance(speechText(t));
     u.lang = 'ja-JP';
@@ -1266,6 +1290,9 @@ function speak(t, queue = false, kind = 'explain') {
     const voices = synth.getVoices ? synth.getVoices() : [];
     const ja = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('ja'));
     if (ja) u.voice = ja;
+    speechDonePromise = new Promise(r => { speechResolve = r; });
+    u.onend = () => finishSpeech(seq);
+    u.onerror = () => finishSpeech(seq);
     synth.speak(u);
   } catch (e) { /* 音声が無い環境では静かに無効 */ }
 }
@@ -3696,6 +3723,7 @@ function syncUI() {
    9. 操作ハンドラ
    ========================================================================== */
 function stopTimers() {
+  speechWaitGen++; // 読み上げ待ちの自動進行も取り消す（手動操作優先）
   state.isPlaying = false;
   if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
   if (cascadeTimer) { clearTimeout(cascadeTimer); cascadeTimer = null; }
@@ -3865,17 +3893,19 @@ function togglePlay() {
     if (state.stopMode && getStopInfo(p, state.step)) {
       if (state.stopPhase === 1) {
         speak(getStopInfo(p, state.step).ask);
-        autoTimer = setTimeout(() => { if (state.isPlaying) { revealStopAnswer(); autoTimer = setTimeout(loop, Math.round(2100 * SPEED_MULT[state.speed])); } }, Math.round(2100 * SPEED_MULT[state.speed]));
+        scheduleAfterSpeech(Math.round(2100 * SPEED_MULT[state.speed]), () => {
+          if (state.isPlaying) { revealStopAnswer(); scheduleAfterSpeech(Math.round(2100 * SPEED_MULT[state.speed]), loop); }
+        });
         return;
       }
     }
     if (state.step < maxStep) {
       nextStep(true);
-      if (state.step < maxStep) autoTimer = setTimeout(loop, Math.round(950 * SPEED_MULT[state.speed]));
+      if (state.step < maxStep) scheduleAfterSpeech(Math.round(950 * SPEED_MULT[state.speed]), loop);
       else { stopTimers(); syncUI(); }
     } else { stopTimers(); syncUI(); }
   };
-  autoTimer = setTimeout(loop, Math.round(650 * SPEED_MULT[state.speed]));
+  scheduleAfterSpeech(Math.round(650 * SPEED_MULT[state.speed]), loop);
 }
 
 function setSpeed(sp) { state.speed = sp; syncUI(); }
@@ -3887,14 +3917,14 @@ function answerQuiz(choice) {
     playSfx('ok');
     syncUI();
     speak('せいかい！');
-    quizTimer = setTimeout(() => {
+    scheduleAfterSpeech(900, () => {
       if (state.step === p.q + 1) {
         state.step = p.q + 2;
         state.stopPhase = 0;
         syncUI();
         speak(p.conclusionText);
       }
-    }, 900);
+    });
   } else {
     playSfx('ng');
     syncUI();
