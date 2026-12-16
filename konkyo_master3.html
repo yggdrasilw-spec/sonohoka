@@ -509,6 +509,9 @@
   .menu-settings .toggle-pill.active { background: #fef08a; color: #713f12; border-color: #fde047; }
   .menu-settings .toggle-pill.mode-btn { background: #38bdf8; color: #0f172a; }
   .menu-settings .toggle-pill.mode-btn.integrated { background: #c084fc; color: #fff; }
+  .menu-settings .ms-group { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .menu-settings .seg-btn { padding: 7px 11px; }
+  .reveal-btn { min-height: 52px; font-size: 1rem; padding: 8px 18px; }
 
   main { padding: 8px 14px 10px; gap: 7px; overflow: hidden; }
   .problem-header-card { padding: 8px 16px; gap: 5px; }
@@ -651,6 +654,20 @@
     <button id="btnLesson" class="toggle-pill" type="button" onclick="toggleLessonMode()">
       <span id="lessonLabel">👁️ 授業モード：OFF</span>
     </button>
+    <button id="btnNavLabels" class="toggle-pill" type="button" onclick="toggleNavLabels()" title="もくじに問題の名前（合併・逆・⚠️など）を出すかどうか">
+      <span id="navLabelsLabel">🏷️ もくじの名前：OFF</span>
+    </button>
+    <span class="ms-group" role="group" aria-label="読み上げの範囲">
+      <span class="ms-label">🗣️ 読み上げ範囲</span>
+      <button class="toggle-pill seg-btn" type="button" data-speech-scope="all" onclick="setSpeechScope('all')">ぜんぶ</button>
+      <button class="toggle-pill seg-btn" type="button" data-speech-scope="problem" onclick="setSpeechScope('problem')">もんだいだけ</button>
+      <button class="toggle-pill seg-btn" type="button" data-speech-scope="explain" onclick="setSpeechScope('explain')">せつめいだけ</button>
+    </span>
+    <span class="ms-group" role="group" aria-label="読み上げの速さ">
+      <span class="ms-label">速さ</span>
+      <button class="toggle-pill seg-btn" type="button" data-speech-rate="0.85" onclick="setSpeechRate(0.85)">ゆっくり</button>
+      <button class="toggle-pill seg-btn" type="button" data-speech-rate="1" onclick="setSpeechRate(1)">ふつう</button>
+    </span>
   </div>
 </div>
 </div>
@@ -1187,6 +1204,10 @@ const state = {
   lessonMode: false,
   soundOn: true,
   speechOn: true, // 既定ON：自習で読みの支援が目的。教室一斉時はヘッダーの🗣️で切れる（保存される）
+  speechScope: 'all', // 'all'|'problem'|'explain'：自動読み上げの範囲（保存される）
+  speechRate: 1.0, // 0.85（ゆっくり）| 1.0（ふつう）（保存される）
+  showNavLabels: false, // もくじの問題名（合併・逆・⚠️）表示。既定OFFで児童にヒントを漏らさない（保存される）
+  answerRevealed: false, // ステップ4の答えを開いたか。開くまで式の答えは「？」
   zukanPage: 'add',
   clearedIds: new Set(),
 
@@ -1218,6 +1239,9 @@ let audioCtx = null;
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 if (lsGet('konkyo3_speech') === 'off') state.speechOn = false;
+if (['all', 'problem', 'explain'].includes(lsGet('konkyo3_speech_scope'))) state.speechScope = lsGet('konkyo3_speech_scope');
+if (lsGet('konkyo3_speech_rate') === '0.85') state.speechRate = 0.85;
+if (lsGet('konkyo3_nav_labels') === 'on') state.showNavLabels = true;
 try { (JSON.parse(lsGet('konkyo3_cleared') || '[]')).forEach(id => state.clearedIds.add(id)); } catch (e) {}
 
 function speechText(t) {
@@ -1231,8 +1255,16 @@ function speechText(t) {
 function stopSpeech() {
   try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
 }
-function speak(text, force = false) {
-  if (!force && !state.speechOn) return;
+/* kind: 'problem'（問題文）| 'explain'（ヒント・解説・案内）。
+   force=true は👂ボタン等、児童・先生が明示的に押した読み上げで、ON/OFF・範囲・授業モードを問わず読む。
+   自動読み上げは、授業モード中は止まり（OFFで復帰）、範囲設定で絞られる。 */
+function speak(text, force = false, kind = 'explain') {
+  if (!force) {
+    if (!state.speechOn) return;
+    if (state.lessonMode) return; // 授業モード中は自動読み上げを止める
+    if (state.speechScope === 'problem' && kind !== 'problem') return;
+    if (state.speechScope === 'explain' && kind !== 'explain') return;
+  }
   if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
   const t = speechText(text);
   if (!t) return;
@@ -1242,7 +1274,7 @@ function speak(text, force = false) {
     if (voices.length > 0 && !ja) return; // 日本語音声が無い環境では読まない
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(t);
-    u.lang = 'ja-JP'; u.rate = 0.98; u.pitch = 1.05;
+    u.lang = 'ja-JP'; u.rate = state.speechRate; u.pitch = 1.05;
     if (ja) u.voice = ja;
     speechSynthesis.speak(u);
   } catch (e) {}
@@ -1251,7 +1283,7 @@ function problemSpeechText(p) {
   return p.sentenceParts.map(part =>
     typeof part === 'string' ? part : `${p.numbers[part.numIdx].value}${p.numbers[part.numIdx].unit}`).join('');
 }
-function speakProblem(force = false) { speak(problemSpeechText(PROBLEMS[state.probIdx]), force); }
+function speakProblem(force = false) { speak(problemSpeechText(PROBLEMS[state.probIdx]), force, 'problem'); }
 
 function playSfx(kind) {
   if (!state.soundOn) return;
@@ -2203,6 +2235,7 @@ function updateVerifyAnim() {
   if (concreteUpdater) concreteUpdater(state.animStep);
   if (tapeUpdater) tapeUpdater(state.animStep);
 
+  if (state.animStep >= p.maxStep && !state.answerRevealed) { state.answerRevealed = true; syncAnswerReveal(); }
   if (state.animStep >= p.maxStep && !state.clearedIds.has(p.id)) {
     state.clearedIds.add(p.id);
     lsSet('konkyo3_cleared', JSON.stringify([...state.clearedIds]));
@@ -2252,9 +2285,10 @@ function updateVerifyAnim() {
       let badge = '', text = '', stroke = '#2563eb';
       if (state.inspectedPart === 'left') { badge = `${nL.value}${nL.unit}（${nL.label}）`; text = `式の左の数字「${nL.value}」は、${nL.label}のことだよ！`; stroke = '#2563eb'; }
       else if (state.inspectedPart === 'right') { badge = `${nR.value}${nR.unit}（${nR.label}）`; text = `式の右の数字「${nR.value}」は、${nR.label}のことだよ！`; stroke = '#059669'; }
+      else if (state.inspectedPart === 'rem' && !state.answerRevealed && state.animStep < p.q + 1) { badge = 'あまり'; text = 'あまりは まだ ひみつ。図をすすめて たしかめよう！'; stroke = '#e11d48'; }
       else if (state.inspectedPart === 'rem') { badge = `あまり ${p.r}`; text = `わりきれずにのこった「あまり ${p.r}」のことだよ！`; stroke = '#e11d48'; }
-      else if (state.lessonMode && state.animStep < p.maxStep) { badge = '答え'; text = '答えは まだ ひみつ。図をすすめて たしかめよう！'; stroke = '#7c3aed'; }
-      else { badge = `答え：${p.finalAnswerText}`; text = `もとめる答えは「${p.finalAnswerText}」だよ！`; stroke = '#7c3aed'; }
+      else if (!state.answerRevealed) { badge = '答え'; text = '答えは まだ ひみつ。自分で考えてから「答えをたしかめる」を押そう！'; stroke = '#7c3aed'; }
+      else { const c = getConcept(p.conceptId); badge = `答え：${p.finalAnswerText}`; text = `もとめる答えは「${p.finalAnswerText}」だよ！『${c.title}』：${c.desc}`; stroke = '#7c3aed'; }
       host.innerHTML = `<div class="callout-card" style="border-color:${stroke}">
         <div class="callout-head"><span class="callout-badge" style="background:${stroke}">${badge}</span>
         <button class="btn ghost" onclick="inspectPart(null)">✕</button></div><div>${text}</div></div>`;
@@ -2286,13 +2320,16 @@ function renderNav() {
   let pHtml = '';
   if (state.unitFilter !== 'zukan') {
     const list = PROBLEMS.map((p, i) => ({ p, i })).filter(x => state.unitFilter === 'all' || x.p.unitGroup === state.unitFilter);
+    // 問題名（合併・逆・⚠️・演算色）はヒントになるため既定で伏せ、番号だけ出す。
+    // 先生が「もくじの名前」をONにしたときだけ表示。授業モード中はONでも伏せる（投影で漏らさない）。
+    const showLbl = state.showNavLabels && !state.lessonMode;
     pHtml = `<div class="prob-btn-row">${list.map(({ p, i }) => {
       const info = OP_INFO[p.op];
-      const lbl = state.lessonMode ? `問題${i + 1}` : p.navLabel;
+      const lbl = showLbl ? p.navLabel : `問題${i + 1}`;
       return `<button class="nav-btn ${state.probIdx === i ? 'active' : ''}" onclick="selectProblem(${i})">
-        ${state.lessonMode ? '' : `<span class="nav-op-dot ${info.bgCls}">${info.sym}</span>`}
+        ${showLbl ? `<span class="nav-op-dot ${info.bgCls}">${info.sym}</span>` : ''}
         <span>${lbl}</span>
-        ${(!state.lessonMode && p.trap) ? '<span class="trap-mini">⚠️</span>' : ''}
+        ${(showLbl && p.trap) ? '<span class="trap-mini">⚠️</span>' : ''}
         ${state.clearedIds.has(p.id) ? '<span class="cleared-mark">✅</span>' : ''}
       </button>`;
     }).join('')}</div>`;
@@ -2477,7 +2514,7 @@ function renderStep4(p) {
   const nL = p.numbers[p.correctLeftIdx], nR = p.numbers[p.correctRightIdx];
   const sel = (k) => state.inspectedPart === k ? 'selected' : '';
   const hasRem = p.op === 'div' && p.r > 0;
-  const hideAns = state.lessonMode && state.animStep < p.maxStep;
+  const hideAns = !state.answerRevealed; // 開くまで答えは「？」（授業モードかどうかによらない）
   const filledQ = p.op === 'div' ? Math.min(state.animStep, p.q) : 0;
 
   const dotsHtml = Array.from({ length: p.maxStep + 1 }, (_, i) =>
@@ -2491,8 +2528,9 @@ function renderStep4(p) {
         <span class="f-op">${info.sym}</span>
         <button class="f-part ${nR.color} ${sel('right')}" onclick="inspectPart('right')"><span class="f-num">${nR.value}</span><span class="f-lbl">${nR.label}</span></button>
         <span class="f-op">＝</span>
-        <button class="f-part ${p.ansColor} ${sel('ans')}" onclick="inspectPart('ans')"><span class="f-num">${hideAns ? '？' : (hasRem ? p.q : p.answer)}</span><span class="f-lbl">${hasRem ? '商' : p.ansLabel}</span></button>
-        ${hasRem ? `<span class="f-op" style="font-size:0.86rem;">あまり</span><button class="f-part c-rem ${sel('rem')}" onclick="inspectPart('rem')"><span class="f-num">${hideAns ? '？' : p.r}</span><span class="f-lbl">のこり</span></button>` : ''}
+        <button class="f-part ${p.ansColor} ${sel('ans')}" onclick="inspectPart('ans')"><span class="f-num" id="ansNum">${hideAns ? '？' : (hasRem ? p.q : p.answer)}</span><span class="f-lbl">${hasRem ? '商' : p.ansLabel}</span></button>
+        ${hasRem ? `<span class="f-op" style="font-size:0.86rem;">あまり</span><button class="f-part c-rem ${sel('rem')}" onclick="inspectPart('rem')"><span class="f-num" id="remNum">${hideAns ? '？' : p.r}</span><span class="f-lbl">のこり</span></button>` : ''}
+        <span id="revealHost">${hideAns ? '<button class="btn success reveal-btn" type="button" onclick="revealAnswer()">👀 答えをたしかめる</button>' : ''}</span>
         <div class="view-tabs" style="margin-left:auto;">
           <button class="view-tab ${state.viewMode === 'both' ? 'active' : ''}" onclick="setViewMode('both')">りょうほう</button>
           <button class="view-tab ${state.viewMode === 'concrete' ? 'active' : ''}" onclick="setViewMode('concrete')">具体物だけ</button>
@@ -2502,7 +2540,7 @@ function renderStep4(p) {
       ${p.op === 'div' ? `<div class="formula-row algo-row" id="algoRow">
         <span>${nR.value} × ${filledQ} ＝ <strong style="color:var(--c-prod)">${nR.value * filledQ}</strong></span>
         <span>${nL.value} − ${nR.value * filledQ} ＝ <strong style="color:var(--c-rem)">${nL.value - nR.value * filledQ}</strong></span>
-        ${state.animStep >= p.maxStep ? `<span style="background:#dcfce7;color:#166534;padding:2px 10px;border-radius:999px;">最終答え：${p.finalAnswerText}</span>` : ''}
+        ${state.answerRevealed ? `<span style="background:#dcfce7;color:#166534;padding:2px 10px;border-radius:999px;">最終答え：${p.finalAnswerText}</span>` : ''}
       </div>` : ''}
     </section>
 
@@ -2563,7 +2601,7 @@ function selectProblem(idx) {
   state.foundIndices = new Set(); state.chosenOp = null; state.selectedConceptId = null;
   state.step2Feedback = null; state.slotLeftIdx = null; state.slotRightIdx = null;
   state.activeSlot = 'left'; state.step3Feedback = null; state.showMulCompare = false; state.gentleWarned = false;
-  state.animStep = 0; state.inspectedPart = null; state.quizChoice = null; state._quizSpoken = false;
+  state.animStep = 0; state.inspectedPart = null; state.quizChoice = null; state._quizSpoken = false; state.answerRevealed = false;
   renderNav(); renderMain();
   speakProblem();
 }
@@ -2573,7 +2611,7 @@ function nextProblem() { selectProblem((state.probIdx + 1) % PROBLEMS.length); }
 function goFlowStep(n) {
   stopAuto(); stopSpeech(); state.step = n;
   if (n > state.maxReachedStep) state.maxReachedStep = n;
-  if (n === 4) { state.animStep = 0; state._quizSpoken = false; }
+  if (n === 4) { state.animStep = 0; state._quizSpoken = false; state.answerRevealed = false; state.inspectedPart = null; }
   playSfx('click'); renderMain();
   const p = PROBLEMS[state.probIdx];
   if (n === 1) speakProblem();
@@ -2676,9 +2714,10 @@ function inspectPart(part) {
     const nL = p.numbers[p.correctLeftIdx], nR = p.numbers[p.correctRightIdx];
     if (state.inspectedPart === 'left') speak(`式の左の数字、${nL.value}は、${nL.label}のことだよ。`);
     else if (state.inspectedPart === 'right') speak(`式の右の数字、${nR.value}は、${nR.label}のことだよ。`);
+    else if (state.inspectedPart === 'rem' && !state.answerRevealed && state.animStep < p.q + 1) speak('あまりはまだひみつ。図をすすめてたしかめよう。');
     else if (state.inspectedPart === 'rem') speak(`わりきれずにのこった、あまり ${p.r}のことだよ。`);
-    else if (state.lessonMode && state.animStep < p.maxStep) speak('答えはまだひみつ。図をすすめてたしかめよう。');
-    else speak(`もとめる答えは、${p.finalAnswerText}だよ。`);
+    else if (!state.answerRevealed) speak('答えはまだひみつ。自分で考えてから、答えをたしかめるボタンを押そう。');
+    else { const c = getConcept(p.conceptId); speak(`もとめる答えは、${p.finalAnswerText}だよ。${c.title}。${c.desc}`); }
   }
 }
 
@@ -2700,6 +2739,7 @@ function nextAnimStep(fromAuto = false) {
 function answerRemQuiz(choice) {
   const p = PROBLEMS[state.probIdx];
   state.quizChoice = choice;
+  if (choice === p.remType && !state.answerRevealed) { state.answerRevealed = true; syncAnswerReveal(); }
   speak(p.remFeedback[choice]);
   if (choice === p.remType) {
     playSfx('ok'); updateVerifyAnim();
@@ -2752,9 +2792,64 @@ function syncStep4Controls() {
       const filledQ = Math.min(state.animStep, p.q);
       algo.innerHTML = `<span>${nR.value} × ${filledQ} ＝ <strong style="color:var(--c-prod)">${nR.value * filledQ}</strong></span>
         <span>${nL.value} − ${nR.value * filledQ} ＝ <strong style="color:var(--c-rem)">${nL.value - nR.value * filledQ}</strong></span>
-        ${state.animStep >= p.maxStep ? `<span style="background:#dcfce7;color:#166534;padding:2px 10px;border-radius:999px;">最終答え：${p.finalAnswerText}</span>` : ''}`;
+        ${state.answerRevealed ? `<span style="background:#dcfce7;color:#166534;padding:2px 10px;border-radius:999px;">最終答え：${p.finalAnswerText}</span>` : ''}`;
     }
   }
+}
+
+/* ステップ4：答えを開く。開いたら式・最終答え・解説（吹き出し）を出し、解説を読み上げる */
+function revealAnswer() {
+  if (state.answerRevealed) return;
+  state.answerRevealed = true;
+  state.inspectedPart = 'ans';
+  playSfx('ok');
+  renderMain();
+  const p = PROBLEMS[state.probIdx], c = getConcept(p.conceptId);
+  speak(`もとめる答えは、${p.finalAnswerText}だよ。${c.title}。${c.desc}`);
+}
+/* 図を最後まで進めた／あまりクイズ正解時の自動開示：再描画せず式だけ差し替える */
+function syncAnswerReveal() {
+  const p = PROBLEMS[state.probIdx];
+  const hasRem = p.op === 'div' && p.r > 0;
+  const an = document.getElementById('ansNum');
+  if (an) an.textContent = state.answerRevealed ? (hasRem ? p.q : p.answer) : '？';
+  const rn = document.getElementById('remNum');
+  if (rn) rn.textContent = state.answerRevealed ? p.r : '？';
+  const host = document.getElementById('revealHost');
+  if (host) host.innerHTML = state.answerRevealed ? '' : '<button class="btn success reveal-btn" type="button" onclick="revealAnswer()">👀 答えをたしかめる</button>';
+  syncStep4Controls(); // algoRow の最終答えチップも追従させる
+}
+
+function syncSettingsUI() {
+  document.querySelectorAll('[data-speech-scope]').forEach(b =>
+    b.classList.toggle('active', b.getAttribute('data-speech-scope') === state.speechScope));
+  document.querySelectorAll('[data-speech-rate]').forEach(b =>
+    b.classList.toggle('active', parseFloat(b.getAttribute('data-speech-rate')) === state.speechRate));
+  const bl = document.getElementById('btnNavLabels');
+  if (bl) bl.classList.toggle('active', state.showNavLabels);
+  const nl = document.getElementById('navLabelsLabel');
+  if (nl) nl.textContent = `🏷️ もくじの名前：${state.showNavLabels ? 'ON' : 'OFF'}`;
+  const bs = document.getElementById('btnSpeech');
+  if (bs) {
+    bs.classList.toggle('off', !state.speechOn || state.lessonMode);
+    bs.title = state.lessonMode ? '授業モード中は自動読み上げ停止（👂ボタンは読めます）' : '読み上げ ON/OFF';
+  }
+}
+function setSpeechScope(v) {
+  state.speechScope = v;
+  lsSet('konkyo3_speech_scope', v);
+  playSfx('click'); syncSettingsUI();
+}
+function setSpeechRate(v) {
+  state.speechRate = v;
+  lsSet('konkyo3_speech_rate', String(v));
+  playSfx('click'); syncSettingsUI();
+  speak(v === 0.85 ? 'ゆっくり読みます。' : 'ふつうの速さで読みます。', true); // 明示操作なので試聴できる
+}
+function toggleNavLabels() {
+  state.showNavLabels = !state.showNavLabels;
+  lsSet('konkyo3_nav_labels', state.showNavLabels ? 'on' : 'off');
+  playSfx('click'); syncSettingsUI(); renderNav();
 }
 
 function toggleSelectMode() {
@@ -2776,7 +2871,8 @@ function toggleLessonMode() {
   state.lessonMode = !state.lessonMode;
   document.getElementById('btnLesson').classList.toggle('active', state.lessonMode);
   document.getElementById('lessonLabel').textContent = `👁️ 授業モード：${state.lessonMode ? 'ON' : 'OFF'}`;
-  playSfx('click'); renderNav(); renderMain();
+  if (state.lessonMode) stopSpeech(); // 授業モード中は自動読み上げを止める。OFFで元の設定のまま復帰
+  playSfx('click'); syncSettingsUI(); renderNav(); renderMain();
 }
 
 function toggleSound() {
@@ -2788,7 +2884,7 @@ function toggleSound() {
 function toggleSpeech() {
   state.speechOn = !state.speechOn;
   lsSet('konkyo3_speech', state.speechOn ? 'on' : 'off');
-  document.getElementById('btnSpeech').classList.toggle('off', !state.speechOn);
+  syncSettingsUI();
   if (!state.speechOn) stopSpeech();
   else speak('読み上げ、オン。', true);
 }
@@ -2811,7 +2907,7 @@ function fitStage() {
 window.addEventListener('resize', fitStage);
 if (window.visualViewport) window.visualViewport.addEventListener('resize', fitStage);
 fitStage();
-document.getElementById('btnSpeech').classList.toggle('off', !state.speechOn);
+syncSettingsUI();
 if ('speechSynthesis' in window && speechSynthesis.getVoices) speechSynthesis.getVoices();
 
 renderNav(); renderMain();

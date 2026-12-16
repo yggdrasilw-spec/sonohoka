@@ -891,6 +891,20 @@
       <button class="view-tab" id="vt_tape" type="button" onclick="setViewMode('tape')">テープ図だけ</button>
     </div>
   </div>
+  <div class="settings-row">
+    <span class="set-label">🗣 読み上げ範囲</span>
+    <div class="view-tabs" role="group" aria-label="読み上げ範囲">
+      <button class="view-tab" id="ss_all" type="button" onclick="setSpeechScope('all')">ぜんぶ</button>
+      <button class="view-tab" id="ss_problem" type="button" onclick="setSpeechScope('problem')">もんだいだけ</button>
+      <button class="view-tab" id="ss_explain" type="button" onclick="setSpeechScope('explain')">せつめいだけ</button>
+    </div>
+    <span class="set-label">速さ</span>
+    <div class="view-tabs" role="group" aria-label="読み上げの速さ">
+      <button class="view-tab" id="sr_slow" type="button" onclick="setSpeechRate(0.85)">ゆっくり</button>
+      <button class="view-tab" id="sr_normal" type="button" onclick="setSpeechRate(1)">ふつう</button>
+    </div>
+    <span class="set-label">授業モード中は自動で止まります</span>
+  </div>
   <nav id="navBar" aria-label="問題選択" style="display:contents"></nav>
 </div>
 
@@ -1187,6 +1201,11 @@ const state = {
   tab: (Number.isInteger(savedTab) && savedTab >= 0 && savedTab < 16) ? savedTab : 0, // 0..15 or 'compare'
   completed: Array.isArray(lsGet('amariWarizan.completed', [])) ? lsGet('amariWarizan.completed', []) : [],
   speechOn: lsGet('amariWarizan.speechOn', true) !== false,
+  // 読み上げ範囲: 'all'=ぜんぶ / 'problem'=もんだいだけ / 'explain'=せつめいだけ
+  speechScope: ['all', 'problem', 'explain'].includes(lsGet('amariWarizan.speechScope', 'all'))
+    ? lsGet('amariWarizan.speechScope', 'all') : 'all',
+  // 読み上げ速度: 0.85=ゆっくり / 1=ふつう
+  speechRate: lsGet('amariWarizan.speechRate', 1) === 0.85 ? 0.85 : 1,
   viewMode: 'both',   // 'both' | 'concrete' | 'tape'
   step: 0,            // 0 .. q + 2
   teacherMode: false,
@@ -1211,6 +1230,10 @@ let quizTimer = null;
    読み上げ（Web Speech API・ja-JP・短い説明のみ）
    既定ON（localStorage保存）。ただし開いた直後は読み上げず、
    最初の操作（タップ/キー）以降に表示された説明から読み上げる。
+   範囲（ぜんぶ／もんだいだけ／せつめいだけ）と速度（0.85／1.0）も保存。
+   発話の分類: 問題文='problem'、ヒント・意味ストップ説明・正解解説など
+   それ以外はすべて 'explain'。授業モードONの間は設定によらず止め、
+   OFFに戻すと元の設定（ON/OFF・範囲・速度）のまま復帰する。
    ========================================================================== */
 let speechReady = false;
 window.addEventListener('pointerdown', () => { speechReady = true; }, { capture: true });
@@ -1230,20 +1253,42 @@ function speechText(t) {
 function cancelSpeech() {
   try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* 静かに無効 */ }
 }
-function speak(t, queue = false) {
-  if (!state.speechOn || !speechReady || !t) return;
+function speak(t, queue = false, kind = 'explain') {
+  if (!state.speechOn || state.teacherMode || !speechReady || !t) return;
+  if (state.speechScope !== 'all' && state.speechScope !== kind) return;
   try {
     const synth = window.speechSynthesis;
     if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return;
     if (!queue) synth.cancel();
     const u = new SpeechSynthesisUtterance(speechText(t));
     u.lang = 'ja-JP';
-    u.rate = 0.95;
+    u.rate = state.speechRate;
     const voices = synth.getVoices ? synth.getVoices() : [];
     const ja = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('ja'));
     if (ja) u.voice = ja;
     synth.speak(u);
   } catch (e) { /* 音声が無い環境では静かに無効 */ }
+}
+function syncSpeechSettings() {
+  ['all', 'problem', 'explain'].forEach(s => {
+    const b = document.getElementById(`ss_${s}`);
+    if (b) b.classList.toggle('active', state.speechScope === s);
+  });
+  const slow = document.getElementById('sr_slow');
+  const normal = document.getElementById('sr_normal');
+  if (slow) slow.classList.toggle('active', state.speechRate === 0.85);
+  if (normal) normal.classList.toggle('active', state.speechRate === 1);
+}
+function setSpeechScope(scope) {
+  if (!['all', 'problem', 'explain'].includes(scope)) return;
+  state.speechScope = scope;
+  lsSet('amariWarizan.speechScope', scope);
+  syncSpeechSettings();
+}
+function setSpeechRate(rate) {
+  state.speechRate = rate === 0.85 ? 0.85 : 1;
+  lsSet('amariWarizan.speechRate', state.speechRate);
+  syncSpeechSettings();
 }
 
 /* ==========================================================================
@@ -3428,7 +3473,7 @@ function mountProblemLayout() {
           <div class="problem-meta" id="probMeta"></div>
           <div class="hint-line" id="hintLine"></div>
         </div>
-        <div class="problem-sentence" title="タップで問題文を読み上げ" onclick="speak(PROBLEMS[state.tab].sentence)">${p.sentence}</div>
+        <div class="problem-sentence" title="タップで問題文を読み上げ" onclick="speak(PROBLEMS[state.tab].sentence, false, 'problem')">${p.sentence}</div>
       </div>
     </section>
 
@@ -3468,7 +3513,11 @@ function syncUI() {
   document.getElementById('panelConcrete').classList.toggle('hidden', state.viewMode === 'tape');
   document.getElementById('panelTape').classList.toggle('hidden', state.viewMode === 'concrete');
 
-  const hideType = state.teacherMode && !isDone && !state.showAns;
+  // 答え・タイプ名は通常モードでも最終判定（isDone）まで隠す。
+  // 授業モードの「開く」（showAns）による開示だけは従来どおり許可。
+  // p.page にもタイプ名が含まれるため、隠す間は編名だけにする。
+  const revealed = isDone || (state.teacherMode && state.showAns);
+  const hideType = !revealed;
   const pageLbl = hideType ? (p.part === 'kihon' ? '📘 きほん編' : '🚀 全パターン編') : p.page;
   document.getElementById('probMeta').innerHTML = `
     <span class="tag-page">${pageLbl}</span>
@@ -3603,7 +3652,7 @@ function syncUI() {
   }
 
   // ヒント（問題文の下）＆式・答え（式パネル右）
-  const ansOn = !state.teacherMode || state.showAns || isDone;
+  const ansOn = revealed;
   document.getElementById('hintLine').innerHTML = state.showHint
     ? `<span>💡 ヒント：「${p.hint}」</span><button class="mini-btn" onclick="toggleHint()">かくす</button>`
     : `<button class="mini-btn" onclick="toggleHint()">💡 ヒント</button>`;
@@ -3668,7 +3717,7 @@ function selectTab(tab) {
   state.quizChoice = null;
   renderNav();
   mountProblemLayout();
-  if (tab !== 'compare') speak(PROBLEMS[tab].sentence);
+  if (tab !== 'compare') speak(PROBLEMS[tab].sentence, false, 'problem');
 }
 
 function setViewMode(m) { state.viewMode = m; renderNav(); syncUI(); }
@@ -3882,14 +3931,19 @@ document.getElementById('btnTeacher').addEventListener('click', () => {
   state.showAns = false;
   document.getElementById('btnTeacher').classList.toggle('active', state.teacherMode);
   document.getElementById('teacherLabel').textContent = `👁️ 答え・タイプをかくす（授業モード）：${state.teacherMode ? 'ON' : 'OFF'}`;
+  // 読み上げ設定自体は変えず、ONの間だけ止める（cancelSpeech済み）。
+  // OFFに戻せば元の ON/OFF・範囲・速度のまま復帰する。
+  syncIconToggles();
   renderNav();
   syncUI();
 });
 
 function syncIconToggles() {
   const sp = document.getElementById('btnSpeech');
-  sp.classList.toggle('off', !state.speechOn);
-  sp.title = `読み上げ ${state.speechOn ? 'ON' : 'OFF'}`;
+  sp.classList.toggle('off', !state.speechOn || state.teacherMode);
+  sp.title = state.teacherMode
+    ? `読み上げ ${state.speechOn ? 'ON' : 'OFF'}（授業モード中は停止中）`
+    : `読み上げ ${state.speechOn ? 'ON' : 'OFF'}`;
   const so = document.getElementById('btnSound');
   so.classList.toggle('off', !state.soundOn);
   so.textContent = state.soundOn ? '🔊' : '🔇';
@@ -3906,6 +3960,7 @@ document.getElementById('btnSound').addEventListener('click', () => {
   syncIconToggles();
 });
 syncIconToggles();
+syncSpeechSettings();
 
 window.addEventListener('keydown', (e) => {
   const overlayOpen = !document.getElementById('navOverlay').classList.contains('hidden');
