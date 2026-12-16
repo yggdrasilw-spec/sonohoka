@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>五色百人一首 カンペ付き自動命名レコーダー</title>
+<style>
+  :root {
+    --bg: #f6f4ee;
+    --panel: #ffffff;
+    --ink: #222222;
+    --muted: #66645e;
+    --border: #ddd8cc;
+    --accent: #2c5f8a;
+    --rec: #d63031;
+    --ok: #218c5a;
+    --blue: #2d6fa3;
+    --pink: #c95b7d;
+    --yellow: #c4971a;
+    --green: #2f855a;
+    --orange: #d97324;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    background: #1f242b;
+    color: #fff;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .header-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    transition: transform 0.06s, background 0.15s;
+  }
+  button:hover:not(:disabled) { background: #f0ede6; }
+  button:active:not(:disabled) { transform: scale(0.98); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-primary:hover:not(:disabled) { background: #234d70; }
+  .btn-ok { background: var(--ok); color: #fff; border-color: var(--ok); }
+  .btn-ok:hover:not(:disabled) { background: #1a7048; }
+  .btn-danger { background: var(--rec); color: #fff; border-color: var(--rec); }
+  .btn-danger:hover:not(:disabled) { background: #b52425; }
+
+  .tabs {
+    background: #ebe7dc;
+    padding: 8px 16px;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+  }
+  .tab {
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    border: 2px solid transparent;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tab .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .tab.active {
+    border-color: #1f242b;
+    background: #1f242b;
+    color: #fff;
+  }
+  .tab .cnt {
+    font-size: 11px;
+    opacity: 0.8;
+  }
+
+  .workspace {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    gap: 14px;
+    padding: 14px 16px;
+    max-width: 1440px;
+    width: 100%;
+    margin: 0 auto;
+    min-height: 0;
+  }
+  @media (max-width: 900px) {
+    .workspace { grid-template-columns: 1fr; }
+  }
+
+  .sidebar {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 135px);
+    overflow: hidden;
+  }
+  .sidebar-head {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .poem-list {
+    overflow-y: auto;
+    flex: 1;
+  }
+  .poem-item {
+    padding: 8px 12px;
+    border-bottom: 1px solid #f0ede5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .poem-item:hover { background: #faf8f3; }
+  .poem-item.active { background: #e8f1fa; font-weight: 700; }
+  .poem-item-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+  }
+  .badges { display: flex; gap: 4px; flex-shrink: 0; }
+  .badge {
+    font-size: 10px;
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: #eceae3;
+    color: #777;
+  }
+  .badge.done { background: #d4f1e2; color: #14633e; font-weight: 700; }
+
+  .stage {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .meta-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+  }
+  .meta-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    color: #fff;
+  }
+  .part-switch {
+    display: inline-flex;
+    background: #efece4;
+    border-radius: 8px;
+    padding: 3px;
+    gap: 4px;
+  }
+  .part-btn {
+    border: none;
+    background: transparent;
+    padding: 5px 12px;
+    font-size: 13px;
+    border-radius: 6px;
+  }
+  .part-btn.active {
+    background: #1f242b;
+    color: #fff;
+  }
+
+  .kanpe-box {
+    background: #fcfbf7;
+    border: 2px solid var(--border);
+    border-radius: 14px;
+    padding: 22px 24px;
+    text-align: center;
+    position: relative;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .kanpe-box.recording {
+    border-color: var(--rec);
+    box-shadow: 0 0 0 4px rgba(214, 48, 49, 0.14);
+    background: #fffafa;
+  }
+  .part-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 0.08em;
+    margin-bottom: 8px;
+  }
+  .kanpe-box.recording .part-label { color: var(--rec); }
+  .kanji-line {
+    font-family: "Yu Mincho", "Hiragino Mincho ProN", serif;
+    font-size: clamp(16px, 2vw, 22px);
+    color: #555;
+    margin-bottom: 12px;
+    letter-spacing: 0.06em;
+  }
+  .pron-line {
+    font-family: "Yu Mincho", "Hiragino Mincho ProN", serif;
+    font-size: clamp(28px, 3.6vw, 46px);
+    font-weight: 700;
+    line-height: 1.5;
+    letter-spacing: 0.08em;
+    color: #111;
+    word-break: keep-all;
+  }
+  .pron-phrase {
+    display: inline-block;
+    margin: 0 10px;
+  }
+  .pron-note {
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .next-preview {
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--border);
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .meter-area {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: #f5f3ec;
+    border-radius: 10px;
+    padding: 10px 14px;
+  }
+  .timer {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 22px;
+    font-weight: 700;
+    min-width: 78px;
+  }
+  .meter-track {
+    flex: 1;
+    height: 14px;
+    background: #e1ddd2;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .meter-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #2ecc71, #f1c40f 70%, #e74c3c 95%);
+    transition: width 0.05s linear;
+  }
+  .guide-sec {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .btn-rec-main {
+    font-size: 16px;
+    padding: 13px 28px;
+    border-radius: 999px;
+    min-width: 240px;
+  }
+  .shortcuts {
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  kbd {
+    background: #eceae3;
+    border: 1px solid #cfc9bc;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 11px;
+    font-family: monospace;
+  }
+  .status-line {
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+  }
+  dialog {
+    border: none;
+    border-radius: 12px;
+    padding: 20px;
+    max-width: 560px;
+    width: 92%;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.25);
+  }
+  dialog textarea {
+    width: 100%;
+    font-family: monospace;
+    font-size: 12px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>五色百人一首 カンペ付き自動命名レコーダー</h1>
+  <div class="header-actions">
+    <span id="totalProgress" style="font-size:13px; color:#d7e3f0;">録音済み: 0 / 202</span>
+    <button id="btnColorEdit">色割り当て編集</button>
+    <button id="btnDownloadCurrent">この1本をWAV保存</button>
+    <button id="btnExportZip" class="btn-ok">録音済みをZIPで一括保存</button>
+  </div>
+</header>
+
+<div class="tabs" id="colorTabs"></div>
+
+<main class="workspace">
+  <aside class="sidebar">
+    <div class="sidebar-head">
+      <span id="listTitle">一覧</span>
+      <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+        <input type="checkbox" id="chkAutoNext" checked /> 自動で次へ
+      </label>
+    </div>
+    <div class="poem-list" id="poemList"></div>
+  </aside>
+
+  <section class="stage">
+    <div class="meta-bar">
+      <div class="meta-left">
+        <span class="pill" id="colorPill">青札</span>
+        <strong id="poemHeading">1番 天智天皇</strong>
+        <span id="fileNamePreview" style="font-family:monospace;font-size:12px;color:#666;">001_kami.wav</span>
+      </div>
+      <div class="part-switch">
+        <button class="part-btn active" id="btnPartKami">上の句</button>
+        <button class="part-btn" id="btnPartShimo">下の句</button>
+      </div>
+    </div>
+
+    <div class="kanpe-box" id="kanpeBox">
+      <div class="part-label" id="partLabel">【上の句】を読み上げてください</div>
+      <div class="kanji-line" id="kanjiLine"></div>
+      <div class="pron-line" id="pronLine"></div>
+      <div class="pron-note" id="pronNote">※発音通りの現代かなで表示しています（は→わ、を→お、てふ→ちょう 等）</div>
+      <div class="next-preview" id="nextPreview"></div>
+    </div>
+
+    <div class="meter-area">
+      <div class="timer" id="timerDisplay">0.0s</div>
+      <div class="meter-track"><div class="meter-fill" id="meterFill"></div></div>
+      <div class="guide-sec" id="guideSec">目安: 5〜6秒</div>
+    </div>
+
+    <div class="controls">
+      <button id="btnPrev">← 前へ</button>
+      <button id="btnRecord" class="btn-danger btn-rec-main">● 録音開始 (Space)</button>
+      <button id="btnPlay" disabled>▶ 試聴 (P)</button>
+      <button id="btnRedo" disabled>↺ 録り直し (R)</button>
+      <button id="btnNext">次へ →</button>
+    </div>
+
+    <div class="shortcuts">
+      操作ショートカット: <kbd>Space</kbd> 録音開始 / 停止＆自動保存 
+      <kbd>P</kbd> 試聴 <kbd>R</kbd> 録り直し <kbd>←</kbd><kbd>→</kbd> 前後移動 <kbd>U</kbd> 未録音へジャンプ
+    </div>
+
+    <div class="status-line">
+      <span id="statusMsg">マイク待機中：「録音開始」または Space キーを押すとマイク許可を求めて開始します。</span>
+      <button id="btnJumpUnrecorded" style="font-size:12px;padding:4px 10px;">次の未録音へジャンプ (U)</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="colorDialog">
+  <h3 style="margin-top:0;">5色の歌番号割り当て編集</h3>
+  <p style="font-size:12px;color:#555;margin-top:0;">
+    青札は公式の20首で設定済みです。お手元の札と色分けが異なる場合は、カンマ区切りで番号(1〜100)を編集して保存してください（音声ファイル名は歌番号ベースなので変更しても録音済みデータは消えません）。
+  </p>
+  <div id="colorInputs" style="display:grid;gap:8px;"></div>
+  <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px;">
+    <button id="btnColorCancel">キャンセル</button>
+    <button id="btnColorSave" class="btn-primary">保存</button>
+  </div>
+</dialog>
+
+<script>
+// === 1. 全101首データ（序歌 id=0 + 小倉百人一首 id=1..100） ===
+// 形式: [id, poet, kami_kanji, shimo_kanji, kami_pron(空白区切り3句), shimo_pron(空白区切り2句)]
+const RAW_POEMS = [
+  [0,"王仁（序歌）","難波津に 咲くやこの花 冬ごもり","今を春べと 咲くやこの花","なにわずに さくやこのはな ふゆごもり","いまおはるべと さくやこのはな"],
+  [1,"天智天皇","秋の田の かりほの庵の 苫をあらみ","わが衣手は 露にぬれつつ","あきのたの かりほのいおの とまおあらみ","わがころもでわ つゆにぬれつつ"],
+  [2,"持統天皇","春すぎて 夏来にけらし 白妙の","衣ほすてふ 天の香具山","はるすぎて なつきにけらし しろたえの","ころもほすちょう あまのかぐやま"],
+  [3,"柿本人麻呂","あしびきの 山鳥の尾の しだり尾の","ながながし夜を ひとりかも寝む","あしびきの やまどりのおの しだりおの","ながながしよお ひとりかもねん"],
+  [4,"山部赤人","田子の浦に うち出でてみれば 白妙の","富士の高嶺に 雪は降りつつ","たごのうらに うちいでてみれば しろたえの","ふじのたかねに ゆきわふりつつ"],
+  [5,"猿丸大夫","奥山に 紅葉踏み分け 鳴く鹿の","声きく時ぞ 秋は悲しき","おくやまに もみじふみわけ なくしかの","こえきくときぞ あきわかなしき"],
+  [6,"中納言家持","鵲の 渡せる橋に おく霜の","白きをみれば 夜ぞふけにける","かささぎの わたせるはしに おくしもの","しろきおみれば よぞふけにける"],
+  [7,"安倍仲麿","天の原 ふりさけみれば 春日なる","三笠の山に 出でし月かも","あまのはら ふりさけみれば かすがなる","みかさのやまに いでしつきかも"],
+  [8,"喜撰法師","わが庵は 都のたつみ しかぞすむ","世をうぢ山と 人はいふなり","わがいおわ みやこのたつみ しかぞすむ","よおうじやまと ひとわいうなり"],
+  [9,"小野小町","花の色は 移りにけりな いたづらに","わが身世にふる ながめせしまに","はなのいろわ うつりにけりな いたずらに","わがみよにふる ながめせしまに"],
+  [10,"蝉丸","これやこの 行くも帰るも 別れては","知るも知らぬも 逢坂の関","これやこの ゆくもかえるも わかれてわ","しるもしらぬも おうさかのせき"],
+  [11,"参議篁","わたの原 八十島かけて 漕ぎ出でぬと","人には告げよ 海人の釣舟","わたのはら やそしまかけて こぎいでぬと","ひとにわつげよ あまのつりぶね"],
+  [12,"僧正遍昭","天つ風 雲の通ひ路 吹きとぢよ","をとめの姿 しばしとどめむ","あまつかぜ くものかよいじ ふきとじよ","おとめのすがた しばしとどめん"],
+  [13,"陽成院","筑波嶺の 峰より落つる みなの川","恋ぞつもりて 淵となりぬる","つくばねの みねよりおつる みなのがわ","こいぞつもりて ふちとなりぬる"],
+  [14,"河原左大臣","陸奥の しのぶもぢずり 誰ゆゑに","乱れそめにし われならなくに","みちのくの しのぶもじずり たれゆえに","みだれそめにし われならなくに"],
+  [15,"光孝天皇","君がため 春の野に出でて 若菜つむ","わが衣手に 雪は降りつつ","きみがため はるののにいでて わかなつむ","わがころもでに ゆきわふりつつ"],
+  [16,"中納言行平","立ち別れ いなばの山の 峰におふる","まつとし聞かば 今帰り来む","たちわかれ いなばのやまの みねにおうる","まつときかば いまかえりこん"],
+  [17,"在原業平朝臣","ちはやぶる 神代も聞かず 竜田川","からくれなゐに 水くくるとは","ちはやぶる かみよもきかず たつたがわ","からくれないに みずくくるとわ"],
+  [18,"藤原敏行朝臣","住の江の 岸に寄る波 よるさへや","夢の通ひ路 人目よくらむ","すみのえの きしによるなみ よるさえや","ゆめのかよいじ ひとめよくらん"],
+  [19,"伊勢","難波潟 短き葦の ふしの間も","逢はでこの世を 過ぐしてよとや","なにわがた みじかきあしの ふしのまも","あわでこのよお すぐしてよとや"],
+  [20,"元良親王","わびぬれば 今はた同じ 難波なる","みをつくしても 逢はむとぞ思ふ","わびぬれば いまはたおなじ なにわなる","みおつくしても あわんとぞおもう"],
+  [21,"素性法師","今来むと いひしばかりに 長月の","有明の月を 待ち出でつるかな","いまこんと いいしばかりに ながつきの","ありあけのつきお まちいでつるかな"],
+  [22,"文屋康秀","吹くからに 秋の草木の しをるれば","むべ山風を 嵐といふらむ","ふくからに あきのくさきの しおるれば","むべやまかぜお あらしというらん"],
+  [23,"大江千里","月みれば 千々にものこそ 悲しけれ","わが身ひとつの 秋にはあらねど","つきみれば ちぢにものこそ かなしけれ","わがみひとつの あきにわあらねど"],
+  [24,"菅家","このたびは 幣もとりあへず 手向山","紅葉の錦 神のまにまに","このたびわ ぬさもとりあえず たむけやま","もみじのにしき かみのまにまに"],
+  [25,"三条右大臣","名にし負はば 逢坂山の さねかづら","人に知られで 来るよしもがな","なにしおわば おうさかやまの さねかずら","ひとにしられで くるよしもがな"],
+  [26,"貞信公","小倉山 峰のもみぢ葉 心あらば","今ひとたびの みゆき待たなむ","おぐらやま みねのもみじば こころあらば","いまひとたびの みゆきまたなん"],
+  [27,"中納言兼輔","みかの原 わきて流るる いづみ川","いつみきとてか 恋しかるらむ","みかのはら わきてながるる いずみがわ","いつみきとてか こいしかるらん"],
+  [28,"源宗于朝臣","山里は 冬ぞ寂しさ まさりける","人目も草も かれぬと思へば","やまざとわ ふゆぞさびしさ まさりける","ひとめもくさも かれぬとおもえば"],
+  [29,"凡河内躬恒","心あてに 折らばや折らむ 初霜の","おきまどはせる 白菊の花","こころあてに おらばやおらん はつしもの","おきまどわせる しらぎくのはな"],
+  [30,"壬生忠岑","有明の つれなく見えし 別れより","暁ばかり 憂きものはなし","ありあけの つれなくみえし わかれより","あかつきばかり うきものわなし"],
+  [31,"坂上是則","朝ぼらけ 有明の月と 見るまでに","吉野の里に 降れる白雪","あさぼらけ ありあけのつきと みるまでに","よしののさとに ふれるしらゆき"],
+  [32,"春道列樹","山川に 風のかけたる しがらみは","流れもあへぬ 紅葉なりけり","やまがわに かぜのかけたる しがらみわ","ながれもあえぬ もみじなりけり"],
+  [33,"紀友則","久方の 光のどけき 春の日に","しづ心なく 花の散るらむ","ひさかたの ひかりのどけき はるのひに","しずごころなく はなのちるらん"],
+  [34,"藤原興風","誰をかも 知る人にせむ 高砂の","松も昔の 友ならなくに","たれおかも しるひとにせん たかさごの","まつもむかしの ともならなくに"],
+  [35,"紀貫之","人はいさ 心も知らず ふるさとは","花ぞ昔の 香ににほひける","ひとわいさ こころもしらず ふるさとわ","はなぞむかしの かににおいける"],
+  [36,"清原深養父","夏の夜は まだ宵ながら 明けぬるを","雲のいづこに 月宿るらむ","なつのよわ まだよいながら あけぬるお","くものいずこに つきやどるらん"],
+  [37,"文屋朝康","白露に 風の吹きしく 秋の野は","つらぬきとめぬ 玉ぞ散りける","しらつゆに かぜのふきしく あきののわ","つらぬきとめぬ たまぞちりける"],
+  [38,"右近","忘らるる 身をば思はず 誓ひてし","人の命の 惜しくもあるかな","わすらるる みおばおもわず ちかいてし","ひとのいのちの おしくもあるかな"],
+  [39,"参議等","浅茅生の 小野の篠原 しのぶれど","あまりてなどか 人の恋しき","あさじうの おののしのはら しのぶれど","あまりてなどか ひとのこいしき"],
+  [40,"平兼盛","忍ぶれど 色に出でにけり わが恋は","ものや思ふと 人の問ふまで","しのぶれど いろにいでにけり わがこいわ","ものやおもうと ひとのとうまで"],
+  [41,"壬生忠見","恋すてふ わが名はまだき 立ちにけり","人知れずこそ 思ひそめしか","こいすちょう わがなはまだき たちにけり","ひとしれずこそ おもいそめしか"],
+  [42,"清原元輔","契りきな かたみに袖を しぼりつつ","末の松山 波越さじとは","ちぎりきな かたみにそでお しぼりつつ","すえのまつやま なみこさじとわ"],
+  [43,"権中納言敦忠","逢ひ見ての のちの心に くらぶれば","昔はものを 思はざりけり","あいみての のちのこころに くらぶれば","むかしわものお おもわざりけり"],
+  [44,"中納言朝忠","逢ふことの 絶えてしなくは なかなかに","人をも身をも 恨みざらまし","おうことの たえてしなくわ なかなかに","ひとおもみおも うらみざらまし"],
+  [45,"謙徳公","あはれとも いふべき人は 思ほえで","身のいたづらに なりぬべきかな","あわれとも いうべきひとわ おもおえで","みのいたずらに なりぬべきかな"],
+  [46,"曾禰好忠","由良の門を 渡る舟人 かぢを絶え","ゆくへも知らぬ 恋の道かな","ゆらのとお わたるふなびと かじおたえ","ゆくえもしらぬ こいのみちかな"],
+  [47,"恵慶法師","八重むぐら 茂れる宿の さびしきに","人こそ見えね 秋は来にけり","やえむぐら しげれるやどの さびしきに","ひとこそみえね あきわきにけり"],
+  [48,"源重之","風をいたみ 岩うつ波の おのれのみ","くだけてものを 思ふころかな","かぜおいたみ いわうつなみの おのれのみ","くだけてものお おもうころかな"],
+  [49,"大中臣能宣朝臣","みかきもり 衛士のたく火の 夜は燃え","昼は消えつつ ものをこそ思へ","みかきもり えじのたくひの よるわもえ","ひるわきえつつ ものおこそおもえ"],
+  [50,"藤原義孝","君がため 惜しからざりし 命さへ","長くもがなと 思ひけるかな","きみがため おしからざりし いのちさえ","ながくもがなと おもいけるかな"],
+  [51,"藤原実方朝臣","かくとだに えやは伊吹の さしも草","さしも知らじな 燃ゆる思ひを","かくとだに えやわいぶきの さしもぐさ","さしもしらじな もゆるおもいお"],
+  [52,"藤原道信朝臣","明けぬれば 暮るるものとは 知りながら","なほ恨めしき 朝ぼらけかな","あけぬれば くるるものとわ しりながら","なおうらめしき あさぼらけかな"],
+  [53,"右大将道綱母","嘆きつつ ひとり寝る夜の 明くる間は","いかに久しき ものとかは知る","なげきつつ ひとりねるよの あくるまわ","いかにひさしき ものとかわしる"],
+  [54,"儀同三司母","忘れじの 行く末までは かたければ","今日を限りの 命ともがな","わすれじの ゆくすえまでわ かたければ","きょうおかぎりの いのちともがな"],
+  [55,"大納言公任","滝の音は 絶えて久しく なりぬれど","名こそ流れて なほ聞こえけれ","たきのおとわ たえてひさしく なりぬれど","なこそながれて なおきこえけれ"],
+  [56,"和泉式部","あらざらむ この世のほかの 思ひ出に","今ひとたびの 逢ふこともがな","あらざらん このよのほかの おもいでに","いまひとたびの おうこともがな"],
+  [57,"紫式部","めぐり逢ひて 見しやそれとも わかぬ間に","雲がくれにし 夜半の月かな","めぐりあいて みしやそれとも わかぬまに","くもがくれにし よわのつきかな"],
+  [58,"大弐三位","有馬山 猪名の笹原 風吹けば","いでそよ人を 忘れやはする","ありまやま いなのささはら かぜふけば","いでそよひとお わすれやわする"],
+  [59,"赤染衛門","やすらはで 寝なましものを さ夜ふけて","かたぶくまでの 月を見しかな","やすらわで ねなましものお さよふけて","かたぶくまでの つきおみしかな"],
+  [60,"小式部内侍","大江山 いく野の道の 遠ければ","まだふみもみず 天の橋立","おおえやま いくののみちの とおければ","まだふみもみず あまのはしだて"],
+  [61,"伊勢大輔","いにしへの 奈良の都の 八重桜","けふ九重に にほひぬるかな","いにしえの ならのみやこの やえざくら","きょうここのえに においぬるかな"],
+  [62,"清少納言","夜をこめて 鳥のそら音は はかるとも","よに逢坂の 関はゆるさじ","よおこめて とりのそらねわ はかるとも","よにおうさかの せきわゆるさじ"],
+  [63,"左京大夫道雅","今はただ 思ひ絶えなむ とばかりを","人づてならで いふよしもがな","いまわただ おもいたえなん とばかりお","ひとずてならで いうよしもがな"],
+  [64,"権中納言定頼","朝ぼらけ 宇治の川霧 たえだえに","あらはれわたる 瀬々の網代木","あさぼらけ うじのかわぎり たえだえに","あらわれわたる せぜのあじろぎ"],
+  [65,"相模","恨みわび ほさぬ袖だに あるものを","恋に朽ちなむ 名こそ惜しけれ","うらみわび ほさぬそでだに あるものお","こいにくちなん なこそおしけれ"],
+  [66,"前大僧正行尊","もろともに あはれと思へ 山桜","花よりほかに 知る人もなし","もろともに あわれとおもえ やまざくら","はなよりほかに しるひともなし"],
+  [67,"周防内侍","春の夜の 夢ばかりなる 手枕に","かひなく立たむ 名こそ惜しけれ","はるのよの ゆめばかりなる たまくらに","かいなくたたん なこそおしけれ"],
+  [68,"三条院","心にも あらでうき世に ながらへば","恋しかるべき 夜半の月かな","こころにも あらでうきよに ながらえば","こいしかるべき よわのつきかな"],
+  [69,"能因法師","嵐吹く 三室の山の もみぢ葉は","竜田の川の 錦なりけり","あらしふく みむろのやまの もみじばわ","たつたのかわの にしきなりけり"],
+  [70,"良暹法師","寂しさに 宿を立ち出でて ながむれば","いづこも同じ 秋の夕暮れ","さびしさに やどおたちいでて ながむれば","いずこもおなじ あきのゆうぐれ"],
+  [71,"大納言経信","夕されば 門田の稲葉 おとづれて","蘆のまろやに 秋風ぞ吹く","ゆうされば かどたのいなば おとずれて","あしのまろやに あきかぜぞふく"],
+  [72,"祐子内親王家紀伊","音に聞く 高師の浜の あだ波は","かけじや袖の ぬれもこそすれ","おとにきく たかしのはまの あだなみわ","かけじやそでの ぬれもこそすれ"],
+  [73,"前権中納言匡房","高砂の 尾上の桜 咲きにけり","外山の霞 立たずもあらなむ","たかさごの おのえのさくら さきにけり","とやまのかすみ たたずもあらなん"],
+  [74,"源俊頼朝臣","うかりける 人を初瀬の 山おろしよ","はげしかれとは 祈らぬものを","うかりける ひとおはつせの やまおろしよ","はげしかれとわ いのらぬものお"],
+  [75,"藤原基俊","契りおきし させもが露を 命にて","あはれ今年の 秋もいぬめり","ちぎりおきし させもがつゆお いのちにて","あわれことしの あきもいぬめり"],
+  [76,"法性寺入道前関白太政大臣","わたの原 漕ぎ出でてみれば 久方の","雲居にまがふ 沖つ白波","わたのはら こぎいでてみれば ひさかたの","くもいにまごう おきつしらなみ"],
+  [77,"崇徳院","瀬をはやみ 岩にせかるる 滝川の","われても末に 逢はむとぞ思ふ","せおはやみ いわにせかるる たきがわの","われてもすえに あわんとぞおもう"],
+  [78,"源兼昌","淡路島 かよふ千鳥の 鳴く声に","いく夜寝覚めぬ 須磨の関守","あわじしま かようちどりの なくこえに","いくよねざめぬ すまのせきもり"],
+  [79,"左京大夫顕輔","秋風に たなびく雲の 絶え間より","もれ出づる月の 影のさやけさ","あきかぜに たなびくくもの たえまより","もれいずるつきの かげのさやけさ"],
+  [80,"待賢門院堀河","長からむ 心も知らず 黒髪の","乱れてけさは ものをこそ思へ","ながからん こころもしらず くろかみの","みだれてけさわ ものおこそおもえ"],
+  [81,"後徳大寺左大臣","ほととぎす 鳴きつる方を ながむれば","ただ有明の 月ぞ残れる","ほととぎす なきつるかたお ながむれば","ただありあけの つきぞのこれる"],
+  [82,"道因法師","思ひわび さても命は あるものを","憂きにたへぬは 涙なりけり","おもいわび さてもいのちわ あるものお","うきにたえぬわ なみだなりけり"],
+  [83,"皇太后宮大夫俊成","世の中よ 道こそなけれ 思ひ入る","山の奥にも 鹿ぞ鳴くなる","よのなかよ みちこそなけれ おもいいいる","やまのおくにも しかぞなくなる"],
+  [84,"藤原清輔朝臣","ながらへば またこのごろや しのばれむ","憂しと見し世ぞ 今は恋しき","ながらえば またこのごろや しのばれん","うしとみしよぞ いまわこいしき"],
+  [85,"俊恵法師","夜もすがら もの思ふころは 明けやらで","閨のひまさへ つれなかりけり","よもすがら ものおもうころわ あけやらで","ねやのひまさえ つれなかりけり"],
+  [86,"西行法師","嘆けとて 月やはものを 思はする","かこち顔なる わが涙かな","なげけとて つきやわものお おもわする","かこちがおなる わがなみだかな"],
+  [87,"寂蓮法師","村雨の 露もまだひぬ まきの葉に","霧立ちのぼる 秋の夕暮れ","むらさめの つゆもまだひぬ まきのはに","きりたちのぼる あきのゆうぐれ"],
+  [88,"皇嘉門院別当","難波江の 葦のかりねの ひとよゆゑ","みをつくしてや 恋ひわたるべき","なにわえの あしのかりねの ひとよゆえ","みおつくしてや こいわたるべき"],
+  [89,"式子内親王","玉の緒よ 絶えなば絶えね ながらへば","忍ぶることの 弱りもぞする","たまのおよ たえなばたえね ながらえば","しのぶることの よわりもぞする"],
+  [90,"殷富門院大輔","見せばやな 雄島の海人の 袖だにも","ぬれにぞぬれし 色は変はらず","みせばやな おじまのあまの そでだにも","ぬれにぞぬれし いろわかわらず"],
+  [91,"後京極摂政前太政大臣","きりぎりす 鳴くや霜夜の さむしろに","衣かたしき ひとりかも寝む","きりぎりす なくやしもよの さむしろに","ころもかたしき ひとりかもねん"],
+  [92,"二条院讃岐","わが袖は 潮干に見えぬ 沖の石の","人こそ知らね 乾く間もなし","わがそでわ しおひにみえぬ おきのいしの","ひとこそしらね かわくまもなし"],
+  [93,"鎌倉右大臣","世の中は 常にもがもな 渚こぐ","海人の小舟の 綱手かなしも","よのなかわ つねにもがもな なぎさこぐ","あまのおぶねの つなでかなしも"],
+  [94,"参議雅経","み吉野の 山の秋風 さ夜ふけて","ふるさと寒く 衣打つなり","みよしのの やまのあきかぜ さよふけて","ふるさとさむく ころもうつなり"],
+  [95,"前大僧正慈円","おほけなく うき世の民に おほふかな","わが立つ杣に 墨染の袖","おおけなく うきよのたみに おおうかな","わがたつそまに すみぞめのそで"],
+  [96,"入道前太政大臣","花さそふ 嵐の庭の 雪ならで","ふりゆくものは わが身なりけり","はなさそう あらしのにわの ゆきならで","ふりゆくものわ わがみなりけり"],
+  [97,"権中納言定家","来ぬ人を まつほの浦の 夕なぎに","焼くや藻塩の 身もこがれつつ","こぬひとお まつほのうらの ゆうなぎに","やくやもしおの みもこがれつつ"],
+  [98,"従二位家隆","風そよぐ ならの小川の 夕暮れは","みそぎぞ夏の しるしなりける","かぜそよぐ ならのおがわの ゆうぐれわ","みそぎぞなつの しるしなりける"],
+  [99,"後鳥羽院","人も惜し 人も恨めし あぢきなく","世を思ふゆゑに もの思ふ身は","ひともおし ひともうらめし あじきなく","よおおもうゆえに ものおもうみわ"],
+  [100,"順徳院","ももしきや 古き軒端の しのぶにも","なほあまりある 昔なりけり","ももしきや ふるきのきばの しのぶにも","なおあまりある むかしなりけり"]
+];
+
+// 16番・83番の細かな発音補正
+RAW_POEMS[16][5] = "まつとしきかば いまかえりこん";
+RAW_POEMS[83][4] = "よのなかよ みちこそなけれ おもいいいる".replace("おもいいいる", "おもいいる");
+
+const POEMS = RAW_POEMS.map(([id, poet, kami_k, shimo_k, kami_p, shimo_p]) => ({
+  id, poet, kami_k, shimo_k, kami_p, shimo_p
+}));
+
+// === 2. 5色グループ定義（青札は公式準拠・他4色はダイアログで任意編集可） ===
+const COLOR_META = {
+  joka:   { label: "序歌",   hex: "#4a5568" },
+  blue:   { label: "青札",   hex: "#2d6fa3" },
+  pink:   { label: "桃札",   hex: "#c95b7d" },
+  yellow: { label: "黄札",   hex: "#c4971a" },
+  green:  { label: "緑札",   hex: "#2f855a" },
+  orange: { label: "橙札",   hex: "#d97324" },
+  all:    { label: "全101首", hex: "#1f242b" }
+};
+
+const DEFAULT_GROUPS = {
+  blue:   [3,5,6,12,14,24,30,31,50,57,61,62,69,70,74,75,76,82,91,100],
+  pink:   [1,2,4,7,8,9,10,11,13,15,16,17,18,19,21,22,23,25,26,27],
+  yellow: [28,29,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,85],
+  green:  [20,49,51,52,53,54,55,56,58,59,60,63,64,65,66,67,68,71,72,73],
+  orange: [77,78,79,80,81,83,84,86,87,88,89,90,92,93,94,95,96,97,98,99]
+};
+
+function loadGroups() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("goshoku_color_groups_v1") || "null");
+    if (saved && saved.blue && saved.pink && saved.yellow && saved.green && saved.orange) return saved;
+  } catch {}
+  return JSON.parse(JSON.stringify(DEFAULT_GROUPS));
+}
+let colorGroups = loadGroups();
+
+function getPoemColor(id) {
+  if (id === 0) return "joka";
+  for (const key of ["blue","pink","yellow","green","orange"]) {
+    if (colorGroups[key].includes(id)) return key;
+  }
+  return "all";
+}
+
+function fileKey(id, part) {
+  const prefix = id === 0 ? "000_joka" : String(id).padStart(3, "0");
+  return `${prefix}_${part}.wav`;
+}
+
+// === 3. IndexedDB 保存（録音したWAV ArrayBufferを永続化） ===
+const DB_NAME = "GoshokuRecorderDB";
+const STORE_NAME = "audio_wavs";
+let dbPromise = null;
+
+function openDB() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(STORE_NAME)) {
+        req.result.createObjectStore(STORE_NAME);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return dbPromise;
+}
+
+async function dbPut(key, arrayBuffer) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    tx.objectStore(STORE_NAME).put(arrayBuffer, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function dbGet(key) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readonly");
+    const req = tx.objectStore(STORE_NAME).get(key);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function dbGetAllKeys() {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readonly");
+    const req = tx.objectStore(STORE_NAME).getAllKeys();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+// === 4. Web Audio 録音 → モノラル 16bit PCM WAV エンコーダ ===
+let audioCtx = null;
+let mediaStream = null;
+let sourceNode = null;
+let analyserNode = null;
+let processorNode = null;
+let recordedChunks = [];
+let recordedSampleRate = 44100;
+let isRecording = false;
+let recStartTime = 0;
+let rafId = null;
+
+async function ensureMic() {
+  if (mediaStream) return;
+  mediaStream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false }
+  });
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  recordedSampleRate = audioCtx.sampleRate;
+  sourceNode = audioCtx.createMediaStreamSource(mediaStream);
+  analyserNode = audioCtx.createAnalyser();
+  analyserNode.fftSize = 512;
+  sourceNode.connect(analyserNode);
+}
+
+function encodeWavPCM16(chunks, sampleRate) {
+  let totalLen = 0;
+  for (const c of chunks) totalLen += c.length;
+  const merged = new Float32Array(totalLen);
+  let offset = 0;
+  for (const c of chunks) { merged.set(c, offset); offset += c.length; }
+
+  // 前後の極端な無音トリミングはせず、録音波形を忠実に16bit PCM化
+  const buffer = new ArrayBuffer(44 + merged.length * 2);
+  const view = new DataView(buffer);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + merged.length * 2, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, merged.length * 2, true);
+
+  let pos = 44;
+  for (let i = 0; i < merged.length; i++) {
+    const s = Math.max(-1, Math.min(1, merged[i]));
+    view.setInt16(pos, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    pos += 2;
+  }
+  return buffer;
+}
+
+// === 5. 純粋JS・非圧縮ZIPビルダー（外部ライブラリ不要） ===
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function buildStoredZip(files) {
+  // files: [{ name: string, data: Uint8Array }]
+  const enc = new TextEncoder();
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  for (const f of files) {
+    const nameBytes = enc.encode(f.name);
+    const data = f.data;
+    const crc = crc32(data);
+    const size = data.length;
+
+    const lh = new ArrayBuffer(30 + nameBytes.length);
+    const lv = new DataView(lh);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, size, true);
+    lv.setUint32(22, size, true);
+    lv.setUint16(26, nameBytes.length, true);
+    new Uint8Array(lh, 30).set(nameBytes);
+    localParts.push(new Uint8Array(lh), data);
+
+    const ch = new ArrayBuffer(46 + nameBytes.length);
+    const cv = new DataView(ch);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, size, true);
+    cv.setUint32(24, size, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    new Uint8Array(ch, 46).set(nameBytes);
+    centralParts.push(new Uint8Array(ch));
+
+    offset += 30 + nameBytes.length + size;
+  }
+
+  let centralSize = 0;
+  for (const c of centralParts) centralSize += c.length;
+
+  const eocd = new ArrayBuffer(22);
+  const ev = new DataView(eocd);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, files.length, true);
+  ev.setUint16(10, files.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+
+  return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], { type: "application/zip" });
+}
+
+// === 6. UI状態と操作 ===
+let activeTab = "blue";
+let currentPoemId = 3;
+let currentPart = "kami"; // "kami" | "shimo"
+let recordedSet = new Set();
+let currentAudioPlayer = null;
+
+function getFilteredPoems(tab = activeTab) {
+  if (tab === "all") return POEMS;
+  if (tab === "joka") return [POEMS[0]];
+  const ids = colorGroups[tab] || [];
+  return ids.map(id => POEMS[id]).filter(Boolean);
+}
+
+function renderTabs() {
+  const wrap = document.getElementById("colorTabs");
+  wrap.innerHTML = "";
+  const order = ["joka", "blue", "pink", "yellow", "green", "orange", "all"];
+  for (const key of order) {
+    const list = getFilteredPoems(key);
+    let done = 0;
+    for (const p of list) {
+      if (recordedSet.has(fileKey(p.id, "kami"))) done++;
+      if (recordedSet.has(fileKey(p.id, "shimo"))) done++;
+    }
+    const btn = document.createElement("button");
+    btn.className = "tab" + (activeTab === key ? " active" : "");
+    btn.innerHTML = `<span class="dot" style="background:${COLOR_META[key].hex}"></span>${COLOR_META[key].label}<span class="cnt">${done}/${list.length * 2}</span>`;
+    btn.onclick = () => {
+      if (isRecording) return;
+      activeTab = key;
+      const items = getFilteredPoems(key);
+      if (items.length && !items.some(p => p.id === currentPoemId)) {
+        currentPoemId = items[0].id;
+        currentPart = "kami";
+      }
+      renderAll();
+    };
+    wrap.appendChild(btn);
+  }
+  document.getElementById("totalProgress").textContent = `録音済み: ${recordedSet.size} / ${POEMS.length * 2}`;
+}
+
+function renderSidebar() {
+  const list = getFilteredPoems();
+  document.getElementById("listTitle").textContent = `${COLOR_META[activeTab].label} (${list.length}首)`;
+  const container = document.getElementById("poemList");
+  container.innerHTML = "";
+  for (const p of list) {
+    const kDone = recordedSet.has(fileKey(p.id, "kami"));
+    const sDone = recordedSet.has(fileKey(p.id, "shimo"));
+    const div = document.createElement("div");
+    div.className = "poem-item" + (p.id === currentPoemId ? " active" : "");
+    div.innerHTML = `
+      <span class="poem-item-title">${p.id === 0 ? "序" : p.id + "."} ${p.kami_k.split(" ")[0]}…</span>
+      <span class="badges">
+        <span class="badge ${kDone ? "done" : ""}">上</span>
+        <span class="badge ${sDone ? "done" : ""}">下</span>
+      </span>
+    `;
+    div.onclick = () => {
+      if (isRecording) return;
+      currentPoemId = p.id;
+      currentPart = kDone && !sDone ? "shimo" : "kami";
+      renderAll();
+    };
+    container.appendChild(div);
+  }
+  const activeEl = container.querySelector(".poem-item.active");
+  if (activeEl) activeEl.scrollIntoView({ block: "nearest" });
+}
+
+function renderStage() {
+  const p = POEMS[currentPoemId];
+  const cKey = getPoemColor(p.id);
+  const pill = document.getElementById("colorPill");
+  pill.textContent = COLOR_META[cKey].label;
+  pill.style.background = COLOR_META[cKey].hex;
+
+  document.getElementById("poemHeading").textContent = p.id === 0 ? "序歌 王仁" : `${p.id}番 ${p.poet}`;
+  const key = fileKey(p.id, currentPart);
+  const hasRec = recordedSet.has(key);
+  document.getElementById("fileNamePreview").textContent = key + (hasRec ? " ✓保存済" : " (未録音)");
+
+  document.getElementById("btnPartKami").classList.toggle("active", currentPart === "kami");
+  document.getElementById("btnPartShimo").classList.toggle("active", currentPart === "shimo");
+
+  const isKami = currentPart === "kami";
+  document.getElementById("partLabel").textContent = isRecording
+    ? `● 録音中：【${isKami ? "上の句" : "下の句"}】`
+    : `【${isKami ? "上の句" : "下の句"}】を読み上げてください`;
+  document.getElementById("kanjiLine").textContent = isKami ? p.kami_k : p.shimo_k;
+
+  const phrases = (isKami ? p.kami_p : p.shimo_p).split(" ");
+  document.getElementById("pronLine").innerHTML = phrases
+    .map(ph => `<span class="pron-phrase">${ph}</span>`)
+    .join("");
+
+  document.getElementById("nextPreview").textContent = isKami
+    ? `次の下の句：${p.shimo_p}`
+    : `この歌の上の句：${p.kami_k}`;
+
+  document.getElementById("guideSec").textContent = isKami ? "目安: 5〜6秒" : "目安: 5〜8秒（余韻含む）";
+  document.getElementById("btnPlay").disabled = !hasRec || isRecording;
+  document.getElementById("btnRedo").disabled = !hasRec || isRecording;
+  document.getElementById("btnDownloadCurrent").disabled = !hasRec || isRecording;
+  document.getElementById("kanpeBox").classList.toggle("recording", isRecording);
+  document.getElementById("btnRecord").textContent = isRecording ? "■ 停止して保存 (Space)" : "● 録音開始 (Space)";
+}
+
+function renderAll() {
+  renderTabs();
+  renderSidebar();
+  renderStage();
+}
+
+function moveStep(delta) {
+  const list = getFilteredPoems();
+  const idx = list.findIndex(p => p.id === currentPoemId);
+  if (idx < 0) return;
+
+  if (delta > 0) {
+    if (currentPart === "kami") {
+      currentPart = "shimo";
+    } else if (idx + 1 < list.length) {
+      currentPoemId = list[idx + 1].id;
+      currentPart = "kami";
+    }
+  } else {
+    if (currentPart === "shimo") {
+      currentPart = "kami";
+    } else if (idx > 0) {
+      currentPoemId = list[idx - 1].id;
+      currentPart = "shimo";
+    }
+  }
+  renderAll();
+}
+
+function jumpToNextUnrecorded() {
+  const list = getFilteredPoems();
+  for (const p of list) {
+    if (!recordedSet.has(fileKey(p.id, "kami"))) {
+      currentPoemId = p.id; currentPart = "kami"; renderAll(); return;
+    }
+    if (!recordedSet.has(fileKey(p.id, "shimo"))) {
+      currentPoemId = p.id; currentPart = "shimo"; renderAll(); return;
+    }
+  }
+  setStatus("このタブの全パートは録音済みです！");
+}
+
+function setStatus(msg) {
+  document.getElementById("statusMsg").textContent = msg;
+}
+
+async function startRecording() {
+  try {
+    if (currentAudioPlayer) { currentAudioPlayer.pause(); currentAudioPlayer = null; }
+    await ensureMic();
+    if (audioCtx.state === "suspended") await audioCtx.resume();
+
+    recordedChunks = [];
+    processorNode = audioCtx.createScriptProcessor(4096, 1, 1);
+    processorNode.onaudioprocess = (e) => {
+      if (!isRecording) return;
+      const input = e.inputBuffer.getChannelData(0);
+      recordedChunks.push(new Float32Array(input));
+    };
+    sourceNode.connect(processorNode);
+    processorNode.connect(audioCtx.destination);
+
+    isRecording = true;
+    recStartTime = performance.now();
+    renderStage();
+    setStatus(`録音中: ${fileKey(currentPoemId, currentPart)} ... 読み終わったら Space キーで停止`);
+
+    const buf = new Uint8Array(analyserNode.frequencyBinCount);
+    const tick = () => {
+      if (!isRecording) return;
+      const sec = (performance.now() - recStartTime) / 1000;
+      document.getElementById("timerDisplay").textContent = sec.toFixed(1) + "s";
+      analyserNode.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) {
+        const v = (buf[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / buf.length);
+      document.getElementById("meterFill").style.width = Math.min(100, rms * 360) + "%";
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+  } catch (err) {
+    setStatus("マイクを起動できませんでした。ブラウザのマイク許可を確認してください: " + err.message);
+  }
+}
+
+async function stopRecordingAndSave() {
+  if (!isRecording) return;
+  isRecording = false;
+  if (rafId) cancelAnimationFrame(rafId);
+  if (processorNode) {
+    processorNode.disconnect();
+    processorNode = null;
+  }
+  document.getElementById("meterFill").style.width = "0%";
+
+  const key = fileKey(currentPoemId, currentPart);
+  const wavBuf = encodeWavPCM16(recordedChunks, recordedSampleRate);
+  await dbPut(key, wavBuf);
+  recordedSet.add(key);
+
+  const dur = ((performance.now() - recStartTime) / 1000).toFixed(1);
+  setStatus(`保存完了: ${key} (${dur}秒)`);
+
+  if (document.getElementById("chkAutoNext").checked) {
+    moveStep(1);
+  } else {
+    renderAll();
+  }
+}
+
+async function toggleRecording() {
+  if (isRecording) await stopRecordingAndSave();
+  else await startRecording();
+}
+
+async function playCurrent() {
+  const key = fileKey(currentPoemId, currentPart);
+  const buf = await dbGet(key);
+  if (!buf) return;
+  if (currentAudioPlayer) currentAudioPlayer.pause();
+  const url = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+  currentAudioPlayer = new Audio(url);
+  currentAudioPlayer.onended = () => URL.revokeObjectURL(url);
+  currentAudioPlayer.play();
+  setStatus(`再生中: ${key}`);
+}
+
+async function downloadSingleWav() {
+  const key = fileKey(currentPoemId, currentPart);
+  const buf = await dbGet(key);
+  if (!buf) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+  a.download = key;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+async function exportAllZip() {
+  const keys = Array.from(recordedSet).sort();
+  if (!keys.length) {
+    setStatus("まだ録音された音声がありません。");
+    return;
+  }
+  setStatus(`ZIP生成中... (${keys.length}ファイル)`);
+  const files = [];
+  for (const k of keys) {
+    const buf = await dbGet(k);
+    if (buf) files.push({ name: `audio/${k}`, data: new Uint8Array(buf) });
+  }
+  const zipBlob = buildStoredZip(files);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(zipBlob);
+  a.download = `goshoku_hyakunin_audio_${files.length}files.zip`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  setStatus(`ZIPを書き出しました (${files.length}ファイル)`);
+}
+
+// イベント接続
+document.getElementById("btnRecord").onclick = toggleRecording;
+document.getElementById("btnPlay").onclick = playCurrent;
+document.getElementById("btnRedo").onclick = async () => { if (!isRecording) await startRecording(); };
+document.getElementById("btnPrev").onclick = () => { if (!isRecording) moveStep(-1); };
+document.getElementById("btnNext").onclick = () => { if (!isRecording) moveStep(1); };
+document.getElementById("btnPartKami").onclick = () => { if (!isRecording) { currentPart = "kami"; renderStage(); } };
+document.getElementById("btnPartShimo").onclick = () => { if (!isRecording) { currentPart = "shimo"; renderStage(); } };
+document.getElementById("btnJumpUnrecorded").onclick = () => { if (!isRecording) jumpToNextUnrecorded(); };
+document.getElementById("btnDownloadCurrent").onclick = downloadSingleWav;
+document.getElementById("btnExportZip").onclick = exportAllZip;
+
+// 色割り当て編集ダイアログ
+const dialog = document.getElementById("colorDialog");
+document.getElementById("btnColorEdit").onclick = () => {
+  const wrap = document.getElementById("colorInputs");
+  wrap.innerHTML = "";
+  for (const k of ["blue","pink","yellow","green","orange"]) {
+    const div = document.createElement("div");
+    div.innerHTML = `<label style="font-size:12px;font-weight:700;color:${COLOR_META[k].hex};">${COLOR_META[k].label} (20首)</label>
+      <textarea rows="2" data-color="${k}">${colorGroups[k].join(",")}</textarea>`;
+    wrap.appendChild(div);
+  }
+  dialog.showModal();
+};
+document.getElementById("btnColorCancel").onclick = () => dialog.close();
+document.getElementById("btnColorSave").onclick = () => {
+  const next = {};
+  for (const ta of dialog.querySelectorAll("textarea")) {
+    const nums = ta.value.split(/[,\s、・]+/).map(s => parseInt(s, 10)).filter(n => n >= 1 && n <= 100);
+    next[ta.dataset.color] = Array.from(new Set(nums));
+  }
+  colorGroups = next;
+  localStorage.setItem("goshoku_color_groups_v1", JSON.stringify(colorGroups));
+  dialog.close();
+  renderAll();
+  setStatus("色割り当てを保存しました。");
+};
+
+// キーボードショートカット
+window.addEventListener("keydown", (e) => {
+  if (dialog.open || e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
+  if (e.code === "Space") { e.preventDefault(); toggleRecording(); }
+  else if (e.key.toLowerCase() === "p" && !isRecording) { e.preventDefault(); playCurrent(); }
+  else if (e.key.toLowerCase() === "r" && !isRecording) { e.preventDefault(); startRecording(); }
+  else if (e.key.toLowerCase() === "u" && !isRecording) { e.preventDefault(); jumpToNextUnrecorded(); }
+  else if (e.key === "ArrowRight" && !isRecording) { e.preventDefault(); moveStep(1); }
+  else if (e.key === "ArrowLeft" && !isRecording) { e.preventDefault(); moveStep(-1); }
+});
+
+// 初期化
+(async () => {
+  const keys = await dbGetAllKeys();
+  recordedSet = new Set(keys);
+  renderAll();
+})();
+</script>
+</body>
+</html>
