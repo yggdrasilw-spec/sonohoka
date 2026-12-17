@@ -1,0 +1,2593 @@
+<!--
+===========================================================================
+5ねん さんすう ぶんすう マスター（統合版）
+🐢じっくり／🐇サクサク 切替式・全17問・単一HTML・完全オフライン
+（外部CDN・外部画像・Webフォント不使用）
+
+
+- パート1（約分・通分 6問）／パート2（たしざん・ひきざん 6問）／
+パート3（3つの計算・小数・時間 5問）のフル手順ステップを
+マスターデータとして1本化（二重データなし）。
+- 🐢じっくり（初期値）: think「これは どうかな？」・九九探索を含む全ステップ。
+- 🐇サクサク: think / think_div / 九九探索を自動スキップし、
+see → action（ワンタップ一括変換も可）→ verify → calc → quiz で進む。
+- 解説画面のヘッダーでも途中切替可（現在の問題を維持して再描画）。
+- 分数表記は必ず横棒の上下（斜線表記は使わない。データ内の斜線表記は
+表示時に横棒表記へ自動変換する）。
+
+
+--c-num 分子（うえ）= オレンジ / --c-den 分母（した）= ブルー
+--c-int 整数（帯分数）= パープル / --c-dec 小数・時間 = ティール
+--c-ok 正解・完了 = グリーン / --c-warn 注意・探索 = アンバー
+
+キー: fraction_master_v2_progress（既存データをマージして保持）
+{ completed:{id:true}, quizCleared:{id:true},
+completedByMode:{ full:{id:true}, fast:{id:true}},
+settings:{ furigana:true, sound:true, speech:true, mode:"full",
+speechRate:0.95, speechScope:"guide", classroom:false}}
+
+speechSynthesis（ja-JP）。既定ON。範囲（せつめい／ぜんぶ）と
+速度を選択可。授業モード中は自動読み上げ停止（手動ボタンは有効）。
+自動進行は読み上げ終了＋余韻350msを待つ（上限20秒）。
+ふりがな（rt/rp）は除去して二重読みを防止。答えの先読みはしない。
+
+設計画面 1280x720 固定・縦横同倍率縮小・中央配置（レターボックス）。
+縮小率は visualViewport 基準。目次は別画面（ホーム）。
+===========================================================================
+-->
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>5ねん さんすう ぶんすう マスター</title>
+<style>
+:root{
+--bg:#FFFDF7; --surface:#FFFFFF; --soft:#F1F5F9; --ink:#1F2A37; --muted:#64748B; --border:#CBD5E1;
+--c-num:#EA580C; --c-num-bg:#FFEDD5;
+--c-den:#2563EB; --c-den-bg:#DBEAFE;
+--c-int:#7C3AED; --c-int-bg:#EDE9FE;
+--c-dec:#0D9488; --c-dec-bg:#CCFBF1;
+--c-ok:#15803D; --c-ok-bg:#DCFCE7;
+--c-warn:#B45309; --c-warn-bg:#FEF3C7;
+--c-yaku:#0F766E; --c-yaku-bg:#CCFBF1;
+--c-tsu:#6D28D9; --c-tsu-bg:#EDE9FE;
+/* データ内インラインstyle用の別名 */
+--c-muted:var(--muted); --dec-color:var(--c-dec); --ok-color:var(--c-ok);
+--num-color:var(--c-num); --den-color:var(--c-den); --int-color:var(--c-int); --warn-color:var(--c-warn);
+--radius:16px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#E8EEF5;color:var(--ink);
+font-family:"BIZ UDPGothic","Hiragino Maru Gothic ProN","Yu Gothic UI","Yu Gothic",system-ui,sans-serif}
+button{font-family:inherit;cursor:pointer;color:inherit;background:none;border:none;touch-action:manipulation}
+button:disabled{cursor:default;opacity:.45}
+ruby{ruby-align:center}
+rt{font-size:.5em;color:#475569;font-weight:600}
+body.hide-ruby rt{opacity:0;visibility:hidden}
+.hidden{display:none!important}
+
+#viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#E8EEF5}
+#stage{width:1280px;height:720px;flex:0 0 auto;background:var(--bg);display:flex;flex-direction:column;
+overflow:hidden;box-shadow:0 8px 40px rgba(15,23,42,.18);transform-origin:center center}
+
+/* ---------- ヘッダー ---------- */
+header{height:56px;flex:0 0 56px;display:flex;align-items:center;gap:8px;padding:0 12px;
+background:var(--surface);border-bottom:2px solid var(--border)}
+.brand{font-size:19px;font-weight:900;white-space:nowrap}
+.legend{display:flex;gap:6px;margin-left:4px}
+.leg{font-size:12.5px;font-weight:800;padding:4px 8px;border-radius:999px;white-space:nowrap}
+.leg-n{background:var(--c-num-bg);color:#9A3412}.leg-d{background:var(--c-den-bg);color:#1E40AF}
+.leg-i{background:var(--c-int-bg);color:#5B21B6}
+.hdr-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.btn{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 14px;
+border-radius:12px;font-weight:800;font-size:15px;background:var(--surface);border:2px solid var(--border)}
+.btn:active{transform:scale(.97)}
+.btn.active{background:var(--c-ok-bg);border-color:var(--c-ok);color:#14532D}
+.btn-primary{background:#2563EB;border-color:#1D4ED8;color:#fff;font-size:18px;padding:0 26px;min-height:48px}
+.btn-primary.ready{background:var(--c-ok);border-color:#166534;animation:glowPulse 1.2s ease-in-out infinite}
+.btn-ok{background:var(--c-ok);border-color:#166534;color:#fff;font-size:18px;padding:0 26px;min-height:48px}
+.prog-pill{font-weight:900;font-size:15px;background:var(--soft);border:2px solid var(--border);
+border-radius:999px;padding:6px 14px;white-space:nowrap}
+@keyframes glowPulse{0%,100%{box-shadow:0 0 0 0 rgba(21,128,61,.0)}50%{box-shadow:0 0 0 7px rgba(21,128,61,.28)}}
+@keyframes swell{0%{transform:scale(1)}45%{transform:scale(1.14)}100%{transform:scale(1)}}
+.swell{animation:swell.45s ease}
+
+/* 設定バー（開いたときだけ場所を取る。図にはかぶらない） */
+#settings-bar{flex:0 0 auto;display:flex;align-items:center;gap:18px;padding:8px 18px;
+background:#FFFBEB;border-bottom:2px solid #FDE68A;font-size:15px;font-weight:800}
+#settings-bar select{font:inherit;font-weight:800;padding:5px 8px;border-radius:8px;border:2px solid var(--border);background:#fff}
+#settings-bar label{display:flex;align-items:center;gap:7px;cursor:pointer}
+#settings-bar input[type=checkbox]{width:20px;height:20px;accent-color:var(--c-ok)}
+
+/* モード切替 */
+.mode-toggle{display:inline-flex;border:2.5px solid var(--border);border-radius:999px;overflow:hidden;background:#fff}
+.mode-toggle button{padding:8px 16px;font-size:16px;font-weight:900;color:var(--muted)}
+.mode-toggle button.on-full{background:#DCFCE7;color:#14532D}
+.mode-toggle button.on-fast{background:#FFEDD5;color:#9A3412}
+
+/* ---------- ホーム（目次・別画面） ---------- */
+#home-view{flex:1;display:flex;flex-direction:column;padding:16px 22px;gap:12px;min-height:0}
+.home-top{display:flex;align-items:center;gap:18px}
+.home-title{font-size:26px;font-weight:900}
+.prog-wrap{flex:1;display:flex;align-items:center;gap:12px;font-weight:900;font-size:17px}
+.prog-track{flex:1;height:18px;background:#E2E8F0;border-radius:999px;overflow:hidden;border:2px solid var(--border)}
+.prog-fill{height:100%;background:var(--c-ok);border-radius:999px;transition:width.4s ease}
+.part-tabs{display:flex;gap:10px}
+.part-tab{flex:1;padding:12px;border-radius:14px;border:2.5px solid var(--border);background:#fff;
+font-size:19px;font-weight:900;color:var(--muted)}
+.part-tab.active{border-color:#2563EB;background:#EFF6FF;color:#1E3A8A}
+.cards{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:14px;min-height:0}
+.q-card{background:#fff;border:2.5px solid var(--border);border-radius:18px;padding:14px 16px;
+display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center}
+.q-card:hover{border-color:#2563EB}
+.q-card:active{transform:scale(.985)}
+.q-card .qc-top{align-self:stretch;width:100%;display:flex;justify-content:space-between;align-items:center}
+.q-num{font-weight:900;font-size:16px;background:var(--soft);border-radius:8px;padding:2px 10px}
+.q-badges{display:flex;gap:5px}
+.mode-badge{font-size:13px;font-weight:900;border-radius:999px;padding:2px 9px;background:#F1F5F9;color:#94A3B8;border:1.5px solid #E2E8F0}
+.mode-badge.done-full{background:#DCFCE7;color:#14532D;border-color:#86EFAC}
+.mode-badge.done-fast{background:#FFEDD5;color:#9A3412;border-color:#FDBA74}
+.q-eq{font-size:34px;font-weight:900;display:flex;align-items:center;gap:8px;min-height:76px}
+.q-desc{font-size:16px;font-weight:800;color:var(--muted)}
+
+/* ---------- 解説画面 ---------- */
+#lesson-view{flex:1;display:flex;flex-direction:column;min-height:0}
+.step-bar{flex:0 0 52px;display:flex;align-items:center;gap:12px;padding:0 14px;
+background:#fff;border-bottom:2px solid var(--border)}
+.prob-label{font-size:20px;font-weight:900;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.step-badge{font-size:15px;font-weight:900;border-radius:999px;padding:5px 14px;background:var(--c-warn-bg);color:#92400E;white-space:nowrap}
+.step-badge.b-see{background:#E0F2FE;color:#075985}.step-badge.b-verify{background:var(--c-ok-bg);color:#14532D}
+.step-badge.b-quiz{background:#FCE7F3;color:#9D174D}.step-badge.b-action{background:var(--c-tsu-bg);color:#5B21B6}
+.step-dots{display:flex;gap:5px;margin-left:auto;align-items:center}
+.s-dot{width:26px;height:26px;border-radius:50%;border:2px solid var(--border);background:#fff;
+font-size:12px;font-weight:900;color:var(--muted);display:flex;align-items:center;justify-content:center}
+.s-dot.past{background:var(--c-ok-bg);border-color:#86EFAC;color:#14532D}
+.s-dot.now{background:#2563EB;border-color:#1D4ED8;color:#fff;transform:scale(1.15)}
+.step-count{font-weight:900;color:var(--muted);white-space:nowrap}
+.lesson-main{flex:1;display:flex;gap:14px;padding:14px;min-height:0}
+.guide-panel{width:368px;flex:0 0 368px;background:#fff;border:2.5px solid var(--border);border-radius:18px;
+padding:16px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.owl-bubble{display:flex;gap:10px;align-items:flex-start}
+.guide-msg{font-size:23px;font-weight:800;line-height:1.55}
+.eq-panel{background:var(--soft);border-radius:12px;padding:10px;text-align:center;font-size:24px;font-weight:900}
+.feedback{border-radius:12px;padding:12px 14px;font-size:19px;font-weight:800;line-height:1.5}
+.feedback.ok{background:var(--c-ok-bg);color:#14532D;border:2px solid #86EFAC}
+.feedback.warn{background:var(--c-warn-bg);color:#92400E;border:2px solid #FCD34D}
+.feedback.info{background:#EFF6FF;color:#1E40AF;border:2px solid #BFDBFE}
+.stage-panel{flex:1;background:#fff;border:2.5px solid var(--border);border-radius:18px;padding:16px;
+display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;overflow:hidden;min-width:0}
+.lesson-footer{flex:0 0 68px;display:flex;align-items:center;gap:12px;padding:0 14px;
+background:#fff;border-top:2px solid var(--border)}
+.foot-mid{flex:1;display:flex;justify-content:center;gap:10px;align-items:center}
+.skip-link{font-size:14px;font-weight:800;color:var(--muted);text-decoration:underline;padding:8px}
+.nav-hint{font-size:15px;font-weight:800;color:var(--muted);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- 分数（横棒の上下） ---------- */
+.vf,.frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;
+line-height:1.08;margin:0 3px;font-weight:900}
+.vf.n,.frac.num{color:var(--c-num);padding:0 7px}
+.vf.d,.frac.den{color:var(--c-den);padding:0 7px;border-top:3.5px solid var(--ink)}
+.vf.d.spot,.frac.den.denom-spot{background:#FEF08A;border-radius:0 0 7px 7px}
+.vf.sm,.frac.sm{font-size:.62em}.vf.md,.frac.md{font-size:.85em}.vf.lg,.frac.lg{font-size:1.25em}
+.vf.box-blank.n,.vf.box-blank.d{color:var(--muted)}
+.mixed{display:inline-flex;align-items:center;gap:2px}
+.whole-num{color:var(--c-int);font-weight:900}
+.op,.op-sym{font-weight:900;margin:0 4px}
+.dec-txt{color:var(--c-dec);font-weight:900}
+.spot{background:#FEF08A;border-radius:10px;padding:2px 8px}
+.see-box{font-size:40px;font-weight:900;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center}
+.hint-box{border-radius:12px;padding:10px 16px;font-size:18px;font-weight:800;text-align:center;line-height:1.5}
+.hb-ok{background:var(--c-ok-bg);color:#14532D}.hb-warn{background:var(--c-warn-bg);color:#92400E}
+.hb-info{background:#EFF6FF;color:#1E40AF}
+.room-pill{font-size:17px;font-weight:900;border-radius:999px;padding:8px 16px}
+.room-pill.w{background:var(--c-int-bg);color:#5B21B6}.room-pill.f{background:var(--c-den-bg);color:#1E40AF}
+
+/* 選択肢・アクションボタン */
+.choice-row,.choices-row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+.choice-btn,.think-btn{background:#fff;border:3px solid var(--border);border-radius:16px;
+padding:16px 22px;font-size:22px;font-weight:900;display:flex;align-items:center;gap:8px}
+.choice-btn:hover,.think-btn:hover{border-color:#2563EB}
+.choice-btn.ok,.think-btn.ok{background:var(--c-ok-bg);border-color:var(--c-ok);color:#14532D;animation:swell.45s ease}
+.choice-btn.warn,.choice-btn.retry,.think-btn.retry{background:var(--c-warn-bg);border-color:#F59E0B;color:#92400E}
+.action-btn{font-size:21px;font-weight:900;padding:14px 28px;border-radius:16px;border:3px solid #1D4ED8;
+background:#2563EB;color:#fff}
+.action-btn.teal{background:var(--c-dec);border-color:#0F766E}
+.action-btn.ok{background:var(--c-ok);border-color:#166534}
+.action-btn:active{transform:scale(.97)}
+.action-btn:disabled{background:#E2E8F0;border-color:var(--border);color:var(--muted);opacity:1}
+.bulk-btn{font-size:18px;font-weight:900;padding:10px 22px;border-radius:999px;
+background:#FFEDD5;border:2.5px solid #FB923C;color:#9A3412}
+
+/* dualop */
+.dual-rows{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;align-items:stretch;width:100%}
+.dual-card{background:#F8FAFC;border:2.5px solid var(--border);border-radius:16px;padding:8px 10px;
+display:flex;flex-direction:column;align-items:center;gap:4px}
+.dual-card.done{border-color:#86EFAC;background:#F0FDF4}
+.dual-svg,.dual-op-svg{width:330px;max-width:100%;height:auto;display:block}
+.dual-rows.many .dual-svg{width:222px}
+.dual-rows.many .dual-memo{font-size:13px;min-height:0}
+.dual-rows.many .side-chips{font-size:13px}
+.dual-memo{font-size:15px;font-weight:800;color:var(--muted);text-align:center;min-height:20px}
+.side-chips{display:flex;gap:8px;font-size:15px;font-weight:900}
+.companion{display:flex;flex-direction:column;align-items:center;gap:4px;background:#F0FDF4;
+border:2.5px dashed #86EFAC;border-radius:16px;padding:12px 18px;font-size:17px;font-weight:900;color:#14532D}
+.op-badge{cursor:pointer}
+.op-badge:focus{outline:none}
+.op-badge:focus rect{stroke:#111827;stroke-width:4}
+.badge-pulse rect{animation:badgeGlow 1.1s ease-in-out infinite}
+@keyframes badgeGlow{0%,100%{filter:drop-shadow(0 0 0 rgba(245,158,11,0))}50%{filter:drop-shadow(0 0 7px rgba(245,158,11,.95))}}
+
+/* verify（案B） */
+.verify-wrap{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%}
+.tab-row,.verify-tabs,.pair-tabs{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.v-tab,.pair-tab{font-size:17px;font-weight:900;padding:9px 16px;border-radius:999px;
+border:2.5px solid var(--border);background:#fff;display:inline-flex;align-items:center;gap:5px}
+.v-tab.active,.pair-tab.active{background:#EFF6FF;border-color:#2563EB;color:#1E3A8A}
+.verify-svg{width:620px;max-width:100%;height:auto}
+.verify-line{opacity:0;transition:opacity.25s ease}
+.verify-line.drawn{opacity:1}
+.verify-dot{opacity:0}
+.verify-dot.drawn{opacity:1;animation:swell .5s ease}
+
+/* 九九・ジャンプ */
+.jump-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;width:100%}
+.jump-lbl{font-size:16px;font-weight:900;border-radius:10px;padding:8px 12px;white-space:nowrap}
+.jump-tile,.kuku-tile{background:#fff;border:2.5px solid var(--border);border-radius:12px;min-width:58px;
+padding:6px 8px;text-align:center;font-size:22px;font-weight:900;display:flex;flex-direction:column;line-height:1.15}
+.jump-tile small,.kuku-tile small{font-size:12px;color:var(--muted);font-weight:800}
+.jump-tile.hit,.kuku-tile.match{background:var(--c-ok-bg);border-color:var(--c-ok);color:#14532D;animation:swell.45s ease}
+.jump-tile.ng{background:var(--c-warn-bg);border-color:#F59E0B;color:#92400E}
+.kuku-wrap{display:flex;flex-direction:column;gap:16px;width:100%;align-items:center}
+.kuku-row{display:flex;align-items:center;gap:12px;width:100%;justify-content:center}
+.kuku-row.guide.kuku-label{box-shadow:0 0 0 4px rgba(245,158,11,.45)}
+.kuku-label{font-size:19px;font-weight:900;background:var(--c-den-bg);color:#1E40AF;border-radius:12px;padding:10px 14px;white-space:nowrap}
+.kuku-tiles{display:flex;gap:7px;flex-wrap:wrap}
+.kuku-add-btn{font-size:20px;font-weight:900;padding:12px 20px;border-radius:14px;background:#2563EB;color:#fff;border:3px solid #1D4ED8}
+.kuku-grid{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.kuku-card{background:#fff;border:2.5px solid var(--border);border-radius:16px;padding:12px 16px;text-align:center;min-width:150px}
+.kuku-card.hit{background:var(--c-ok-bg);border-color:var(--c-ok)}
+.kuku-val{font-size:34px;font-weight:900}
+.kuku-checks{display:flex;flex-direction:column;gap:3px;font-size:15px;font-weight:800}
+.chk-ok{color:var(--c-ok)}.chk-ng{color:#DC2626}
+
+/* think_div / dec_grid / clock / rooms / calc */
+.div-demo-box{display:flex;flex-direction:column;align-items:center;gap:12px}
+.div-output{font-size:44px;font-weight:900;letter-spacing:3px;min-height:56px;color:var(--c-dec)}
+.place-guide{display:flex;align-items:flex-start;gap:8px;font-size:34px;font-weight:900}
+.pg-cell{display:flex;flex-direction:column;align-items:center}
+.pg-digit{background:var(--c-dec-bg);border-radius:10px;padding:2px 14px;color:#115E59}
+.pg-label{font-size:15px;color:var(--muted);font-weight:900;display:flex;align-items:center}
+.rooms-grid{display:flex;gap:16px;width:100%;justify-content:center}
+.room-card{flex:1;max-width:380px;border:3px solid var(--border);border-radius:18px;padding:16px;
+display:flex;flex-direction:column;align-items:center;gap:10px;background:#fff;cursor:pointer;text-align:left}
+.room-card.solved{border-color:#86EFAC;background:#F0FDF4}
+.room-title{font-size:17px;font-weight:900;border-radius:999px;padding:5px 14px}
+.room-title.w{background:var(--c-int-bg);color:#5B21B6}.room-title.f{background:var(--c-den-bg);color:#1E40AF}
+.room-eq{font-size:32px;font-weight:900;display:flex;align-items:center;gap:6px}
+.room-blocks{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;min-height:44px}
+.w-block{width:42px;height:42px;border-radius:10px;background:var(--c-int);color:#fff;font-weight:900;
+display:flex;align-items:center;justify-content:center;font-size:19px}
+.w-block.fade{background:#E2E8F0;color:#94A3B8;text-decoration:line-through}
+.merged-banner{font-size:26px;font-weight:900;background:var(--c-ok-bg);color:#14532D;
+border-radius:14px;padding:10px 22px;display:flex;align-items:center;gap:8px}
+.rule-chip{font-size:18px;font-weight:900;background:var(--c-warn-bg);color:#92400E;border-radius:999px;padding:8px 18px}
+.chain-history{display:flex;align-items:center;gap:8px;font-size:20px;font-weight:900;flex-wrap:wrap;justify-content:center}
+.ch-chip{background:var(--soft);border:2px solid var(--border);border-radius:12px;padding:4px 12px;display:inline-flex}
+.ch-chip.done{background:var(--c-ok-bg);border-color:#86EFAC}
+.quiz-opts,.quiz-choices{display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
+.quiz-btn{background:#fff;border:3px solid var(--border);border-radius:18px;padding:18px 30px;
+font-size:30px;font-weight:900;display:flex;align-items:center;gap:8px;min-width:170px;justify-content:center}
+.quiz-btn:hover{border-color:#2563EB}
+.quiz-btn.warn,.quiz-btn.retry{background:var(--c-warn-bg);border-color:#F59E0B}
+.clear-box{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.clear-star{font-size:84px;line-height:1;animation:swell.6s ease}
+.clear-actions{display:flex;gap:14px}
+</style>
+</head>
+<body>
+<div id="viewport"><div id="stage">
+<header>
+<div class="brand">🦉 5ねん さんすう <ruby>分数<rt>ぶんすう</rt></ruby> マスター</div>
+<div class="legend" aria-label="いろの やくそく">
+<span class="leg leg-n">うえ（<ruby>分子<rt>ぶんし</rt></ruby>）オレンジ</span>
+<span class="leg leg-d">した（<ruby>分母<rt>ぶんぼ</rt></ruby>）あお</span>
+</div>
+<div class="hdr-right">
+<span class="prog-pill" id="prog-pill">★ 0 / 17</span>
+<button class="btn" id="ruby-btn" type="button">ふりがな ON</button>
+<button class="btn" id="sound-btn" type="button">🔊 おと ON</button>
+<button class="btn" id="speech-btn" type="button">🗣️ よみあげ ON</button>
+<button class="btn" id="settings-btn" type="button" aria-expanded="false">⚙️ せってい</button>
+</div>
+</header>
+
+<div id="settings-bar" class="hidden">
+<label>🗣️ よむ はんい
+<select id="speech-scope">
+<option value="guide">せつめいだけ</option>
+<option value="all">ぜんぶ（えらぶ ことばも）</option>
+</select>
+</label>
+<label>はやさ
+<select id="speech-rate">
+<option value="0.8">ゆっくり</option>
+<option value="0.95">ふつう</option>
+<option value="1.1">はやい</option>
+</select>
+</label>
+<label><input type="checkbox" id="classroom-chk"> 🏫 じゅぎょうモード（じどうで よまない）</label>
+</div>
+
+<!-- ホーム＝目次（別画面） -->
+<section id="home-view" aria-label="もんだい いちらん">
+<div class="home-top">
+<div class="home-title">もんだいを えらぼう！</div>
+<div class="mode-toggle" role="group" aria-label="モード きりかえ">
+<button type="button" data-mode="full">🐢 じっくり</button>
+<button type="button" data-mode="fast">🐇 サクサク</button>
+</div>
+<div class="prog-wrap"><span id="home-prog-text">★ 0 / 17 もん クリア！</span>
+<div class="prog-track"><div class="prog-fill" id="home-prog-fill" style="width:0%"></div></div>
+</div>
+</div>
+<div class="part-tabs" id="part-tabs"></div>
+<div class="cards" id="cards"></div>
+</section>
+
+<!-- 解説画面 -->
+<section id="lesson-view" class="hidden" aria-label="かいせつ">
+<div class="step-bar">
+<button class="btn" id="home-btn" type="button">🏠 いちらん</button>
+<span class="prob-label" id="prob-label"></span>
+<span class="step-badge" id="step-badge"></span>
+<div class="step-dots" id="step-dots"></div>
+<span class="step-count" id="step-count"></span>
+<div class="mode-toggle" role="group" aria-label="モード きりかえ">
+<button type="button" data-mode="full">🐢 じっくり</button>
+<button type="button" data-mode="fast">🐇 サクサク</button>
+</div>
+</div>
+<main class="lesson-main">
+<section class="guide-panel">
+<div class="owl-bubble"><span style="font-size:40px;line-height:1" aria-hidden="true">🦉</span>
+<div class="guide-msg" id="guide-msg"></div></div>
+<div class="eq-panel hidden" id="eq-panel"></div>
+<div id="feedback-slot"></div>
+</section>
+<section class="stage-panel" id="stage-panel"></section>
+</main>
+<footer class="lesson-footer">
+<button class="btn" id="prev-btn" type="button" style="min-height:48px;padding:0 20px;font-size:17px">◀ まえへ</button>
+<div class="foot-mid">
+<button class="btn" id="replay-btn" type="button">↻ もういちど</button>
+<button class="btn" id="speak-once-btn" type="button">🗣️ よむ</button>
+<button class="btn" id="auto-btn" type="button">▶ じどう OFF</button>
+<span class="nav-hint" id="nav-hint"></span>
+<button class="skip-link hidden" id="skip-btn" type="button">とばす</button>
+</div>
+<button class="btn btn-primary" id="next-btn" type="button">つぎへ ▶</button>
+</footer>
+</section>
+</div></div>
+
+<script>
+(() => {
+'use strict';
+/* ================= 1. 保存（既存データ互換マージ） ================= */
+const STORAGE_KEY = 'fraction_master_v2_progress';
+const LEGACY_KEY = 'math5_frac_progress_v1';
+const LEGACY_ID = {'B-1-1':'1-1','B-1-2':'1-2','B-2-1':'2-1','A-1-1':'2-2','B-2-2':'2-3','A-1-2':'2-4',
+'B-3-1':'3-1','B-3-3':'3-2','A-2-1':'3-3','B-3-2':'3-4','A-2-2':'3-5','B-3-4':'3-6',
+'B-3-5':'4-1','A-2-3':'4-2','B-3-6':'4-3','B-4-1':'4-4','B-4-2':'4-5'};
+function loadStore(){
+let raw = {};
+try{ raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {};}catch(e){ raw = {};}
+const store = raw; /* 未知のキーも消さずに保持する */
+const toMap = v => Array.isArray(v)? Object.fromEntries(v.map(id=>[LEGACY_ID[id]||id,true]))
+: (v && typeof v==='object'? v: {});
+store.completed = toMap(store.completed);
+if (Array.isArray(store.done)) Object.assign(store.completed, toMap(store.done));
+store.quizCleared = toMap(store.quizCleared);
+store.completedByMode = store.completedByMode || {};
+store.completedByMode.full = toMap(store.completedByMode.full);
+store.completedByMode.fast = toMap(store.completedByMode.fast);
+try{
+const legacy = JSON.parse(localStorage.getItem(LEGACY_KEY) || 'null');
+if (legacy && Array.isArray(legacy.completed)) Object.assign(store.completed, toMap(legacy.completed));
+}catch(e){}
+const s = store.settings = (store.settings && typeof store.settings==='object')? store.settings: {};
+if (s.furigana === undefined) s.furigana = (store.ruby!== undefined?!!store.ruby: true);
+if (s.sound === undefined) s.sound = (store.sound!== undefined?!!store.sound: true);
+/* 読み上げ既定ON。旧 speak/tts は「既定OFFの保存」と区別できないため引き継がない。
+統合版で明示的に切り替えた settings.speech は尊重する。 */
+if (s.speech === undefined) s.speech = true;
+if (s.mode!== 'full' && s.mode!== 'fast') s.mode = 'full';
+if (![0.8,0.95,1.1].includes(Number(s.speechRate))) s.speechRate = 0.95;
+if (s.speechScope!== 'guide' && s.speechScope!== 'all') s.speechScope = 'guide';
+s.classroom =!!s.classroom;
+return store;
+}
+const store = loadStore();
+const settings = store.settings;
+function saveStore(){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(store));}catch(e){}}
+
+/* ================= 2. 効果音（やさしい音のみ） ================= */
+let audioCtx = null;
+function playTone(freq, dur=0.12, delay=0, vol=0.1){
+if (!settings.sound) return;
+try{
+if (!audioCtx){ const C = window.AudioContext || window.webkitAudioContext; if (!C) return; audioCtx = new C();}
+if (audioCtx.state === 'suspended') audioCtx.resume();
+const t = audioCtx.currentTime + delay;
+const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+o.type = 'sine'; o.frequency.setValueAtTime(freq, t);
+g.gain.setValueAtTime(0.001, t);
+g.gain.linearRampToValueAtTime(vol, t+0.015);
+g.gain.exponentialRampToValueAtTime(0.001, t+dur);
+o.connect(g); g.connect(audioCtx.destination);
+o.start(t); o.stop(t+dur+0.02);
+}catch(e){}
+}
+const sfx = {
+tap: () => playTone(540,.07),
+pop: () => { playTone(523,.09,0); playTone(659,.12,.07);},
+soft: () => { playTone(330,.12,0,.07); playTone(294,.14,.09,.06);},
+ok: () => { playTone(523,.14,0); playTone(659,.16,.09); playTone(784,.2,.18);},
+fanfare: () => [523,659,784,1046].forEach((f,i)=>playTone(f,.24,i*.09,.11))
+};
+
+/* ================= 3. 読み上げ ================= */
+const canSpeak = 'speechSynthesis' in window;
+let speechSeq = 0, speechDonePromise = Promise.resolve(), speechResolve = null;
+function stopSpeak(){
+speechSeq++;
+if (canSpeak){ try{ speechSynthesis.cancel();}catch(e){}}
+if (speechResolve){ const r = speechResolve; speechResolve = null; r();}
+speechDonePromise = Promise.resolve();
+}
+function plainText(html){
+const tmp = document.createElement('div');
+tmp.innerHTML = String(html?? '');
+tmp.querySelectorAll('rt, rp').forEach(el => el.remove());
+tmp.querySelectorAll('.vf,.frac').forEach(el => {
+const n = el.querySelector('.n,.num'), d = el.querySelector('.d,.den');
+el.replaceWith(document.createTextNode(
+(n && d)? ` ${d.textContent.trim()}ぶんの${n.textContent.trim()} `: ` ${el.textContent} `));
+});
+return tmp.textContent
+.replace(/(\d+)\s*\/\s*(\d+)/g, ' $2ぶんの$1 ')
+.replace(/＝/g,' は ').replace(/×/g,' かける ').replace(/÷/g,' わる ')
+.replace(/\s+/g,' ').trim();
+}
+/* 読み上げて、終了（または上限20秒）で解決するPromiseを返す */
+function speak(html, {force=false} = {}){
+if (!canSpeak || (!force && (!settings.speech || settings.classroom))){
+speechDonePromise = Promise.resolve(); return speechDonePromise;
+}
+const text = plainText(html);
+if (!text){ speechDonePromise = Promise.resolve(); return speechDonePromise;}
+stopSpeak();
+const seq = speechSeq;
+speechDonePromise = new Promise(resolve => {
+let settled = false;
+const done = () => { if (!settled){ settled = true; if (speechResolve===done) speechResolve=null; resolve();}};
+speechResolve = done;
+setTimeout(done, 20000); /* 上限20秒 */
+try{
+const u = new SpeechSynthesisUtterance(text);
+u.lang = 'ja-JP'; u.rate = Number(settings.speechRate) || 0.95;
+const voice = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith('ja'));
+if (voice) u.voice = voice;
+u.onend = done; u.onerror = done;
+if (seq === speechSeq) speechSynthesis.speak(u); else done();
+}catch(e){ done();}
+});
+return speechDonePromise;
+}
+const waitSpeechPlus = ms => Promise.race([
+speechDonePromise.then(() => new Promise(r => setTimeout(r, ms))),
+new Promise(r => setTimeout(r, 20000 + ms))
+]);
+
+/* ================= 4. 分数表記（横棒の上下） ================= */
+function vf(n, d, size){
+const cls = size === true? 'lg': (typeof size === 'string'? size: '');
+return `<span class="vf ${cls}"><span class="n">${n}</span><span class="d">${d}</span></span>`;
+}
+function vfBlank(size){
+const cls = typeof size === 'string'? size: '';
+return `<span class="vf ${cls} box-blank"><span class="n">□</span><span class="d">□</span></span>`;
+}
+function fracHTML(n, d, size='md', w=null){
+const f = vf(n, d, size);
+return (w!== null && w!== undefined)? `<span class="mixed"><span class="whole-num">${w}</span>${f}</span>`: f;
+}
+/* データ内の斜線表記を表示用に横棒表記へ変換（タグ内属性は触らない） */
+function fixSlash(html){
+if (html === null || html === undefined) return '';
+return String(html).split(/(<[^>]*>)/g).map(part => {
+if (part.startsWith('<')){
+return part.replace(/(aria-label|title)="([^"]*)"/g, (m, a, v) =>
+`${a}="${v.replace(/(\d+)\/(\d+)/g, '$2ぶんの$1')}"`);
+}
+return part.replace(/(\d+)\/(\d+)/g, (m, n, d) => vf(n, d, 'sm'));
+}).join('');
+}
+const H = fixSlash; /* HTML断片を画面へ出すときは必ず通す */
+
+/* ================= 5. SVG部品 ================= */
+/* バッジはもとの分数の右側に上下2つ縦並び。viewBox 0 0 300 174。
+帯分数の整数は左側に紫＋「そのまま」。 */
+let dualUid = 0;
+function renderDualOpFraction(o){
+const op = o.op || o.opSym, k = o.k;
+const whole = (o.whole === undefined? null: o.whole);
+const key = o.rowKey?? o.uid?? ('u' + (++dualUid));
+if (o.unchanged){
+return `<svg class="dual-svg" viewBox="0 0 300 174" role="img" aria-label="${o.d1}ぶんの${o.n1} は そのまま">
+<text x="50" y="68" font-size="30" font-weight="900" fill="#EA580C" text-anchor="middle">${o.n1}</text>
+<line x1="22" y1="83" x2="78" y2="83" stroke="#1F2A37" stroke-width="3.5" stroke-linecap="round"/>
+<text x="50" y="117" font-size="30" font-weight="900" fill="#2563EB" text-anchor="middle">${o.d1}</text>
+<text x="150" y="92" font-size="17" font-weight="900" fill="#0F766E" text-anchor="middle">→ そのまま</text>
+<rect x="214" y="34" width="72" height="100" rx="14" fill="#F0FDF4" stroke="#15803D" stroke-width="2.5"/>
+<text x="250" y="76" font-size="28" font-weight="900" fill="#EA580C" text-anchor="middle">${o.n1}</text>
+<line x1="224" y1="86" x2="276" y2="86" stroke="#1F2A37" stroke-width="3.5" stroke-linecap="round"/>
+<text x="250" y="118" font-size="28" font-weight="900" fill="#2563EB" text-anchor="middle">${o.d1}</text>
+</svg>`;
+}
+const col = op === '×'? '#6D28D9': '#0F766E';
+const bg = op === '×'? '#EDE9FE': '#CCFBF1';
+const ox = whole!== null? 40: 0; /* 整数ぶん右へ寄せる（300幅に収める） */
+const cx1 = 50 + ox, cx2 = 252, bx = 112 + ox/2, bw = 76;
+const mid = 'arr-' + String(key).replace(/[^\w-]/g,'') + '-' + (++dualUid);
+const badge = (part, done, y) => `
+<g class="op-badge ${done? '': 'badge-pulse'}" data-key="${key}" data-part="${part}"
+tabindex="0" role="button" aria-label="${part==='top'?'うえ':'した'} ${op}${k}">
+<rect x="${bx}" y="${y}" width="${bw}" height="32" rx="16"
+fill="${done? '#DCFCE7': bg}" stroke="${done? '#15803D': col}" stroke-width="2.5"/>
+<text x="${bx+bw/2}" y="${y+22}" font-size="17" font-weight="900" text-anchor="middle"
+fill="${done? '#14532D': col}">${done? '✓ ': ''}${op}${k}</text>
+</g>`;
+const newNum = o.topDone
+? `<text x="${cx2}" y="68" font-size="30" font-weight="900" fill="#EA580C" text-anchor="middle">${o.n2}</text>`
+: `<rect x="${cx2-24}" y="38" width="48" height="35" rx="8" fill="#F8FAFC" stroke="#94A3B8" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="${cx2}" y="63" font-size="20" font-weight="900" fill="#94A3B8" text-anchor="middle">？</text>`;
+const newDen = o.botDone
+? `<text x="${cx2}" y="117" font-size="30" font-weight="900" fill="#2563EB" text-anchor="middle">${o.d2}</text>`
+: `<rect x="${cx2-24}" y="91" width="48" height="35" rx="8" fill="#F8FAFC" stroke="#94A3B8" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="${cx2}" y="116" font-size="20" font-weight="900" fill="#94A3B8" text-anchor="middle">？</text>`;
+return `<svg class="dual-svg" viewBox="0 0 300 174" role="img"
+aria-label="${o.d1}ぶんの${o.n1} の みぎがわに うえと した ${op}${k}">
+<defs>
+<marker id="${mid}-t" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+<path d="M0,1 L9,5 L0,9 z" fill="${o.topDone? '#15803D': col}"/></marker>
+<marker id="${mid}-b" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+<path d="M0,1 L9,5 L0,9 z" fill="${o.botDone? '#15803D': col}"/></marker>
+</defs>
+${whole!== null? `
+<text x="22" y="96" font-size="36" font-weight="900" fill="#7C3AED" text-anchor="middle">${whole}</text>
+<rect x="2" y="112" width="42" height="20" rx="10" fill="#EDE9FE" stroke="#C4B5FD" stroke-width="1.5"/>
+<text x="23" y="126" font-size="10" font-weight="800" fill="#7C3AED" text-anchor="middle">そのまま</text>`: ''}
+<text x="${cx1}" y="68" font-size="30" font-weight="900" fill="#EA580C" text-anchor="middle">${o.n1}</text>
+<line x1="${cx1-28}" y1="83" x2="${cx1+28}" y2="83" stroke="#1F2A37" stroke-width="3.5" stroke-linecap="round"/>
+<text x="${cx1}" y="117" font-size="30" font-weight="900" fill="#2563EB" text-anchor="middle">${o.d1}</text>
+<text x="${bx+bw/2}" y="92" font-size="22" font-weight="900" fill="#64748B" text-anchor="middle">＝</text>
+<path d="M ${cx1+30} 56 Q ${bx-8} 32 ${bx-2} 32" fill="none" stroke="${o.topDone?'#15803D':col}" stroke-width="3"/>
+<path d="M ${bx+bw+2} 32 Q ${cx2-34} 32 ${cx2-28} 54" fill="none" stroke="${o.topDone?'#15803D':col}" stroke-width="3" marker-end="url(#${mid}-t)"/>
+<text x="${bx+bw/2}" y="13" font-size="12" font-weight="900" fill="#EA580C" text-anchor="middle">うえ</text>
+${badge('top', o.topDone, 16)}
+<path d="M ${cx1+30} 110 Q ${bx-8} 136 ${bx-2} 136" fill="none" stroke="${o.botDone?'#15803D':col}" stroke-width="3"/>
+<path d="M ${bx+bw+2} 136 Q ${cx2-34} 136 ${cx2-28} 112" fill="none" stroke="${o.botDone?'#15803D':col}" stroke-width="3" marker-end="url(#${mid}-b)"/>
+${badge('bot', o.botDone, 120)}
+<text x="${bx+bw/2}" y="168" font-size="12" font-weight="900" fill="#2563EB" text-anchor="middle">した</text>
+${whole!== null? `<text x="${cx2-42}" y="96" font-size="36" font-weight="900" fill="#7C3AED" text-anchor="middle">${whole}</text>`: ''}
+${newNum}
+<line x1="${cx2-28}" y1="83" x2="${cx2+28}" y2="83" stroke="#1F2A37" stroke-width="3.5" stroke-linecap="round"/>
+${newDen}
+</svg>`;
+}
+function barCells(n, d, maxWholes, barW, y, h, color){
+const total = d * maxWholes, uw = barW / total;
+let lines = '';
+for (let i=1;i<total;i++)
+lines += `<line x1="${i*uw}" y1="${y}" x2="${i*uw}" y2="${y+h}" stroke="#FFFFFF" stroke-width="${total>24?0.9:1.7}"/>`;
+return `<rect x="0" y="${y}" width="${barW}" height="${h}" rx="6" fill="#E2E8F0"/>
+<rect x="0" y="${y}" width="${Math.min(n,total)*uw}" height="${h}" rx="6" fill="${color}"/>
+${lines}<rect x="0" y="${y}" width="${barW}" height="${h}" rx="6" fill="none" stroke="#334155" stroke-width="2"/>`;
+}
+function drawBarSVG(n, d, {maxWholes=1, color='#EA580C', barW=400, showOneLine=false}={}){
+const mw = Math.max(maxWholes, Math.ceil(n/d) || 1);
+const one = (showOneLine && mw>1)
+? `<line x1="${barW/mw}" y1="-4" x2="${barW/mw}" y2="44" stroke="#0F172A" stroke-width="2.5" stroke-dasharray="5 3"/>`: '';
+return `<svg viewBox="0 -6 ${barW} 52" width="${barW}" height="52" style="max-width:100%">${barCells(n,d,mw,barW,2,38,color)}${one}</svg>`;
+}
+function svgBar(n, d, opts={}){
+const label = opts.label && /^\d+\/\d+$/.test(opts.label)
+? vf(...opts.label.split('/'), 'md'): H(opts.label || '');
+return `<div style="display:flex;align-items:center;gap:10px;width:100%;max-width:560px">
+<div style="width:74px;text-align:right;font-weight:900;font-size:19px;flex-shrink:0">${label}</div>
+${drawBarSVG(n, d, {color:opts.color||'#EA580C', barW:440, maxWholes:opts.twoBars?2:1, showOneLine:!!opts.twoBars})}
+</div>`;
+}
+/* 案B: 上下2本バー＋ワンタップで縦の緑点線と丸（スライダーなし） */
+function svgVerifyPair(a, b, drawn, maxWholes=1){
+const barW = 470, mw = Math.max(maxWholes, Math.ceil(a[0]/a[1])||1, Math.ceil(b[0]/b[1])||1);
+const lineX = (a[0]/(a[1]*mw)) * barW;
+const oneRef = mw>1
+? `<line x1="${barW/mw}" y1="2" x2="${barW/mw}" y2="124" stroke="#475569" stroke-width="2.2" stroke-dasharray="4 3"/>
+<text x="${barW/mw}" y="-2" text-anchor="middle" font-size="12" font-weight="900" fill="#475569">1</text>`: '';
+return `<div style="display:flex;align-items:center;gap:14px;max-width:100%">
+<div style="display:flex;flex-direction:column;gap:26px;width:76px;align-items:flex-end;font-size:24px">
+${vf(a[0],a[1],'md')}${vf(b[0],b[1],'md')}</div>
+<svg class="verify-svg" viewBox="-6 -14 ${barW+12} 146" role="img"
+aria-label="${a[1]}ぶんの${a[0]} と ${b[1]}ぶんの${b[0]} の くらべず">
+${barCells(a[0],a[1],mw,barW,12,38,'#EA580C')}
+${barCells(b[0],b[1],mw,barW,74,38,'#2563EB')}
+${oneRef}
+<line class="verify-line ${drawn?'drawn':''}" x1="${lineX}" y1="4" x2="${lineX}" y2="122"
+stroke="#15803D" stroke-width="4" stroke-dasharray="7 5" stroke-linecap="round"/>
+<circle class="verify-dot ${drawn?'drawn':''}" cx="${lineX}" cy="31" r="7.5" fill="#15803D" stroke="#fff" stroke-width="2"/>
+<circle class="verify-dot ${drawn?'drawn':''}" cx="${lineX}" cy="93" r="7.5" fill="#15803D" stroke="#fff" stroke-width="2"/>
+</svg></div>`;
+}
+function svgDots(total, groupSize, done, title, color){
+const per = Math.floor(total/groupSize), rem = total % groupSize, W = 400;
+let inner = '';
+if (!done){
+const gap = Math.min(38, (W-30)/Math.max(total,1));
+for (let i=0;i<total;i++) inner += `<circle cx="${20+i*gap}" cy="26" r="9" fill="${color}"/>`;
+} else {
+const gw = Math.min(104, (W-90)/Math.max(per,1));
+for (let g=0;g<per;g++){
+const gx = 8 + g*(gw+8);
+inner += `<rect x="${gx}" y="5" width="${gw}" height="42" rx="10"
+fill="${rem===0?'#DCFCE7':'#F1F5F9'}" stroke="${rem===0?'#15803D':'#64748B'}" stroke-width="2.2"/>`;
+for (let i=0;i<groupSize;i++)
+inner += `<circle cx="${gx+18+i*21}" cy="26" r="8" fill="${rem===0?'#15803D':color}"/>`;
+}
+if (rem>0){
+const rx = 8 + per*(gw+8);
+inner += `<rect x="${rx}" y="6" width="66" height="40" rx="10" fill="#FEF3C7" stroke="#F59E0B" stroke-width="2.5"/>
+<circle cx="${rx+19}" cy="26" r="8" fill="#B45309"/>
+<text x="${rx+45}" y="31" text-anchor="middle" font-size="13" font-weight="900" fill="#92400E">あまり${rem}</text>`;
+}
+}
+return `<div style="width:100%;max-width:540px;background:#F8FAFC;border:2px solid #E2E8F0;border-radius:14px;padding:8px 14px">
+<div style="display:flex;justify-content:space-between;font-size:16px;font-weight:900">
+<span>${title}（${total}こ）</span>
+<span style="color:${done?(rem===0?'#15803D':'#B45309'):'#64748B'}">
+${done?(rem===0?`ぴったり ${per}つ！○`:`${rem}こ あまる！△`):'ボタンで かこもう'}</span></div>
+<svg viewBox="0 0 ${W} 52" style="width:100%;height:50px">${inner}</svg></div>`;
+}
+function svgClock(val, {split=0, color='#0D9488', label=''}={}){
+const cx=100, cy=100, r=80, frac=Math.max(0,Math.min(1,val/60));
+const ang = frac*2*Math.PI - Math.PI/2;
+const x2 = cx + r*Math.cos(ang), y2 = cy + r*Math.sin(ang);
+const wedge = val>0? (val>=60
+? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${color}" opacity="0.34"/>`
+: `<path d="M ${cx} ${cy} L ${cx} ${cy-r} A ${r} ${r} 0 ${frac>0.5?1:0} 1 ${x2} ${y2} Z" fill="${color}" opacity="0.38"/>`): '';
+let ticks='';
+for (let i=0;i<60;i++){
+const a=(i/60)*2*Math.PI-Math.PI/2, is5=i%5===0, rIn=is5?r-9:r-4;
+ticks += `<line x1="${cx+rIn*Math.cos(a)}" y1="${cy+rIn*Math.sin(a)}" x2="${cx+r*Math.cos(a)}" y2="${cy+r*Math.sin(a)}"
+stroke="${is5?'#1F2937':'#94A3B8'}" stroke-width="${is5?2.4:1}"/>`;
+if (is5) ticks += `<text x="${cx+(r-20)*Math.cos(a)}" y="${cy+(r-20)*Math.sin(a)+4}"
+text-anchor="middle" font-size="10.5" font-weight="800" fill="#4B5563">${i===0?60:i}</text>`;
+}
+let splits='';
+for (let i=0;i<split;i++){
+const a=(i/split)*2*Math.PI-Math.PI/2;
+splits += `<line x1="${cx}" y1="${cy}" x2="${cx+r*Math.cos(a)}" y2="${cy+r*Math.sin(a)}"
+stroke="#15803D" stroke-width="3" stroke-dasharray="5 3"/>`;
+}
+const hand = `<line x1="${cx}" y1="${cy}" x2="${cx+(r-16)*Math.cos(ang)}" y2="${cy+(r-16)*Math.sin(ang)}"
+stroke="#2563EB" stroke-width="4.5" stroke-linecap="round"/>`;
+return `<div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+<svg viewBox="0 0 200 200" width="216" height="216" role="img" aria-label="とけい ${val}">
+<circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" stroke="#334155" stroke-width="3.5"/>
+${wedge}${ticks}${splits}${hand}<circle cx="${cx}" cy="${cy}" r="5.5" fill="#1F2937"/></svg>
+${label?`<div class="hint-box hb-info" style="font-size:16px;padding:6px 16px">${H(label)}</div>`:''}</div>`;
+}
+
+
+/* ================= 6. マスターデータ（パート1〜3の全ステップ） ================= */
+const PART1 = [
+  
+  {
+    id: '1-1', group: 1, num: '1-1', kind: '約分',
+    cardMath: vf(6, 9, true), titleHtml: `<ruby>約分<rt>やくぶん</rt></ruby> ${vf(6, 9)}`,
+    steps: [
+      { type: 'see', badge: '👀 みる',
+        msg: 'うえ（<ruby>分子<rt>ぶんし</rt></ruby>）の <strong>6</strong> と、した（<ruby>分母<rt>ぶんぼ</rt></ruby>）の <strong>9</strong>。下も 上も 同じ 数で わって、もっと かんたんな <ruby>分数<rt>ぶんすう</rt></ruby>に しよう！',
+        eq: `${vf(6,9,true)}`,
+        stage: () => `<div style="font-size:34px;font-weight:900;">${vf(6,9,true)}</div>${svgBar(6,9,{label:'6/9',color:'#EA580C'})}` },
+      { type: 'think', badge: '🤔 これは どうかな？',
+        msg: '<strong>2で われるかな？</strong> 6こと 9この ドットを、それぞれ 2こずつ かこんでみよう！',
+        eq: '6 ÷ 2 は？ ／ 9 ÷ 2 は？',
+        actionType: 'dots', div: 2, n: 6, d: 9,
+        doneMsg: '6は <strong>ぴったり 3つ！○</strong> でも、9は <strong>1こ あまる！△</strong> だから 2では われないね。' },
+      { type: 'think', badge: '🤔 これは どうかな？',
+        msg: '<strong>3で われるかな？</strong> 6こと 9この ドットを、それぞれ 3こずつ かこんでみよう！',
+        eq: '6 ÷ 3 ＝ 2 ／ 9 ÷ 3 ＝ 3',
+        actionType: 'dots', div: 3, n: 6, d: 9,
+        doneMsg: '6は <strong>ぴったり 2つ！○</strong> 9も <strong>ぴったり 3つ！○</strong> <strong>3なら どっちも ぴったり！</strong>' },
+      { type: 'action', badge: '👆 うごかす',
+        msg: '<strong>みぎがわの 上と 下、2つの `÷3` を タップしよう！</strong>',
+        actionType: 'dual',
+        rows: [{ n1: 6, d1: 9, n2: 2, d2: 3, opSym: '÷', k: 3 }] },
+      { type: 'verify', badge: '✨ たしかめる',
+        msg: '「おなじかな？」ボタンを おして、<strong>6/9</strong> と <strong>2/3</strong> の おおきさを くらべてみよう！',
+        actionType: 'verifyB',
+        maxUnits: 1,
+        pairs: [
+          { tab: '6/9 と 2/3', top: { n: 6, d: 9, label: '6/9', color: '#2563EB' }, bot: { n: 2, d: 3, label: '2/3', color: '#0D9488' } }
+        ],
+        note: 'これいじょう 2と3を われる かずは ないよ！' },
+      { type: 'quiz', badge: '🎯 クイズ',
+        msg: 'さいごに ミニ<ruby>確認<rt>かくにん</rt></ruby>クイズ！',
+        q: `${vf(6,9)} を <ruby>約分<rt>やくぶん</rt></ruby>すると どれ？`,
+        opts: [vf(2,3), vf(3,6), vf(2,9)], ok: 0,
+        explain: 'うえの 6 と したの 9 を どちらも ÷3 すると 2/3 だよ！' }
+    ]
+  },
+
+  
+  {
+    id: '1-2', group: 1, num: '1-2', kind: '約分',
+    cardMath: vf(42, 35, true), titleHtml: `<ruby>約分<rt>やくぶん</rt></ruby> ${vf(42, 35)}`,
+    steps: [
+      { type: 'see', badge: '👀 みる',
+        msg: '<strong>42</strong> と <strong>35</strong> は 大きい 数！ まずは 小さい <strong>35</strong> が どの「<ruby>九九<rt>くく</rt></ruby>の<ruby>段<rt>だん</rt></ruby>」に あるか みつけよう。',
+        eq: `${vf(42,35,true)}`,
+        stage: () => `<div style="font-size:34px;font-weight:900;">${vf(42,35,true)}</div>${svgBar(42,35,{label:'42/35',color:'#EA580C',twoBars:true})}` },
+      { type: 'think', badge: '🤔 これは どうかな？',
+        msg: '<strong>5で われるかな？</strong> 35 ＝ 5×7 で ぴったりだけど、42 は どうかな？ ボタンで たしかめよう！',
+        actionType: 'check5',
+        doneMsg: '42 は <strong>5×8＝40 で 2 あまる！△</strong> だから 5では われないね。' },
+      { type: 'think', badge: '🤔 これは どうかな？',
+        msg: '<strong>7で われるかな？</strong> 下の <ruby>九九<rt>くく</rt></ruby>カードを タップして、35 と 42 が どっちも ある段を さがそう！',
+        actionType: 'kukuFind' },
+      { type: 'action', badge: '👆 うごかす',
+        msg: '<strong>みぎがわの 上と 下、2つの `÷7` を タップしよう！</strong>',
+        actionType: 'dual',
+        rows: [{ n1: 42, d1: 35, n2: 6, d2: 5, opSym: '÷', k: 7 }] },
+      { type: 'verify', badge: '✨ たしかめる',
+        msg: '<strong>42/35 ＝ 6/5</strong>（1と 1/5 と おなじ）だよ！ 「おなじかな？」ボタンで たての てんせんを おろしてみよう。',
+        actionType: 'verifyB',
+        maxUnits: 2,
+        pairs: [
+          { tab: '42/35 と 6/5', top: { n: 42, d: 35, label: '42/35', color: '#2563EB' }, bot: { n: 6, d: 5, label: '6/5', color: '#0D9488' } }
+        ],
+        note: '1本こえた 1と 1/5 の ばしょで ぴったり！' },
+      { type: 'quiz', badge: '🎯 クイズ',
+        msg: 'ミニ<ruby>確認<rt>かくにん</rt></ruby>クイズ！',
+        q: `${vf(42,35)} を <ruby>約分<rt>やくぶん</rt></ruby>すると、わる数と 答えは？`,
+        opts: [`÷7 で ${vf(6,5)}`, `÷5 で ${vf(8,7)}`, `÷6 で ${vf(7,5)}`], ok: 0,
+        explain: '7×6＝42、7×5＝35 だから、上下 ÷7 で 6/5 だよ！' }
+    ]
+  },
+
+  
+  {
+    id: '2-1', group: 2, num: '2-1', kind: '通分',
+    cardMath: `[${vf(1,6)}, ${vf(1,2)}]`, titleHtml: `<ruby>通分<rt>つうぶん</rt></ruby> [ ${vf(1,6)}, ${vf(1,2)} ]`,
+    steps: [
+      { type: 'see', badge: '👀 みる',
+        msg: '<ruby>分母<rt>ぶんぼ</rt></ruby>が <strong>6</strong> と <strong>2</strong> で ちがう！ まずは したの 数字（あお）だけ 見くらべよう。',
+        eq: `した： <span style="color:var(--c-den);">6</span> と <span style="color:var(--c-den);">2</span>`,
+        stage: () => `${svgBar(1,6,{label:'1/6',color:'#EA580C'})}${svgBar(1,2,{label:'1/2',color:'#2563EB'})}` },
+      { type: 'think', badge: '🤔 これは どうかな？',
+        msg: '<strong>小さい 2 を、大きい 6 に 変えられるかな？</strong> 「＋2 ジャンプ！」ボタンを 1かいずつ おしてみよう。',
+        actionType: 'jumpSingle', base: 2, target: 6, max: 3 },
+      { type: 'action', badge: '👆 うごかす',
+        msg: '<strong>1/6は そのまま。1/2の みぎがわに 上と 下 `×3` を タップしよう！</strong>',
+        actionType: 'dual',
+        rows: [
+          { n1: 1, d1: 6, unchanged: true },
+          { n1: 1, d1: 2, n2: 3, d2: 6, opSym: '×', k: 3 }
+        ] },
+      { type: 'verify', badge: '✨ たしかめる',
+        msg: '1/2 が <strong>3/6</strong> に なったよ！ 「おなじかな？」で たしかめよう。',
+        actionType: 'verifyB',
+        maxUnits: 1,
+        pairs: [
+          { tab: '1/2 と 3/6', top: { n: 1, d: 2, label: '1/2', color: '#2563EB' }, bot: { n: 3, d: 6, label: '3/6', color: '#0D9488' } }
+        ],
+        note: 'これで 1/6 と 3/6 が くらべられる！' },
+      { type: 'quiz', badge: '🎯 クイズ',
+        msg: 'ミニ<ruby>確認<rt>かくにん</rt></ruby>クイズ！',
+        q: `[ ${vf(1,6)}, ${vf(1,2)} ] を <ruby>通分<rt>つうぶん</rt></ruby>すると？`,
+        opts: [`[ ${vf(1,6)}, ${vf(3,6)} ]`, `[ ${vf(1,6)}, ${vf(1,6)} ]`, `[ ${vf(1,6)}, ${vf(2,6)} ]`], ok: 0,
+        explain: '1/2 の うえと した に ×3 をして 3/6 に なるよ！' }
+    ]
+  },
+
+  
+  {
+    id: '2-2', group: 2, num: '2-2', kind: '通分',
+    cardMath: `[${vf(3,5)}, ${vf(3,4)}]`, titleHtml: `<ruby>通分<rt>つうぶん</rt></ruby> [ ${vf(3,5)}, ${vf(3,4)} ]`,
+    steps: [
+      { type: 'see', badge: '👀 みる',
+        msg: '<ruby>分母<rt>ぶんぼ</rt></ruby>は <strong>5</strong> と <strong>4</strong>。4を 何ばいしても 5には ならないね。',
+        eq: `した： <span style="color:var(--c-den);">5</span> と <span style="color:var(--c-den);">4</span>`,
+        stage: () => `${svgBar(3,5,{label:'3/5',color:'#EA580C'})}${svgBar(3,4,{label:'3/4',color:'#2563EB'})}` },
+      { type: 'think', badge: '🤔 これは どうかな？',
+        msg: '<strong>5の段と 4の段を すすめて、はじめて そろう 数を みつけよう！</strong> ボタンを こうごに タップしてね。',
+        actionType: 'jumpRace', aBase: 5, bBase: 4, hit: 20, aMax: 4, bMax: 5 },
+      { type: 'action', badge: '👆 うごかす',
+        msg: '<strong>2つの 分数の みぎがわに、それぞれ `×4`・`×5` を タップしよう！</strong>',
+        actionType: 'dual',
+        rows: [
+          { n1: 3, d1: 5, n2: 12, d2: 20, opSym: '×', k: 4 },
+          { n1: 3, d1: 4, n2: 15, d2: 20, opSym: '×', k: 5 }
+        ] },
+      { type: 'verify', badge: '✨ たしかめる',
+        msg: 'タブを きりかえて、<strong>3/5＝12/20</strong> と <strong>3/4＝15/20</strong> を たしかめよう！',
+        actionType: 'verifyB',
+        maxUnits: 1,
+        pairs: [
+          { tab: '3/5 と 12/20', top: { n: 3, d: 5, label: '3/5', color: '#2563EB' }, bot: { n: 12, d: 20, label: '12/20', color: '#0D9488' } },
+          { tab: '3/4 と 15/20', top: { n: 3, d: 4, label: '3/4', color: '#2563EB' }, bot: { n: 15, d: 20, label: '15/20', color: '#0D9488' } }
+        ],
+        compareAll: {
+          tab: '2つを くらべる',
+          items: [
+            { n: 12, d: 20, label: '12/20', color: '#2563EB' },
+            { n: 15, d: 20, label: '15/20', color: '#EA580C' }
+          ],
+          note: 'おなじ 20とうぶん！ 15/20 のほうが おおきいね'
+        },
+        note: '3/5＝12/20、3/4＝15/20！' },
+      { type: 'quiz', badge: '🎯 クイズ',
+        msg: 'ミニ<ruby>確認<rt>かくにん</rt></ruby>クイズ！',
+        q: `[ ${vf(3,5)}, ${vf(3,4)} ] を <ruby>通分<rt>つうぶん</rt></ruby>すると？`,
+        opts: [`[ ${vf(12,20)}, ${vf(15,20)} ]`, `[ ${vf(3,20)}, ${vf(3,20)} ]`, `[ ${vf(15,20)}, ${vf(12,20)} ]`], ok: 0,
+        explain: '3/5は ×4で 12/20、3/4は ×5で 15/20 だよ！' }
+    ]
+  },
+
+  
+  {
+    id: '2-3', group: 2, num: '2-3', kind: '通分',
+    cardMath: `[${vf(9,8)}, ${vf(5,3)}]`, titleHtml: `<ruby>通分<rt>つうぶん</rt></ruby> [ ${vf(9,8)}, ${vf(5,3)} ]`,
+    steps: [
+      { type: 'see', badge: '👀 みる',
+        msg: '9/8 は うえが したより 大きいけど、<ruby>通分<rt>つうぶん</rt></ruby>で見るのは <strong>下の 分母（8 と 3）だけ！</strong>',
+        eq: `した： <span style="color:var(--c-den);">8</span> と <span style="color:var(--c-den);">3</span>`,
+        stage: () => `${svgBar(9,8,{label:'9/8',color:'#EA580C',twoBars:true})}${svgBar(5,3,{label:'5/3',color:'#2563EB',twoBars:true})}` },
+      { type: 'think', badge: '🤔 これは どうかな？',
+        msg: '<strong>8の段と 3の段で、はじめて そろう 数は？</strong> ジャンプボタンで 24を みつけよう！',
+        actionType: 'jumpRace', aBase: 8, bBase: 3, hit: 24, aMax: 3, bMax: 8, showSkipTo8: true },
+      { type: 'action', badge: '👆 うごかす',
+        msg: '<strong>2つの 分数の みぎがわに、`×3` と `×8` を タップしよう！</strong>',
+        actionType: 'dual',
+        rows: [
+          { n1: 9, d1: 8, n2: 27, d2: 24, opSym: '×', k: 3 },
+          { n1: 5, d1: 3, n2: 40, d2: 24, opSym: '×', k: 8 }
+        ] },
+      { type: 'verify', badge: '✨ たしかめる',
+        msg: 'タブを きりかえて、<strong>9/8＝27/24</strong> と <strong>5/3＝40/24</strong> を 1の きじゅんせんと くらべよう！',
+        actionType: 'verifyB',
+        maxUnits: 2,
+        pairs: [
+          { tab: '9/8 と 27/24', top: { n: 9, d: 8, label: '9/8', color: '#2563EB' }, bot: { n: 27, d: 24, label: '27/24', color: '#0D9488' } },
+          { tab: '5/3 と 40/24', top: { n: 5, d: 3, label: '5/3', color: '#2563EB' }, bot: { n: 40, d: 24, label: '40/24', color: '#0D9488' } }
+        ],
+        compareAll: {
+          tab: '2つを くらべる',
+          items: [
+            { n: 27, d: 24, label: '27/24', color: '#2563EB', twoBars: true },
+            { n: 40, d: 24, label: '40/24', color: '#EA580C', twoBars: true }
+          ],
+          note: 'どちらも 1本を こえていて、40/24 のほうが ずっと おおきいね！'
+        },
+        note: '9/8＝27/24、5/3＝40/24！' },
+      { type: 'quiz', badge: '🎯 クイズ',
+        msg: 'ミニ<ruby>確認<rt>かくにん</rt></ruby>クイズ！',
+        q: `[ ${vf(9,8)}, ${vf(5,3)} ] を <ruby>通分<rt>つうぶん</rt></ruby>すると？`,
+        opts: [`[ ${vf(27,24)}, ${vf(40,24)} ]`, `[ ${vf(9,24)}, ${vf(5,24)} ]`, `[ ${vf(27,24)}, ${vf(15,24)} ]`], ok: 0,
+        explain: '9/8は ×3で 27/24、5/3は ×8で 40/24 だよ！' }
+    ]
+  },
+
+  
+  {
+    id: '2-4', group: 2, num: '2-4', kind: '通分',
+    cardMath: `[${vf(2,3)},${vf(1,4)},${vf(5,6)}]`, titleHtml: `<ruby>通分<rt>つうぶん</rt></ruby> 3つの<ruby>分数<rt>ぶんすう</rt></ruby>`,
+    steps: [
+      { type: 'see', badge: '👀 みる',
+        msg: '<strong>3つの 分数！</strong> でも 見るのは 下の <strong>3・4・6</strong> だけ。まずは <strong>いちばん大きい 6</strong> に 注目しよう！',
+        eq: `した： <span style="color:var(--c-den);">3・4・6</span>`,
+        stage: () => `${svgBar(2,3,{label:'2/3',color:'#EA580C'})}${svgBar(1,4,{label:'1/4',color:'#2563EB'})}${svgBar(5,6,{label:'5/6',color:'#0F766E'})}` },
+      { type: 'think', badge: '🤔 これは どうかな？',
+        msg: '<strong>6の段に、3と 4の 仲間が いるかな？</strong> ボタンを 2つ おして たしかめよう！',
+        actionType: 'check3' },
+      { type: 'action', badge: '👆 うごかす',
+        msg: '<strong>3つの 分数の みぎがわに、`×4`・`×3`・`×2` を タップしよう！</strong>',
+        actionType: 'dual', compact: true,
+        rows: [
+          { n1: 2, d1: 3, n2: 8, d2: 12, opSym: '×', k: 4 },
+          { n1: 1, d1: 4, n2: 3, d2: 12, opSym: '×', k: 3 },
+          { n1: 5, d1: 6, n2: 10, d2: 12, opSym: '×', k: 2 }
+        ] },
+      { type: 'verify', badge: '✨ たしかめる',
+        msg: 'タブを きりかえて、3つ それぞれの おおきさを たての てんせんで たしかめよう！',
+        actionType: 'verifyB',
+        maxUnits: 1,
+        pairs: [
+          { tab: '2/3 と 8/12', top: { n: 2, d: 3, label: '2/3', color: '#2563EB' }, bot: { n: 8, d: 12, label: '8/12', color: '#0D9488' } },
+          { tab: '1/4 と 3/12', top: { n: 1, d: 4, label: '1/4', color: '#2563EB' }, bot: { n: 3, d: 12, label: '3/12', color: '#0D9488' } },
+          { tab: '5/6 と 10/12', top: { n: 5, d: 6, label: '5/6', color: '#2563EB' }, bot: { n: 10, d: 12, label: '10/12', color: '#0D9488' } }
+        ],
+        compareAll: {
+          tab: '3つを くらべる',
+          items: [
+            { n: 3, d: 12, label: '3/12 (1/4)', color: '#0D9488' },
+            { n: 8, d: 12, label: '8/12 (2/3)', color: '#2563EB' },
+            { n: 10, d: 12, label: '10/12 (5/6)', color: '#EA580C' }
+          ],
+          note: '3/12 ＜ 8/12 ＜ 10/12 が ひとめで わかるね！'
+        },
+        note: '3つ ぜんぶ 12とうぶんに そろったよ！' },
+      { type: 'quiz', badge: '🎯 クイズ',
+        msg: 'ミニ<ruby>確認<rt>かくにん</rt></ruby>クイズ！',
+        q: `[ ${vf(2,3)}, ${vf(1,4)}, ${vf(5,6)} ] を <ruby>通分<rt>つうぶん</rt></ruby>すると？`,
+        opts: [`[ ${vf(8,12)}, ${vf(3,12)}, ${vf(10,12)} ]`, `[ ${vf(2,12)}, ${vf(1,12)}, ${vf(5,12)} ]`, `[ ${vf(4,12)}, ${vf(3,12)}, ${vf(10,12)} ]`], ok: 0,
+        explain: '2/3は×4で 8/12、1/4は×3で 3/12、5/6は×2で 10/12 だよ！' }
+    ]
+  }
+];
+const PART2 = [
+    
+    {
+      id: '3-1',
+      label: '3-1',
+      desc: 'たしざん・かたほう つうぶん・やくぶん',
+      eqHTML: `${fracHTML(2,3,'md')}<span class="op-sym">＋</span>${fracHTML(5,6,'md')}`,
+      steps: [
+        {
+          type: 'see',
+          teacher: 'まずは よく <ruby>見<rt>み</rt></ruby>てみよう！ したの <ruby>数<rt>かず</rt></ruby>（<ruby>分母<rt>ぶんぼ</rt></ruby>）は <strong>3</strong> と <strong>6</strong>。ちがうね！',
+          eq: { left: [2,3], op: '＋', right: [5,6] }
+        },
+        {
+          type: 'think',
+          teacher: 'これは どうかな？ このまま たして 7/9 に していいかな？',
+          choices: [
+            { text: 'だめ！1つの 大きさが ちがう', ok: true, msg: 'だいせいかい！ 1/3 と 1/6 は 1つの 大きさが ちがうから、まず そろえるよ。' },
+            { text: 'いいよ！そのまま たそう', ok: false, msg: 'おしい！ 下の ずを みてね。1/3 は 大きく、1/6 は 小さいよ。だから そのままは たせないんだ。' }
+          ],
+          visualHTML: `<div style="display:flex;flex-direction:column;gap:8px;align-items:center;">
+            <div style="display:flex;align-items:center;gap:10px;">${fracHTML(1,3,'sm')}${drawBarSVG(1,3,{color:'#ea580c',barW:340})}</div>
+            <div style="display:flex;align-items:center;gap:10px;">${fracHTML(1,6,'sm')}${drawBarSVG(1,6,{color:'#2563eb',barW:340})}</div>
+          </div>`
+        },
+        {
+          type: 'kuku',
+          teacher: '<strong>3</strong> と <strong>6</strong> で、おなじ <ruby>数<rt>かず</rt></ruby>を さがそう！ ボタンを おしてね。',
+          a: 3, b: 6, target: 6,
+          aList: [3, 6], bList: [6]
+        },
+        {
+          type: 'dualop',
+          teacher: '<strong>2/3</strong> を <strong>×2</strong> して、したを 6 に そろえよう！ みぎがわの <strong>うえ</strong> と <strong>した</strong> を おしてね。',
+          op: '×', k: 2, n1: 2, d1: 3, n2: 4, d2: 6,
+          companion: { n: 5, d: 6, note: 'そのまま！' }
+        },
+        {
+          type: 'verify',
+          teacher: '<strong>2/3</strong> と <strong>4/6</strong> は おなじ 大きさかな？ ボタンで たての てんせんを ひいてみよう！',
+          pairs: [{ a: [2,3], b: [4,6], maxWholes: 1 }]
+        },
+        {
+          type: 'calcbar',
+          teacher: 'ぶんぼの 6 は そのまま！ <strong>うえの 4 ＋ 5</strong> を けいさんしよう！',
+          op: '+', a: 4, b: 5, d: 6, res: 9, maxWholes: 2
+        },
+        {
+          type: 'think',
+          teacher: 'これは どうかな？ <strong>9/6</strong> で おわりに していいかな？',
+          choices: [
+            { text: 'まだ やくぶん できるかも？', ok: true, msg: 'すごい！ 9 も 6 も 3 の だんに あるから、3 で われるね！' },
+            { text: 'もう おわり！', ok: false, msg: 'おしい！ 9 は 3×3、6 は 3×2。どちらも 3 で われるから、小さくしてあげよう！' }
+          ],
+          visualHTML: `<div style="font-size:28px;font-weight:900;">${fracHTML(9,6,'lg')} <span style="font-size:18px;color:#475569;">（9も 6も 3のだん！）</span></div>`
+        },
+        {
+          type: 'dualop',
+          teacher: '<strong>9/6</strong> を <strong>÷3</strong> しよう！ みぎがわの <strong>うえ</strong> と <strong>した</strong> を タップしてね。',
+          op: '÷', k: 3, n1: 9, d1: 6, n2: 3, d2: 2,
+          extraNote: `たいぶんすうなら ${fracHTML(1,2,'sm',1)} とも かけるよ！`
+        },
+        {
+          type: 'verify',
+          teacher: '<strong>9/6</strong> と <strong>3/2</strong> が おなじ 大きさか、てんでんせんを ひいて たしかめよう！',
+          pairs: [{ a: [9,6], b: [3,2], maxWholes: 2 }]
+        },
+        {
+          type: 'quiz',
+          teacher: 'さいごの ミニかくにん クイズ！ こたえは どれかな？',
+          qHTML: `${fracHTML(2,3,'lg')}<span class="op-sym">＋</span>${fracHTML(5,6,'lg')}<span class="op-sym">＝</span>`,
+          options: [
+            { html: `${fracHTML(3,2,'md')}<span style="font-size:13px;color:#475569;margin-left:4px;">(${fracHTML(1,2,'sm',1)})</span>`, ok: true, msg: 'だいせいかい！ 4/6＋5/6＝9/6、やくぶんして 3/2 だよ！' },
+            { html: fracHTML(7,9,'md'), ok: false, msg: 'したの かずは たさないで、6 に そろえるよ！' },
+            { html: fracHTML(9,6,'md'), ok: false, msg: 'おしい！ 9と6は まだ 3 で やくぶん できるよ！' }
+          ]
+        }
+      ]
+    },
+
+    
+    {
+      id: '3-2',
+      label: '3-2',
+      desc: 'ひきざん・かたほう つうぶん・やくぶん',
+      eqHTML: `${fracHTML(5,6,'md')}<span class="op-sym">－</span>${fracHTML(5,18,'md')}`,
+      steps: [
+        {
+          type: 'see',
+          teacher: 'ひきざんだよ！ したの <ruby>数<rt>かず</rt></ruby>は <strong>6</strong> と <strong>18</strong>。ちがうね！',
+          eq: { left: [5,6], op: '－', right: [5,18] }
+        },
+        {
+          type: 'think',
+          teacher: 'これは どうかな？ うえが おなじ 5 だから、5−5＝0 に なるかな？',
+          choices: [
+            { text: 'だめ！したの かずが ちがう', ok: true, msg: 'せいかい！ 5/6 と 5/18 は ながさが ぜんぜん ちがうから 0 には ならないよ。' },
+            { text: '0 に なる！', ok: false, msg: '下の バーを くらべてね。5/6 の ほうが ずっと ながいよ！' }
+          ],
+          visualHTML: `<div style="display:flex;flex-direction:column;gap:8px;align-items:center;">
+            <div style="display:flex;align-items:center;gap:10px;">${fracHTML(5,6,'sm')}${drawBarSVG(5,6,{color:'#ea580c',barW:340})}</div>
+            <div style="display:flex;align-items:center;gap:10px;">${fracHTML(5,18,'sm')}${drawBarSVG(5,18,{color:'#2563eb',barW:340})}</div>
+          </div>`
+        },
+        {
+          type: 'kuku',
+          teacher: '<strong>6</strong> と <strong>18</strong> で、おなじ <ruby>数<rt>かず</rt></ruby>を さがそう！',
+          a: 6, b: 18, target: 18,
+          aList: [6, 12, 18], bList: [18]
+        },
+        {
+          type: 'dualop',
+          teacher: '<strong>5/6</strong> を <strong>×3</strong> して、したを 18 に そろえよう！',
+          op: '×', k: 3, n1: 5, d1: 6, n2: 15, d2: 18,
+          companion: { n: 5, d: 18, note: 'そのまま！' }
+        },
+        {
+          type: 'verify',
+          teacher: '<strong>5/6</strong> と <strong>15/18</strong> が おなじ 大きさか たしかめよう！',
+          pairs: [{ a: [5,6], b: [15,18], maxWholes: 1 }]
+        },
+        {
+          type: 'calcbar',
+          teacher: 'ぶんぼの 18 は そのまま！ <strong>15 － 5</strong> を けいさんしよう！',
+          op: '-', a: 15, b: 5, d: 18, res: 10, maxWholes: 1
+        },
+        {
+          type: 'think',
+          teacher: 'これは どうかな？ <strong>10/18</strong> は まだ やくぶん できるかな？',
+          choices: [
+            { text: 'ぐうすうだから 2で われそう！', ok: true, msg: 'よく きづいたね！ 10 も 18 も ぐうすうだから 2 で われるよ。' },
+            { text: 'もう われないよ', ok: false, msg: '10 も 18 も 2 の だんに ある ぐうすうだよ！ ÷2 してみよう。' }
+          ],
+          visualHTML: `<div style="font-size:28px;font-weight:900;">${fracHTML(10,18,'lg')} <span style="font-size:18px;color:#475569;">（どちらも ぐうすう！）</span></div>`
+        },
+        {
+          type: 'dualop',
+          teacher: '<strong>10/18</strong> を <strong>÷2</strong> して、かんたんに しよう！',
+          op: '÷', k: 2, n1: 10, d1: 18, n2: 5, d2: 9
+        },
+        {
+          type: 'verify',
+          teacher: '<strong>10/18</strong> と <strong>5/9</strong> を たての てんせんで くらべよう！',
+          pairs: [{ a: [10,18], b: [5,9], maxWholes: 1 }]
+        },
+        {
+          type: 'quiz',
+          teacher: 'さいごの ミニかくにん クイズ！',
+          qHTML: `${fracHTML(5,6,'lg')}<span class="op-sym">－</span>${fracHTML(5,18,'lg')}<span class="op-sym">＝</span>`,
+          options: [
+            { html: fracHTML(5,9,'md'), ok: true, msg: 'だいせいかい！ 15/18－5/18＝10/18 → ÷2 で 5/9！' },
+            { html: fracHTML(10,18,'md'), ok: false, msg: 'おしい！ 10 と 18 は まだ 2 で やくぶん できるよ！' },
+            { html: '<span>0</span>', ok: false, msg: 'ぶんぼが ちがうので、まず 18 に そろえてから ひくよ！' }
+          ]
+        }
+      ]
+    },
+
+    
+    {
+      id: '3-3',
+      label: '3-3',
+      desc: 'たいぶんすうの たしざん・やくぶん',
+      eqHTML: `${fracHTML(1,6,'md',4)}<span class="op-sym">＋</span>${fracHTML(1,2,'md',2)}`,
+      steps: [
+        {
+          type: 'see',
+          teacher: 'まるごとの <ruby>整数<rt>せいすう</rt></ruby>（<strong>4</strong> と <strong>2</strong>）と、<ruby>分数<rt>ぶんすう</rt></ruby>（<strong>1/6</strong> と <strong>1/2</strong>）に わけて みよう！',
+          eq: { left: [1,6,4], op: '＋', right: [1,2,2] },
+          rooms: true
+        },
+        {
+          type: 'think',
+          teacher: 'これは どうかな？ <strong>4</strong> と <strong>2</strong> も つうぶん するのかな？',
+          choices: [
+            { text: 'せいすうは そのまま！ぶんすうだけ そろえる', ok: true, msg: 'そのとおり！ まるごとの 4 と 2 は そのままで いいよ。' },
+            { text: '4と2も かけざん する！', ok: false, msg: '4 と 2 は すでに まるごとの 1 が そろっているから、かえなくて 大丈夫だよ。' }
+          ],
+          visualHTML: `<div style="display:flex;gap:14px;align-items:center;">
+            <span class="room-pill w">まるごと：4 と 2（そのまま）</span>
+            <span class="room-pill f">ぶんすう：1/6 と 1/2（ここだけ そろえる）</span>
+          </div>`
+        },
+        {
+          type: 'kuku',
+          teacher: 'ぶんすうの <strong>6</strong> と <strong>2</strong> で おなじ <ruby>数<rt>かず</rt></ruby>を さがそう！',
+          a: 6, b: 2, target: 6,
+          aList: [6], bList: [2, 4, 6]
+        },
+        {
+          type: 'dualop',
+          teacher: '<strong>2 1/2</strong> の <strong>1/2</strong> だけ <strong>×3</strong> しよう！ せいすうの <strong>2</strong> は そのまま！',
+          whole: 2, op: '×', k: 3, n1: 1, d1: 2, n2: 3, d2: 6,
+          companion: { w: 4, n: 1, d: 6, note: 'そのまま！' }
+        },
+        {
+          type: 'verify',
+          teacher: '<strong>1/2</strong> と <strong>3/6</strong> が おなじ 大きさか たしかめよう！',
+          pairs: [{ a: [1,2], b: [3,6], maxWholes: 1 }]
+        },
+        {
+          type: 'rooms',
+          teacher: '<strong>おへや わけ</strong>で けいさん！ 2つの おへやを タップしてね。',
+          op: '+', w1: 4, w2: 2, wRes: 6, n1: 1, n2: 3, d: 6, nRes: 4
+        },
+        {
+          type: 'think',
+          teacher: 'これは どうかな？ <strong>6 と 4/6</strong> の ぶんすうは やくぶん できる？',
+          choices: [
+            { text: '4と6を 2で われるよ！', ok: true, msg: 'だいせいかい！ せいすうの 6 は そのままで、4/6 だけ ÷2 しよう。' },
+            { text: 'これで かんせい！', ok: false, msg: '4 も 6 も 2 の だんに あるから、まだ 小さくできるよ！' }
+          ],
+          visualHTML: `<div style="font-size:28px;font-weight:900;">${fracHTML(4,6,'lg',6)} <span style="font-size:18px;color:#475569;">（6は そのまま、4/6に ちゅうもく！）</span></div>`
+        },
+        {
+          type: 'dualop',
+          teacher: '<strong>6 4/6</strong> の <strong>4/6</strong> だけ <strong>÷2</strong> しよう！',
+          whole: 6, op: '÷', k: 2, n1: 4, d1: 6, n2: 2, d2: 3
+        },
+        {
+          type: 'verify',
+          teacher: '<strong>4/6</strong> と <strong>2/3</strong> が おなじ 大きさか たしかめよう！',
+          pairs: [{ a: [4,6], b: [2,3], maxWholes: 1 }]
+        },
+        {
+          type: 'quiz',
+          teacher: 'さいごの ミニかくにん クイズ！',
+          qHTML: `${fracHTML(1,6,'lg',4)}<span class="op-sym">＋</span>${fracHTML(1,2,'lg',2)}<span class="op-sym">＝</span>`,
+          options: [
+            { html: fracHTML(2,3,'md',6), ok: true, msg: 'だいせいかい！ 6と4/6 を やくぶんして 6と2/3 だよ！' },
+            { html: fracHTML(4,6,'md',6), ok: false, msg: 'おしい！ 4と6は まだ 2 で われるよ！' },
+            { html: fracHTML(2,8,'md',6), ok: false, msg: 'したの かず（ぶんぼ）は たさないで、6 に そろえるよ！' }
+          ]
+        }
+      ]
+    },
+
+    
+    {
+      id: '3-4',
+      label: '3-4',
+      desc: 'たいぶんすうの たしざん・りょうほう つうぶん',
+      eqHTML: `${fracHTML(1,3,'md',2)}<span class="op-sym">＋</span>${fracHTML(3,7,'md',1)}`,
+      steps: [
+        {
+          type: 'see',
+          teacher: 'せいすうは <strong>2</strong> と <strong>1</strong>。ぶんすうは <strong>1/3</strong> と <strong>3/7</strong> だね！',
+          eq: { left: [1,3,2], op: '＋', right: [3,7,1] },
+          rooms: true
+        },
+        {
+          type: 'think',
+          teacher: 'これは どうかな？ <strong>3 の だん</strong>に <strong>7</strong> は でてくるかな？',
+          choices: [
+            { text: 'でてこない！りょうほう かけざんで さがす', ok: true, msg: 'せいかい！ 3, 6, 9… と 7 を とびこえるから、りょうほうの だんで さがそう！' },
+            { text: '7 に そろえられる！', ok: false, msg: '3×2＝6、3×3＝9 で、7 は とびこえてしまうよ。' }
+          ],
+          visualHTML: `<div style="font-size:20px;font-weight:900;color:#2563eb;">3 → 6 → <span style="color:#d97706;">(7をとびこえ！)</span> → 9</div>`
+        },
+        {
+          type: 'kuku',
+          teacher: '<strong>3</strong> と <strong>7</strong> で おなじ <ruby>数<rt>かず</rt></ruby>を さがそう！',
+          a: 3, b: 7, target: 21,
+          aList: [3,6,9,12,15,18,21], bList: [7,14,21]
+        },
+        {
+          type: 'dualop',
+          teacher: '1つめ：<strong>2 1/3</strong> の <strong>1/3</strong> を <strong>×7</strong> しよう！',
+          whole: 2, op: '×', k: 7, n1: 1, d1: 3, n2: 7, d2: 21
+        },
+        {
+          type: 'dualop',
+          teacher: '2つめ：<strong>1 3/7</strong> の <strong>3/7</strong> を <strong>×3</strong> しよう！',
+          whole: 1, op: '×', k: 3, n1: 3, d1: 7, n2: 9, d2: 21,
+          companion: { w: 2, n: 7, d: 21, note: 'へんしんずみ！' }
+        },
+        {
+          type: 'verify',
+          teacher: 'タブを きりかえて、2つの つうぶんを たての てんせんで たしかめよう！',
+          pairs: [
+            { label: '1/3 ＝ 7/21', a: [1,3], b: [7,21], maxWholes: 1 },
+            { label: '3/7 ＝ 9/21', a: [3,7], b: [9,21], maxWholes: 1 }
+          ]
+        },
+        {
+          type: 'rooms',
+          teacher: '<strong>おへや わけ</strong>で たしざん！ 2つの おへやを タップしてね。',
+          op: '+', w1: 2, w2: 1, wRes: 3, n1: 7, n2: 9, d: 21, nRes: 16
+        },
+        {
+          type: 'think',
+          teacher: 'これは どうかな？ <strong>16/21</strong> は やくぶん できるかな？',
+          choices: [
+            { text: 'われない！これで かんせい', ok: true, msg: 'だいせいかい！ 16 は 2・4・8 で われて、21 は 3・7 で われる。おなじ かずは ないね！' },
+            { text: '2や3で われそう！', ok: false, msg: '16 は 3 で われないし、21 は 2 で われないよ。だから もう おわり！' }
+          ],
+          visualHTML: `<div style="font-size:24px;font-weight:900;">${fracHTML(16,21,'lg')}</div>`
+        },
+        {
+          type: 'quiz',
+          teacher: 'さいごの ミニかくにん クイズ！',
+          qHTML: `${fracHTML(1,3,'lg',2)}<span class="op-sym">＋</span>${fracHTML(3,7,'lg',1)}<span class="op-sym">＝</span>`,
+          options: [
+            { html: fracHTML(16,21,'md',3), ok: true, msg: 'だいせいかい！ 2と7/21 ＋ 1と9/21 ＝ 3と16/21！' },
+            { html: fracHTML(4,10,'md',3), ok: false, msg: 'ぶんぼは たさないで、21 に そろえるよ！' },
+            { html: fracHTML(10,21,'md',3), ok: false, msg: '1/3＝7/21、3/7＝9/21 だから、7＋9＝16 だね！' }
+          ]
+        }
+      ]
+    },
+
+    
+    {
+      id: '3-5',
+      label: '3-5',
+      desc: 'たいぶんすうの ひきざん・りょうほう つうぶん',
+      eqHTML: `${fracHTML(3,7,'md',3)}<span class="op-sym">－</span>${fracHTML(1,4,'md',2)}`,
+      steps: [
+        {
+          type: 'see',
+          teacher: 'ひきざんの たいぶんすう！ せいすうは <strong>3</strong> と <strong>2</strong>、ぶんすうは <strong>3/7</strong> と <strong>1/4</strong>。',
+          eq: { left: [3,7,3], op: '－', right: [1,4,2] },
+          rooms: true
+        },
+        {
+          type: 'think',
+          teacher: 'これは どうかな？ したの かずが <strong>7</strong> と <strong>4</strong> だね。いくつに そろえる？',
+          choices: [
+            { text: '7と4の かけざん 28！', ok: true, msg: 'ばっちり！ 7 の だんと 4 の だんが はじめて そろうのは 28 だよ。' },
+            { text: '7 に そろえる！', ok: false, msg: '4→8 と、7 を とびこえるから 7 には そろえられないよ。' }
+          ],
+          visualHTML: `<div style="font-size:20px;font-weight:900;color:#2563eb;">4 → <span style="color:#d97706;">(7をとびこえ！)</span> → 8</div>`
+        },
+        {
+          type: 'kuku',
+          teacher: '<strong>7</strong> と <strong>4</strong> で 28 を みつけよう！',
+          a: 7, b: 4, target: 28,
+          aList: [7,14,21,28], bList: [4,8,12,16,20,24,28]
+        },
+        {
+          type: 'dualop',
+          teacher: '1つめ：<strong>3 3/7</strong> の <strong>3/7</strong> を <strong>×4</strong> しよう！',
+          whole: 3, op: '×', k: 4, n1: 3, d1: 7, n2: 12, d2: 28
+        },
+        {
+          type: 'dualop',
+          teacher: '2つめ：<strong>2 1/4</strong> の <strong>1/4</strong> を <strong>×7</strong> しよう！',
+          whole: 2, op: '×', k: 7, n1: 1, d1: 4, n2: 7, d2: 28,
+          companion: { w: 3, n: 12, d: 28, note: 'へんしんずみ！' }
+        },
+        {
+          type: 'verify',
+          teacher: 'タブを きりかえて、2つの つうぶんを たての てんせんで たしかめよう！',
+          pairs: [
+            { label: '3/7 ＝ 12/28', a: [3,7], b: [12,28], maxWholes: 1 },
+            { label: '1/4 ＝ 7/28', a: [1,4], b: [7,28], maxWholes: 1 }
+          ]
+        },
+        {
+          type: 'rooms',
+          teacher: '<strong>おへや わけ</strong>で ひきざん！ 2つの おへやを タップしてね。',
+          op: '-', w1: 3, w2: 2, wRes: 1, n1: 12, n2: 7, d: 28, nRes: 5
+        },
+        {
+          type: 'think',
+          teacher: 'これは どうかな？ <strong>5/28</strong> は まだ やくぶん できる？',
+          choices: [
+            { text: 'われない！これで かんせい', ok: true, msg: 'だいせいかい！ 5×5＝25、5×6＝30 で、28 は 5 で われないよ。' },
+            { text: '5 で われるよ！', ok: false, msg: '5 の だんを かぞえてみると 25 → 30。28 は ないから われないよ！' }
+          ],
+          visualHTML: `<div style="font-size:20px;font-weight:900;color:#2563eb;">5×5＝25 → <span style="color:#d97706;">(28は ない！)</span> → 5×6＝30</div>`
+        },
+        {
+          type: 'quiz',
+          teacher: 'さいごの ミニかくにん クイズ！',
+          qHTML: `${fracHTML(3,7,'lg',3)}<span class="op-sym">－</span>${fracHTML(1,4,'lg',2)}<span class="op-sym">＝</span>`,
+          options: [
+            { html: fracHTML(5,28,'md',1), ok: true, msg: 'だいせいかい！ 3と12/28 － 2と7/28 ＝ 1と5/28！' },
+            { html: fracHTML(2,3,'md',1), ok: false, msg: 'ぶんぼは ひかないで、28 に そろえるよ！' },
+            { html: fracHTML(19,28,'md',1), ok: false, msg: 'たしざんに なっているよ！ 12－7＝5 だね！' }
+          ]
+        }
+      ]
+    },
+
+    
+    {
+      id: '3-6',
+      label: '3-6',
+      desc: 'たいぶんすうの ひきざん・小さい こうばいすう',
+      eqHTML: `${fracHTML(5,9,'md',3)}<span class="op-sym">－</span>${fracHTML(1,12,'md',1)}`,
+      steps: [
+        {
+          type: 'see',
+          teacher: 'せいすうは <strong>3</strong> と <strong>1</strong>、ぶんすうは <strong>5/9</strong> と <strong>1/12</strong> の ひきざん！',
+          eq: { left: [5,9,3], op: '－', right: [1,12,1] },
+          rooms: true
+        },
+        {
+          type: 'think',
+          teacher: 'これは どうかな？ 9×12＝<strong>108</strong> に するしか ないかな？',
+          choices: [
+            { text: 'もっと 小さい かずが あるかも！', ok: true, msg: 'だいせいかい！ 12 の だんを ならべてみると、ずっと 小さい かずが みつかるよ！' },
+            { text: '108に しないと だめ！', ok: false, msg: '108 でも できるけど、たいへん！ もっと 小さい かずを さがしてみよう。' }
+          ],
+          visualHTML: `<div style="font-size:18px;font-weight:900;color:#475569;">108 より ずっと かんたんな かずを さがそう！</div>`
+        },
+        {
+          type: 'kuku',
+          teacher: '<strong>9</strong> と <strong>12</strong> で、もっと 小さい おなじ <ruby>数<rt>かず</rt></ruby>を みつけよう！',
+          a: 9, b: 12, target: 36,
+          aList: [9,18,27,36], bList: [12,24,36]
+        },
+        {
+          type: 'dualop',
+          teacher: '1つめ：<strong>3 5/9</strong> の <strong>5/9</strong> を <strong>×4</strong> しよう！（36 は 108 より ずいぶん 楽だね！）',
+          whole: 3, op: '×', k: 4, n1: 5, d1: 9, n2: 20, d2: 36
+        },
+        {
+          type: 'dualop',
+          teacher: '2つめ：<strong>1 1/12</strong> の <strong>1/12</strong> を <strong>×3</strong> しよう！',
+          whole: 1, op: '×', k: 3, n1: 1, d1: 12, n2: 3, d2: 36,
+          companion: { w: 3, n: 20, d: 36, note: 'へんしんずみ！' }
+        },
+        {
+          type: 'verify',
+          teacher: 'タブを きりかえて、2つの つうぶんを たての てんせんで たしかめよう！',
+          pairs: [
+            { label: '5/9 ＝ 20/36', a: [5,9], b: [20,36], maxWholes: 1 },
+            { label: '1/12 ＝ 3/36', a: [1,12], b: [3,36], maxWholes: 1 }
+          ]
+        },
+        {
+          type: 'rooms',
+          teacher: '<strong>おへや わけ</strong>で ひきざん！ 2つの おへやを タップしてね。',
+          op: '-', w1: 3, w2: 1, wRes: 2, n1: 20, n2: 3, d: 36, nRes: 17
+        },
+        {
+          type: 'think',
+          teacher: 'これは どうかな？ <strong>17/36</strong> は やくぶん できる？',
+          choices: [
+            { text: 'われない！これで かんせい', ok: true, msg: 'だいせいかい！ 17 は 1 と 17 しか われないから、もう かんせいだよ！' },
+            { text: '2 や 3 で われそう！', ok: false, msg: '17 は きすうで 2 で われないし、3×5＝15、3×6＝18 で 3 でも われないよ。' }
+          ],
+          visualHTML: `<div style="font-size:24px;font-weight:900;">${fracHTML(17,36,'lg')}</div>`
+        },
+        {
+          type: 'quiz',
+          teacher: 'さいごの ミニかくにん クイズ！',
+          qHTML: `${fracHTML(5,9,'lg',3)}<span class="op-sym">－</span>${fracHTML(1,12,'lg',1)}<span class="op-sym">＝</span>`,
+          options: [
+            { html: fracHTML(17,36,'md',2), ok: true, msg: 'だいせいかい！ 3と20/36 － 1と3/36 ＝ 2と17/36！' },
+            { html: fracHTML(4,3,'md',2), ok: false, msg: 'ぶんぼは ひかないで、36 に そろえるよ！' },
+            { html: fracHTML(23,36,'md',2), ok: false, msg: 'たしざんに なっているよ！ 20－3＝17 だね！' }
+          ]
+        }
+      ]
+    }
+  ];
+const PART3 = [
+  
+  {
+    id: '4-1', num: '4-1', type: '3つ', typeCls: 'tp-mix',
+    title: '3つの ぶんすうの けいさん',
+    eqHTML: `${vf(4,5,'md')}<span class="op">－</span>${vf(1,2,'md')}<span class="op">＋</span>${vf(1,6,'md')}`,
+    steps: [
+      { kind: 'see', badge: 'みる',
+        guide: '<ruby>分母<rt>ぶんぼ</rt></ruby>は <strong>5・2・6</strong>。3つとも ちがうね！ まずは <strong>おなじ <ruby>分母<rt>ぶんぼ</rt></ruby>（つうぶん）</strong> に しよう。',
+        render: () => `<div class="see-box">
+          <span class="vf lg"><span class="n">4</span><span class="d spot">5</span></span><span class="op spot">－</span>
+          <span class="vf lg"><span class="n">1</span><span class="d spot">2</span></span><span class="op spot">＋</span>
+          <span class="vf lg"><span class="n">1</span><span class="d spot">6</span></span>
+        </div>` },
+      { kind: 'think', badge: 'かんがえる',
+        guide: 'これは どうかな？① ひきざん と たしざん が あるよ。どこから けいさん する？',
+        choices: [
+          { text: 'ひだりから じゅんばんに (4/5 － 1/2)', ok: true, msg: 'だいせいかい！ ひだりから じゅんばんに けいさん しよう。' },
+          { text: 'うしろの たしざんから (1/2 ＋ 1/6)', ok: false, msg: 'うしろを さきに たすと ちがう こたえに なっちゃうよ！ ひだりから じゅんばん だね。' }
+        ] },
+      { kind: 'think', badge: 'かんがえる',
+        guide: 'これは どうかな？② 5・2・6 の おなじ かず を さがすとき、<strong>いちばん おおきい かず</strong> から さがすと はやいよ！どれが いちばん おおきい？',
+        choices: [
+          { text: '5', ok: false, msg: '5 より おおきい かずが あるよ！' },
+          { text: '2', ok: false, msg: '2 は いちばん ちいさいよ！' },
+          { text: '6', ok: true, msg: 'せいかい！ 6 の ばいすう から さがすと はやいね！' }
+        ] },
+      { kind: 'kuku', badge: 'やってみよう',
+        guide: '「つぎの ばいすう」ボタンを おして、<strong>5 と 2</strong> の どっちでも われる かず を みつけよう！',
+        base: 6, list: [6, 12, 18, 24, 30], checks: [5, 2], hit: 30 },
+      { kind: 'dualop', badge: 'やってみよう',
+        guide: '3つの ぶんすうを <strong>30</strong> に つうぶん しよう！ みぎがわの <strong>うえ</strong> と <strong>した</strong> を タップしてね。',
+        items: [
+          { uid: '41a', n1: 4, d1: 5, op: '×', k: 6, n2: 24, d2: 30, memo: '5×6=30, 4×6=24' },
+          { uid: '41b', n1: 1, d1: 2, op: '×', k: 15, n2: 15, d2: 30, memo: '2×10=20 と 2×5=10 で 30！だから 15ばい' },
+          { uid: '41c', n1: 1, d1: 6, op: '×', k: 5, n2: 5, d2: 30, memo: '6×5=30, 1×5=5' }
+        ] },
+      { kind: 'verify', badge: 'たしかめる',
+        guide: 'タブを きりかえて、3つとも「おなじかな？」で たての てんせんを おろしてみよう！',
+        tabs: [
+          { label: '4/5 と 24/30', type: 'bar', a: [4,5], b: [24,30] },
+          { label: '1/2 と 15/30', type: 'bar', a: [1,2], b: [15,30] },
+          { label: '1/6 と 5/30', type: 'bar', a: [1,6], b: [5,30] }
+        ] },
+      { kind: 'calc41', badge: 'けいさん',
+        guide: '10の まとまり × 3だん＝30マスで、<strong>①15マスひく → ②5マスタす</strong> を やってみよう！' },
+      { kind: 'think', badge: 'かんがえる',
+        guide: 'これは どうかな？③ こたえが <strong>14/30</strong> に なったよ。これで おわりかな？',
+        choices: [
+          { text: 'まだ やくぶん できる！', ok: true, msg: 'だいせいかい！ 両方 ぐうすう だから 2 で われるよ！' },
+          { text: 'これで おわり', ok: false, msg: '14 も 30 も ぐうすう だから、2 で まだ やくぶん できるよ！' }
+        ] },
+      { kind: 'dualop_chain', badge: 'やってみよう',
+        guide: 'さいごの やくぶん！ <strong>14/30</strong> の みぎがわに 縦2つの <strong>÷2</strong> を タップしよう。',
+        start: [14, 30],
+        steps: [
+          { n1: 14, d1: 30, op: '÷', k: 2, n2: 7, d2: 15, memo: '14÷2=7, 30÷2=15。7は もう これいじょう われないよ！' }
+        ] },
+      { kind: 'quiz', badge: 'クイズ',
+        guide: 'さいごの ミニかくにん クイズ！',
+        qHTML: `${vf(4,5,'lg')}<span class="op">－</span>${vf(1,2,'lg')}<span class="op">＋</span>${vf(1,6,'lg')}<span class="op">＝</span>`,
+        opts: [
+          { html: vf(7,15,'md'), ok: true, msg: 'だいせいかい！ 24/30－15/30＋5/30＝14/30 → ÷2 で 7/15！' },
+          { html: vf(14,30,'md'), ok: false, msg: 'おしい！ まだ ÷2 で やくぶん できるよ。' },
+          { html: vf(2,15,'md'), ok: false, msg: 'ひだりから じゅんばんに けいさん するよ！' }
+        ] }
+    ]
+  },
+
+  
+  {
+    id: '4-2', num: '4-2', type: '小数', typeCls: 'tp-dec',
+    title: 'ぶんすう と しょうすう',
+    eqHTML: `${vf(5,6,'md')}<span class="op">－</span><span class="dec-txt">0.75</span>`,
+    steps: [
+      { kind: 'see', badge: 'みる',
+        guide: '<strong>ぶんすう</strong>（5/6）と <strong>しょうすう</strong>（0.75）が まざっているよ！ このままじゃ ひきざん できないね。',
+        render: () => `<div class="see-box"><span class="spot">${vf(5,6,'lg')}</span><span class="op">－</span><span class="dec-txt spot">0.75</span></div>` },
+      { kind: 'think_div', badge: 'かんがえる',
+        guide: '「5/6」を しょうすうに してみる？ ボタンで ためしてから、どっちに そろえるか えらぼう！',
+        btnLabel: '5 ÷ 6 を ためす！', seq: ['0', '.', '8', '3', '3', '3', '3', '3', '...'],
+        warnText: 'わりきれない〜！ ずっと 3 が つづく！',
+        choices: [
+          { text: 'しょうすう を ぶんすう に なおす', ok: true, msg: 'だいせいかい！ 0.75 を ぶんすう に なおそう！' },
+          { text: 'ぶんすう を しょうすう に なおす', ok: false, msg: 'わりきれないから むずかしいね！ 0.75 を ぶんすう に しよう。' }
+        ] },
+      { kind: 'dec_grid', badge: 'やってみよう',
+        guide: 'しょうすうてんの みぎに <strong>2けた</strong> あるから、分母は <strong>100</strong>！ マスを ぬって <strong>75/100</strong> を つくろう。',
+        decMode: '0.75' },
+      { kind: 'dualop_chain', badge: 'やってみよう',
+        guide: '<strong>75/100</strong> を 2だんかいで やくぶん しよう！ 1かいめは <strong>÷5</strong>、2かいめも <strong>÷5</strong>。',
+        start: [75, 100],
+        steps: [
+          { n1: 75, d1: 100, op: '÷', k: 5, n2: 15, d2: 20, memo: 'さいごが 5 と 0 だから 5 で われる！ 50÷5=10 と 25÷5=5 で 15' },
+          { n1: 15, d1: 20, op: '÷', k: 5, n2: 3, d2: 4, memo: 'もういちど 5 で われる！ いっきに ÷25 でも 3/4！（0.25=1/4, 0.5=1/2, 0.75=3/4）' }
+        ] },
+      { kind: 'see', badge: 'みる',
+        guide: 'しき を かきかえよう！ <strong>0.75</strong> が <strong>3/4</strong> に へんしんしたよ。',
+        render: () => `<div class="see-box">${vf(5,6,'lg')}<span class="op">－</span><span class="spot">${vf(3,4,'lg')}</span></div>
+          <div class="hint-box hb-info">5/6 － 0.75 → <strong>5/6 － 3/4</strong> に へんしん！</div>` },
+      { kind: 'kuku', badge: 'やってみよう',
+        guide: 'おおきい <strong>6</strong> の ばいすう から <strong>4</strong> で われる かず を さがそう！',
+        base: 6, list: [6, 12], checks: [4], hit: 12 },
+      { kind: 'dualop', badge: 'やってみよう',
+        guide: '分母を <strong>12</strong> に つうぶん しよう！ みぎがわの <strong>うえ</strong> と <strong>した</strong> を タップしてね。',
+        items: [
+          { uid: '42a', n1: 5, d1: 6, op: '×', k: 2, n2: 10, d2: 12, memo: '6×2=12, 5×2=10' },
+          { uid: '42b', n1: 3, d1: 4, op: '×', k: 3, n2: 9, d2: 12, memo: '4×3=12, 3×3=9' }
+        ] },
+      { kind: 'verify', badge: 'たしかめる',
+        guide: 'タブを きりかえて、2つとも「おなじかな？」で たての てんせんを おろしてみよう！',
+        tabs: [
+          { label: '5/6 と 10/12', type: 'bar', a: [5,6], b: [10,12] },
+          { label: '3/4 と 9/12', type: 'bar', a: [3,4], b: [9,12] }
+        ] },
+      { kind: 'calcbar', badge: 'けいさん',
+        guide: '12マスの バーで <strong>10/12 － 9/12</strong> を けいさん！ 分子が <strong>1</strong> だから もう やくぶん できないね。',
+        op: '-', a: 10, b: 9, d: 12, res: 1, btnText: '9マス ひく！', note: '分子が 1 だから、もう やくぶん できないね！' },
+      { kind: 'quiz', badge: 'クイズ',
+        guide: 'さいごの ミニかくにん クイズ！',
+        qHTML: `${vf(5,6,'lg')}<span class="op">－</span><span class="dec-txt">0.75</span><span class="op">＝</span>`,
+        opts: [
+          { html: vf(1,12,'md'), ok: true, msg: 'だいせいかい！ 10/12－9/12＝1/12 だよ！' },
+          { html: vf(19,12,'md'), ok: false, msg: 'たしざん じゃなくて ひきざん だよ！' },
+          { html: vf(2,2,'md'), ok: false, msg: '通分してから 上だけ ひこう！' }
+        ] }
+    ]
+  },
+
+  
+  {
+    id: '4-3', num: '4-3', type: '小数', typeCls: 'tp-dec',
+    title: 'しょうすう と ぶんすう',
+    eqHTML: `<span class="dec-txt">0.2</span><span class="op">＋</span>${vf(2,3,'md')}`,
+    steps: [
+      { kind: 'see', badge: 'みる',
+        guide: '<strong>しょうすう</strong>（0.2）と <strong>ぶんすう</strong>（2/3）が まざっているよ！',
+        render: () => `<div class="see-box"><span class="dec-txt spot">0.2</span><span class="op">＋</span><span class="spot">${vf(2,3,'lg')}</span></div>` },
+      { kind: 'think_div', badge: 'かんがえる',
+        guide: '「2/3」を しょうすうに してみる？ ボタンで ためしてから えらぼう！',
+        btnLabel: '2 ÷ 3 を ためす！', seq: ['0', '.', '6', '6', '6', '6', '6', '6', '...'],
+        warnText: 'わりきれない〜！ ずっと 6 が つづく！',
+        choices: [
+          { text: 'しょうすう を ぶんすう に なおす', ok: true, msg: 'だいせいかい！ 0.2 を ぶんすう に なおそう！' },
+          { text: 'ぶんすう を しょうすう に なおす', ok: false, msg: 'わりきれないから むずかしいね！ 0.2 を ぶんすう に しよう。' }
+        ] },
+      { kind: 'dec_grid', badge: 'やってみよう',
+        guide: 'しょうすうてんの みぎに <strong>1けた</strong> だから、分母は <strong>10</strong>！ 2マス ぬって <strong>2/10</strong> を つくろう。',
+        decMode: '0.2' },
+      { kind: 'dualop_chain', badge: 'やってみよう',
+        guide: '<strong>2/10</strong> を <strong>÷2</strong> で やくぶん しよう！',
+        start: [2, 10],
+        steps: [
+          { n1: 2, d1: 10, op: '÷', k: 2, n2: 1, d2: 5, memo: '2÷2=1, 10÷2=5。5この うちの 1こ！' }
+        ] },
+      { kind: 'see', badge: 'みる',
+        guide: 'しき を かきかえよう！ <strong>0.2</strong> が <strong>1/5</strong> に へんしんしたよ。',
+        render: () => `<div class="see-box"><span class="spot">${vf(1,5,'lg')}</span><span class="op">＋</span>${vf(2,3,'lg')}</div>
+          <div class="hint-box hb-info">0.2 ＋ 2/3 → <strong>1/5 ＋ 2/3</strong> に へんしん！</div>` },
+      { kind: 'kuku', badge: 'やってみよう',
+        guide: 'おおきい <strong>5</strong> の ばいすう から <strong>3</strong> で われる かず を さがそう！',
+        base: 5, list: [5, 10, 15], checks: [3], hit: 15 },
+      { kind: 'dualop', badge: 'やってみよう',
+        guide: '分母を <strong>15</strong> に つうぶん しよう！ みぎがわの <strong>うえ</strong> と <strong>した</strong> を タップしてね。',
+        items: [
+          { uid: '43a', n1: 1, d1: 5, op: '×', k: 3, n2: 3, d2: 15, memo: '5×3=15, 1×3=3' },
+          { uid: '43b', n1: 2, d1: 3, op: '×', k: 5, n2: 10, d2: 15, memo: '3×5=15, 2×5=10' }
+        ] },
+      { kind: 'verify', badge: 'たしかめる',
+        guide: 'タブを きりかえて、3つとも「おなじかな？」で たしかめよう！',
+        tabs: [
+          { label: '2/10 と 1/5', type: 'bar', a: [2,10], b: [1,5] },
+          { label: '1/5 と 3/15', type: 'bar', a: [1,5], b: [3,15] },
+          { label: '2/3 と 10/15', type: 'bar', a: [2,3], b: [10,15] }
+        ] },
+      { kind: 'calcbar', badge: 'けいさん',
+        guide: '5マス × 3だん＝15マス！ オレンジ3マスに ティール10マスを たそう！',
+        op: '+', a: 3, b: 10, d: 15, res: 13, rows: 3, btnText: '10マス たす！', note: '13 と 15 を いっしょに われる かず は ないから、これで かんせい！' },
+      { kind: 'quiz', badge: 'クイズ',
+        guide: 'さいごの ミニかくにん クイズ！',
+        qHTML: `<span class="dec-txt">0.2</span><span class="op">＋</span>${vf(2,3,'lg')}<span class="op">＝</span>`,
+        opts: [
+          { html: vf(13,15,'md'), ok: true, msg: 'だいせいかい！ 3/15＋10/15＝13/15 だよ！' },
+          { html: vf(3,8,'md'), ok: false, msg: '上どうし・下どうし を そのまま たさないで、つうぶんしよう！' },
+          { html: vf(11,15,'md'), ok: false, msg: '1/5 は 3/15 だよ！ 3＋10＝13 だね。' }
+        ] }
+    ]
+  },
+
+  
+  {
+    id: '4-4', num: '4-4', type: '時間', typeCls: 'tp-time',
+    title: 'じかん と ぶんすう ①',
+    eqHTML: `30<ruby>分<rt>ふん</rt></ruby><span class="op">＝</span>${vfBlank('md')}<ruby>時間<rt>じかん</rt></ruby>`,
+    steps: [
+      { kind: 'see', badge: 'みる',
+        guide: '<strong>ふん</strong> を <strong>じかん</strong> の ぶんすう に なおす もんだい だよ！',
+        render: () => `<div class="see-box"><span class="spot">30<ruby>分<rt>ふん</rt></ruby></span><span class="op">＝</span>${vfBlank('lg')}<ruby>時間<rt>じかん</rt></ruby></div>` },
+      { kind: 'think', badge: 'かんがえる',
+        guide: 'とけい は 10 や 100 じゃなくて とくべつな ルール！ <strong>1じかん</strong> は なんふん？',
+        choices: [
+          { text: '10ぷん', ok: false, msg: 'とけいの 1しゅう は もっと おおきいよ！' },
+          { text: '60ぷん', ok: true, msg: 'だいせいかい！ とけいの 1しゅう は 60 だね！' },
+          { text: '100ぷん', ok: false, msg: 'とけいは 100じゃなくて 60ぷん で 1じかん だよ！' }
+        ] },
+      { kind: 'clock', badge: 'やってみよう',
+        guide: '「30ぷん まで うごかす！」を おして、<strong>30/60 時間</strong> を つくろう！',
+        targetVal: 30, unit: 'ぷん', outUnit: '時間', stepBtn: null, note: '100ぶんの30 じゃ ないよ！' },
+      { kind: 'think', badge: 'かんがえる',
+        guide: '<strong>30/60</strong> が できたよ。ここで おわりかな？',
+        choices: [
+          { text: 'まだ やくぶん できる！', ok: true, msg: 'だいせいかい！ さいごが 0 だから まず 10 で われるよ！' },
+          { text: 'これで おわり', ok: false, msg: '30 と 60 は さいごが 0 だから、まず ÷10 で われるよ！' }
+        ] },
+      { kind: 'dualop_chain', badge: 'やってみよう',
+        guide: '<strong>30/60</strong> を 2だんかいで やくぶん しよう！ 1かいめは <strong>÷10</strong>、2かいめは <strong>÷3</strong>。',
+        start: [30, 60],
+        steps: [
+          { n1: 30, d1: 60, op: '÷', k: 10, n2: 3, d2: 6, memo: 'さいごの 0 を 1つずつ けすと ÷10 と おなじ！' },
+          { n1: 3, d1: 6, op: '÷', k: 3, n2: 1, d2: 2, memo: '3 と 6 は 3のだん！ いっきに ÷30 でも 1/2！とけい の はんぶん だね！' }
+        ] },
+      { kind: 'verify', badge: 'たしかめる',
+        guide: '「とけい」と「バー」の タブを きりかえて たしかめよう！',
+        tabs: [
+          { label: 'とけい で たしかめる！', type: 'clock', val: 30, split: 2, text: '30分 ＝ ちょうど はんぶん（1/2 時間）' },
+          { label: 'バー で たしかめる！(3/6 と 1/2)', type: 'bar', a: [3,6], b: [1,2] }
+        ] },
+      { kind: 'quiz', badge: 'クイズ',
+        guide: 'さいごの ミニかくにん クイズ！',
+        qHTML: `30<ruby>分<rt>ふん</rt></ruby><span class="op">＝</span>${vfBlank('lg')}<ruby>時間<rt>じかん</rt></ruby>`,
+        opts: [
+          { html: `${vf(1,2,'md')} 時間`, ok: true, msg: 'だいせいかい！ 30/60 → 3/6 → 1/2 時間！' },
+          { html: `${vf(3,10,'md')} 時間`, ok: false, msg: '1じかん は 60ぷん だから 下は 60 だよ！' },
+          { html: `${vf(3,6,'md')} 時間`, ok: false, msg: 'おしい！ あと1かい ÷3 で やくぶん できるよ！' }
+        ] }
+    ]
+  },
+
+  
+  {
+    id: '4-5', num: '4-5', type: '時間', typeCls: 'tp-time',
+    title: 'じかん と ぶんすう ②',
+    eqHTML: `24<ruby>秒<rt>びょう</rt></ruby><span class="op">＝</span>${vfBlank('md')}<ruby>分<rt>ふん</rt></ruby>`,
+    steps: [
+      { kind: 'see', badge: 'みる',
+        guide: '<strong>びょう</strong> を <strong>ふん</strong> の ぶんすう に なおす もんだい だよ！',
+        render: () => `<div class="see-box"><span class="spot">24<ruby>秒<rt>びょう</rt></ruby></span><span class="op">＝</span>${vfBlank('lg')}<ruby>分<rt>ふん</rt></ruby></div>` },
+      { kind: 'think', badge: 'かんがえる',
+        guide: '<strong>1ふん</strong> は なんびょう かな？',
+        choices: [
+          { text: '24びょう', ok: false, msg: 'とけいの びょうしん は もっと すすむよ！' },
+          { text: '60びょう', ok: true, msg: 'だいせいかい！ とけいの びょうしん も 1しゅう 60 だよ！' },
+          { text: '100びょう', ok: false, msg: '1ふん は 60びょう だよ！' }
+        ] },
+      { kind: 'clock', badge: 'やってみよう',
+        guide: '「24びょう まで うごかす！」か「6びょうずつ かぞえる」を おして、<strong>24/60 分</strong> を つくろう！',
+        targetVal: 24, unit: 'びょう', outUnit: '分', stepBtn: 6, note: '1ふん＝60びょう だから 分母は 60！' },
+      { kind: 'think', badge: 'かんがえる',
+        guide: '<strong>24/60</strong> を やくぶん したいよ。ちいさい かず から はじめると らく！まず なにで わる？',
+        choices: [
+          { text: '2（ぐうすう どうし）', ok: true, msg: 'せいかい！ まず はんぶん（÷2）から はじめよう！' },
+          { text: '5', ok: false, msg: '24 は 5 で われないよ！' },
+          { text: '10', ok: false, msg: '24 の さいごは 0 じゃないよ！' }
+        ] },
+      { kind: 'dualop_chain', badge: 'やってみよう',
+        guide: '<strong>24/60</strong> を 3だんかいで ちょこちょこ やくぶん しよう！ <strong>÷2 → ÷2 → ÷3</strong>。',
+        start: [24, 60],
+        steps: [
+          { n1: 24, d1: 60, op: '÷', k: 2, n2: 12, d2: 30, memo: '24の はんぶん=12、60の はんぶん=30' },
+          { n1: 12, d1: 30, op: '÷', k: 2, n2: 6, d2: 15, memo: 'まだ ぐうすう！ 12の はんぶん=6、30の はんぶん=15' },
+          { n1: 6, d1: 15, op: '÷', k: 3, n2: 2, d2: 5, memo: '6 と 15 は 3のだん！ いっきに ÷12 でも 2/5！ちょこちょこ わると まちがえにくいね！' }
+        ] },
+      { kind: 'verify', badge: 'たしかめる',
+        guide: '「とけい」と「バー」の タブを きりかえて たしかめよう！',
+        tabs: [
+          { label: 'とけい で たしかめる！', type: 'clock', val: 24, split: 5, text: '12びょうずつ 5とうぶん！ 2つ分（12＋12＝24びょう）＝ 2/5 分' },
+          { label: 'バー で たしかめる！(6/15 と 2/5)', type: 'bar', a: [6,15], b: [2,5] }
+        ] },
+      { kind: 'quiz', badge: 'クイズ',
+        guide: 'さいごの ミニかくにん クイズ！',
+        qHTML: `24<ruby>秒<rt>びょう</rt></ruby><span class="op">＝</span>${vfBlank('lg')}<ruby>分<rt>ふん</rt></ruby>`,
+        opts: [
+          { html: `${vf(2,5,'md')} 分`, ok: true, msg: 'だいせいかい！ 24/60 → 12/30 → 6/15 → 2/5 分！' },
+          { html: `${vf(24,100,'md')} 分`, ok: false, msg: '1ふん は 60びょう だから 下は 60 だよ！' },
+          { html: `${vf(6,15,'md')} 分`, ok: false, msg: 'おしい！ あと1かい ÷3 で やくぶん できるよ！' }
+        ] }
+    ]
+  }
+];
+const PARTS = [
+  { key:1, tab:'<ruby>約分<rt>やくぶん</rt></ruby>・<ruby>通分<rt>つうぶん</rt></ruby>（6もん）', problems:PART1 },
+  { key:2, tab:'たしざん・ひきざん（6もん）', problems:PART2 },
+  { key:3, tab:'3つの けいさん・しょうすう・じかん（5もん）', problems:PART3 }
+];
+const BADGE = { see:'👀 みる', think:'🤔 これは どうかな？', think_div:'🤔 これは どうかな？',
+  kuku:'🔍 さがす', action:'👆 うごかす', dualop:'👆 うごかす', dualop_chain:'👆 うごかす',
+  verify:'✨ たしかめる', calcbar:'✏️ けいさん', calc41:'✏️ けいさん', rooms:'✏️ けいさん',
+  dec_grid:'👆 うごかす', clock:'🕐 うごかす', quiz:'🎯 クイズ' };
+const PROBLEMS = [];
+PARTS.forEach(part => part.problems.forEach(p => {
+  p.part = part.key;
+  p.eqCard = p.cardMath || p.eqHTML || p.titleHtml || '';
+  p.descLabel = p.kind || p.desc || p.title || '';
+  p.steps.forEach(s => {
+    s.type = s.type || s.kind;
+    s.msg = s.msg || s.teacher || s.guide || '';
+    s.badge = s.badge || BADGE[s.type] || '';
+    /* サクサクでは立ち止まり・探索ステップを飛ばす */
+    s.fastSkip = ['think','think_div','kuku'].includes(s.type);
+  });
+  PROBLEMS.push(p);
+}));
+const stepsFor = p => settings.mode === 'fast' ? p.steps.filter(s => !s.fastSkip) : p.steps;
+
+/* ================= 7. 画面状態 ================= */
+const $ = id => document.getElementById(id);
+let curPart = 1, curProb = null, curIdx = 0, st = {}, ready = false, autoPlay = false;
+let timers = [];
+const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
+const every = (fn, ms) => { const t = setInterval(fn, ms); timers.push(t); return t; };
+function clearTimers(){ timers.forEach(t => { clearTimeout(t); clearInterval(t); }); timers = []; }
+const curSteps = () => stepsFor(curProb);
+const curStep = () => curSteps()[curIdx];
+
+function syncHeader(){
+  document.body.classList.toggle('hide-ruby', !settings.furigana);
+  $('ruby-btn').textContent = `ふりがな ${settings.furigana?'ON':'OFF'}`;
+  $('ruby-btn').classList.toggle('active', settings.furigana);
+  $('sound-btn').textContent = `${settings.sound?'🔊':'🔇'} おと ${settings.sound?'ON':'OFF'}`;
+  $('sound-btn').classList.toggle('active', settings.sound);
+  $('speech-btn').textContent = `🗣️ よみあげ ${settings.speech?'ON':'OFF'}`;
+  $('speech-btn').classList.toggle('active', settings.speech);
+  if (!canSpeak){ $('speech-btn').classList.add('hidden'); $('speak-once-btn').classList.add('hidden'); }
+  const done = PROBLEMS.filter(p => store.completed[p.id]).length;
+  $('prog-pill').textContent = `★ ${done} / 17`;
+  document.querySelectorAll('.mode-toggle button').forEach(b => {
+    const on = b.dataset.mode === settings.mode;
+    b.className = on ? (settings.mode==='full' ? 'on-full' : 'on-fast') : '';
+    b.setAttribute('aria-pressed', on);
+  });
+  $('speech-scope').value = settings.speechScope;
+  $('speech-rate').value = String(settings.speechRate);
+  $('classroom-chk').checked = settings.classroom;
+}
+
+/* ================= 8. ホーム（目次） ================= */
+function renderHome(){
+  syncHeader();
+  const done = PROBLEMS.filter(p => store.completed[p.id]).length;
+  $('home-prog-text').textContent = `★ ${done} / 17 もん クリア！`;
+  $('home-prog-fill').style.width = `${done/17*100}%`;
+  $('part-tabs').innerHTML = PARTS.map(part =>
+    `<button type="button" class="part-tab ${part.key===curPart?'active':''}" data-part="${part.key}">${part.tab}</button>`).join('');
+  $('part-tabs').querySelectorAll('[data-part]').forEach(b =>
+    b.addEventListener('click', () => { sfx.tap(); curPart = Number(b.dataset.part); renderHome(); }));
+  const part = PARTS.find(x => x.key === curPart);
+  $('cards').innerHTML = part.problems.map(p => `
+    <button type="button" class="q-card" data-id="${p.id}">
+      <span class="qc-top"><span class="q-num">${p.id}</span>
+        <span class="q-badges">
+          <span class="mode-badge ${store.completedByMode.full[p.id]?'done-full':''}">🐢 ${store.completedByMode.full[p.id]?'★':'じっくり'}</span>
+          <span class="mode-badge ${store.completedByMode.fast[p.id]?'done-fast':''}">🐇 ${store.completedByMode.fast[p.id]?'★':'サクサク'}</span>
+        </span></span>
+      <span class="q-eq">${H(p.eqCard)}</span>
+      <span class="q-desc">${H(p.descLabel)}</span>
+    </button>`).join('');
+  $('cards').querySelectorAll('[data-id]').forEach(b =>
+    b.addEventListener('click', () => { sfx.tap(); openLesson(b.dataset.id); }));
+}
+function goHome(){
+  stopSpeak(); clearTimers(); autoPlay = false; syncAutoBtn();
+  curProb = null;
+  $('lesson-view').classList.add('hidden');
+  $('home-view').classList.remove('hidden');
+  renderHome();
+}
+function openLesson(id, keepStepObj=null){
+  curProb = PROBLEMS.find(p => p.id === id);
+  curPart = curProb.part;
+  const list = curSteps();
+  curIdx = keepStepObj ? Math.max(0, list.indexOf(keepStepObj)) : 0;
+  if (keepStepObj && list.indexOf(keepStepObj) < 0){
+    /* 現在ステップが新モードで飛ばされる場合は、次に表示されるステップへ */
+    const fullIdx = curProb.steps.indexOf(keepStepObj);
+    const next = list.find(s => curProb.steps.indexOf(s) > fullIdx);
+    curIdx = next ? list.indexOf(next) : list.length - 1;
+  }
+  $('home-view').classList.add('hidden');
+  $('lesson-view').classList.remove('hidden');
+  renderStep();
+}
+
+/* ================= 9. ステップ描画 共通 ================= */
+function setFeedback(html, kind='ok', speakIt=true){
+  $('feedback-slot').innerHTML = html ? `<div class="feedback ${kind}">${H(html)}</div>` : '';
+  if (html && speakIt && settings.speechScope === 'all') speak(html);
+  else if (html && speakIt && kind === 'ok') speak(html); /* 解説は「せつめいだけ」でも読む */
+}
+function setReady(v, hint=''){
+  ready = v;
+  const nb = $('next-btn'), last = curIdx === curSteps().length - 1;
+  nb.textContent = last ? '★ いちらんへ' : 'つぎへ ▶';
+  nb.className = 'btn ' + (v ? 'btn-primary ready' : 'btn-primary');
+  nb.disabled = !v;
+  $('nav-hint').textContent = hint;
+  $('skip-btn').classList.toggle('hidden', v || last || curStep().type === 'quiz');
+  maybeAutoAdvance();
+}
+let autoToken = 0;
+function maybeAutoAdvance(){
+  if (!autoPlay || !ready || !curProb) return;
+  const token = ++autoToken, prob = curProb, idx = curIdx;
+  const last = idx === curSteps().length - 1;
+  if (last) return; /* クリア画面では止まる */
+  /* 読み上げ終了＋余韻350msを待つ（読み上げなしでも図を見る時間を確保） */
+  const wait = (settings.speech && !settings.classroom && canSpeak)
+    ? waitSpeechPlus(350) : new Promise(r => setTimeout(r, 1100));
+  wait.then(() => {
+    if (autoPlay && token === autoToken && curProb === prob && curIdx === idx && ready) goNext();
+  });
+}
+function syncAutoBtn(){
+  $('auto-btn').textContent = `▶ じどう ${autoPlay?'ON':'OFF'}`;
+  $('auto-btn').classList.toggle('active', autoPlay);
+}
+function goNext(){
+  if (!ready) return;
+  if (curIdx < curSteps().length - 1){ curIdx++; renderStep(); }
+  else goHome();
+}
+function renderStep(){
+  clearTimers(); autoToken++;
+  const p = curProb, list = curSteps(), s = list[curIdx];
+  st = {}; ready = false;
+  syncHeader();
+  $('prob-label').innerHTML = `<span class="q-num">${p.id}</span> ${H(p.eqCard)}`;
+  const badge = $('step-badge');
+  badge.textContent = s.badge;
+  badge.className = 'step-badge ' + (s.type==='see'?'b-see':s.type==='verify'?'b-verify':
+    s.type==='quiz'?'b-quiz':['action','dualop','dualop_chain','dec_grid','clock'].includes(s.type)?'b-action':'');
+  $('step-count').textContent = `${curIdx+1} / ${list.length}`;
+  $('step-dots').innerHTML = list.map((_,i) =>
+    `<button type="button" class="s-dot ${i===curIdx?'now':i<curIdx?'past':''}" data-i="${i}"
+       aria-label="ステップ ${i+1}">${i+1}</button>`).join('');
+  $('step-dots').querySelectorAll('[data-i]').forEach(d =>
+    d.addEventListener('click', () => { sfx.tap(); curIdx = Number(d.dataset.i); renderStep(); }));
+  $('guide-msg').innerHTML = H(s.msg);
+  const eq = $('eq-panel');
+  if (typeof s.eq === 'string'){ eq.innerHTML = H(s.eq); eq.classList.remove('hidden'); }
+  else eq.classList.add('hidden');
+  setFeedback('', 'ok', false);
+  $('prev-btn').disabled = curIdx === 0;
+  const body = $('stage-panel');
+  body.innerHTML = '';
+  (RENDERERS[s.type] || RENDERERS.see)(body, s);
+  /* ガイド読み上げ（答え・選択肢の正誤は読まない） */
+  let toSpeak = s.msg;
+  if (settings.speechScope === 'all' && s.choices)
+    toSpeak += '。' + s.choices.map(c => c.text).join('。');
+  speak(toSpeak);
+  maybeAutoAdvance();
+}
+function bindBadges(body, onTap){
+  body.querySelectorAll('.op-badge').forEach(g => {
+    const fire = () => onTap(g.dataset.key, g.dataset.part);
+    g.addEventListener('click', fire);
+    g.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); fire(); }
+    });
+  });
+}
+const bulkBtnHtml = () => settings.mode === 'fast'
+  ? `<button type="button" class="bulk-btn" id="bulk-btn">🐇 まとめて へんしん！</button>` : '';
+
+/* ================= 10. 各ステップのレンダラー ================= */
+const RENDERERS = {
+  see(body, s){
+    if (s.stage) body.innerHTML = H(s.stage());
+    else if (s.render) body.innerHTML = H(s.render());
+    else if (s.eq && typeof s.eq === 'object'){
+      const mk = ([n,d,w]) => fracHTML(n, d, 'lg', w ?? null);
+      body.innerHTML = `<div class="see-box">${mk(s.eq.left)}<span class="op">${s.eq.op}</span>${mk(s.eq.right)}</div>
+        ${s.rooms
+          ? `<div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
+               <span class="room-pill w">むらさき＝まるごとの おへや</span>
+               <span class="room-pill f">あお＝したの かず（ここを そろえる！）</span></div>`
+          : `<span class="room-pill f">まずは あおい「したの かず」に ちゅうもく！</span>`}`;
+    }
+    setReady(true, 'じゅんび OK！「つぎへ」を おしてね');
+  },
+
+  think(body, s){
+    if (s.actionType) return renderThinkAction(body, s);
+    body.innerHTML = `${s.visualHTML ? `<div>${H(s.visualHTML)}</div>` : ''}
+      <div class="choice-row">${s.choices.map((c,i) =>
+        `<button type="button" class="choice-btn" data-i="${i}">${H(c.text)}</button>`).join('')}</div>`;
+    setReady(false, 'えらんでみよう！');
+    body.querySelectorAll('.choice-btn').forEach(b => b.addEventListener('click', () => {
+      const c = s.choices[Number(b.dataset.i)];
+      body.querySelectorAll('.choice-btn').forEach(x => x.classList.remove('ok','warn'));
+      if (c.ok){ b.classList.add('ok'); sfx.ok(); setFeedback('✨ ' + c.msg, 'ok'); setReady(true, 'いいね！「つぎへ」'); }
+      else { b.classList.add('warn'); sfx.soft(); setFeedback('💡 ' + c.msg, 'warn'); }
+    }));
+  },
+
+  think_div(body, s){
+    body.innerHTML = `<div class="div-demo-box">
+        <button type="button" class="action-btn teal" id="div-try">${H(s.btnLabel)}</button>
+        <div class="div-output" id="div-out" aria-live="polite"></div>
+        <div id="div-warn"></div></div>
+      <div class="choice-row">${s.choices.map((c,i) =>
+        `<button type="button" class="choice-btn" data-i="${i}">${H(c.text)}</button>`).join('')}</div>`;
+    setReady(false, 'ためしてから えらぼう！');
+    $('div-try').addEventListener('click', () => {
+      clearTimers();
+      const out = $('div-out'); out.textContent = ''; $('div-warn').innerHTML = '';
+      let i = 0; sfx.tap();
+      const t = every(() => {
+        out.textContent += s.seq[i++];
+        if (i >= s.seq.length){
+          clearInterval(t);
+          $('div-warn').innerHTML = `<div class="hint-box hb-warn">${H(s.warnText)}</div>`;
+          sfx.soft();
+        }
+      }, 180);
+    });
+    body.querySelectorAll('.choice-btn').forEach(b => b.addEventListener('click', () => {
+      const c = s.choices[Number(b.dataset.i)];
+      body.querySelectorAll('.choice-btn').forEach(x => x.classList.remove('ok','warn'));
+      if (c.ok){ b.classList.add('ok'); sfx.ok(); setFeedback('✨ ' + c.msg, 'ok'); setReady(true, 'いいね！「つぎへ」'); }
+      else { b.classList.add('warn'); sfx.soft(); setFeedback('💡 ' + c.msg, 'warn'); }
+    }));
+  },
+
+  kuku(body, s){
+    if (s.aList){ /* パート2: 2つの段を進める */
+      st.a = 1; st.b = 1;
+      const update = () => {
+        const aVals = s.aList.slice(0, st.a), bVals = s.bList.slice(0, st.b);
+        const matched = aVals.includes(s.target) && bVals.includes(s.target);
+        const row = (base, vals, side, total) => `
+          <div class="kuku-row ${!matched && vals[vals.length-1] < (side==='a'?bVals:aVals)[(side==='a'?bVals:aVals).length-1] ? 'guide':''}">
+            <span class="kuku-label">${base} の だん</span>
+            <span class="kuku-tiles">${vals.map((v,i) =>
+              `<span class="kuku-tile ${matched&&v===s.target?'match':''}"><small>×${i+1}</small>${v}</span>`).join('')}</span>
+            <button type="button" class="kuku-add-btn" data-side="${side}"
+              ${vals.length>=total||matched?'disabled':''}>＋${base}</button></div>`;
+        body.innerHTML = `<div class="kuku-wrap">${row(s.a,aVals,'a',s.aList.length)}${row(s.b,bVals,'b',s.bList.length)}
+          ${matched?`<div class="hint-box hb-ok">🎉 みつけた！ <strong>${s.target}</strong> に そろえよう！
+            （${s.a}×${s.target/s.a}＝${s.target}、${s.b}×${s.target/s.b}＝${s.target}）</div>`:''}</div>`;
+        body.querySelectorAll('[data-side]').forEach(btn => btn.addEventListener('click', () => {
+          st[btn.dataset.side]++; sfx.tap(); update();
+        }));
+        if (matched){ sfx.fanfare(); setReady(true, `${s.target} で そろった！「つぎへ」`); }
+        else setReady(false, '＋ボタンで おなじ かずを さがそう');
+      };
+      update();
+    } else { /* パート3: 倍数を進めて割り切れるか確認 */
+      st.cnt = 1;
+      const update = () => {
+        const vals = s.list.slice(0, st.cnt), found = vals.includes(s.hit);
+        body.innerHTML = `<div class="kuku-grid">${vals.map(v => `
+            <div class="kuku-card ${v===s.hit?'hit':''}"><div class="kuku-val">${v}</div>
+              <div class="kuku-checks">${s.checks.map(c =>
+                `<span class="${v%c===0?'chk-ok':'chk-ng'}">${c}で われる？ ${v%c===0?'OK!':'✕'}</span>`).join('')}</div>
+            </div>`).join('')}</div>
+          <button type="button" class="action-btn" id="kuku-next" ${found?'disabled':''}>
+            ${found?`★ ${s.hit} が みつかった！`:'つぎの ばいすう'}</button>
+          ${found?`<div class="hint-box hb-ok">🎉 <strong>${s.hit}</strong> なら ぜんぶ ぴったり われるね！</div>`:''}`;
+        const btn = $('kuku-next');
+        if (btn && !found) btn.addEventListener('click', () => {
+          st.cnt++; sfx.tap(); update();
+          if (s.list[st.cnt-1] === s.hit) sfx.fanfare();
+        });
+        setReady(found, found ? 'みつけた！「つぎへ」' : '「つぎの ばいすう」を おしてね');
+      };
+      update();
+    }
+  },
+
+  action(body, s){ /* パート1: rows（複数分数の同時変換） */
+    st.ops = {};
+    const update = () => {
+      const allDone = s.rows.every((r,i) => r.unchanged || (st.ops[i+'-top'] && st.ops[i+'-bot']));
+      body.innerHTML = `<div class="dual-rows ${s.rows.length>2?'many':''}">${s.rows.map((r,i) => {
+          const td = !!st.ops[i+'-top'], bd = !!st.ops[i+'-bot'];
+          return `<div class="dual-card ${r.unchanged||(td&&bd)?'done':''}">
+            ${renderDualOpFraction({rowKey:i, ...r, topDone:td, botDone:bd})}
+            ${r.unchanged ? '' : `<div class="side-chips">
+              <span style="color:${td?'var(--c-num)':'#94A3B8'}">うえ ${td?`${r.n1}${r.opSym}${r.k}＝${r.n2}`:'？'}</span>
+              <span style="color:${bd?'var(--c-den)':'#94A3B8'}">した ${bd?`${r.d1}${r.opSym}${r.k}＝${r.d2}`:'？'}</span></div>`}
+          </div>`;
+        }).join('')}</div>${allDone?'':bulkBtnHtml()}`;
+      bindBadges(body, (key, part) => {
+        if (st.ops[key+'-'+part]) return;
+        st.ops[key+'-'+part] = true; sfx.pop(); update();
+      });
+      const bulk = $('bulk-btn');
+      if (bulk) bulk.addEventListener('click', () => {
+        s.rows.forEach((r,i) => { st.ops[i+'-top'] = st.ops[i+'-bot'] = true; });
+        sfx.fanfare(); update();
+      });
+      if (allDone){ setFeedback('✨ うえも したも おなじ かず！ かんせい！', 'ok', false); setReady(true, 'かんせい！「つぎへ」'); }
+      else setReady(false, 'みぎがわの バッジを タップしてね');
+    };
+    update();
+  },
+
+  dualop(body, s){
+    if (s.items){ /* パート3: 複数アイテム */
+      st.ops = {};
+      const update = () => {
+        const allDone = s.items.every(it => st.ops[it.uid+'-top'] && st.ops[it.uid+'-bot']);
+        body.innerHTML = `<div class="dual-rows ${s.items.length>2?'many':''}">${s.items.map(it => {
+            const td = !!st.ops[it.uid+'-top'], bd = !!st.ops[it.uid+'-bot'];
+            return `<div class="dual-card ${td&&bd?'done':''}">
+              ${renderDualOpFraction({rowKey:it.uid, ...it, topDone:td, botDone:bd})}
+              <div class="dual-memo">${H(it.memo||'')}</div></div>`;
+          }).join('')}</div>${allDone?'':bulkBtnHtml()}`;
+        bindBadges(body, (key, part) => {
+          if (st.ops[key+'-'+part]) return;
+          st.ops[key+'-'+part] = true; sfx.pop(); update();
+        });
+        const bulk = $('bulk-btn');
+        if (bulk) bulk.addEventListener('click', () => {
+          s.items.forEach(it => { st.ops[it.uid+'-top'] = st.ops[it.uid+'-bot'] = true; });
+          sfx.fanfare(); update();
+        });
+        setReady(allDone, allDone ? 'ぜんぶ そろった！「つぎへ」' : 'バッジを ぜんぶ タップしてね');
+        if (allDone) setFeedback('✨ ぜんぶ そろったよ！', 'ok', false);
+      };
+      update();
+    } else { /* パート2: 単体＋相方チップ */
+      st.top = st.bot = false;
+      const update = () => {
+        const both = st.top && st.bot;
+        body.innerHTML = `<div class="dual-rows">
+            <div class="dual-card ${both?'done':''}">
+              ${renderDualOpFraction({rowKey:'single', whole:s.whole ?? null, n1:s.n1, d1:s.d1,
+                op:s.op, k:s.k, n2:s.n2, d2:s.d2, topDone:st.top, botDone:st.bot})}
+            </div>
+            ${s.companion ? `<div class="companion"><span>${H(s.companion.note||'')}</span>
+              <span style="font-size:34px">${fracHTML(s.companion.n, s.companion.d, 'lg', s.companion.w ?? null)}</span></div>` : ''}
+          </div>${both?'':bulkBtnHtml()}
+          ${both && s.extraNote ? `<div class="hint-box hb-ok">${H(s.extraNote)}</div>` : ''}`;
+        bindBadges(body, (key, part) => {
+          if (st[part]) return;
+          st[part] = true; sfx.pop(); update();
+        });
+        const bulk = $('bulk-btn');
+        if (bulk) bulk.addEventListener('click', () => { st.top = st.bot = true; sfx.fanfare(); update(); });
+        setReady(both, both ? 'バッチリ！「つぎへ」' : 'みぎがわの「うえ」「した」を タップ！');
+      };
+      update();
+    }
+  },
+
+  dualop_chain(body, s){ /* 連続約分（1段ずつ） */
+    st.idx = 0; st.top = st.bot = false;
+    const update = () => {
+      const cur = s.steps[st.idx], both = st.top && st.bot, lastStage = st.idx === s.steps.length-1;
+      const hist = [s.start, ...s.steps.slice(0, st.idx).map(x => [x.n2, x.d2])];
+      body.innerHTML = `<div class="chain-history">
+          ${hist.map(h => `<span class="ch-chip">${vf(h[0],h[1],'md')}</span>`).join('<span>→</span>')}
+          ${both?`<span>→</span><span class="ch-chip done">${vf(cur.n2,cur.d2,'md')}</span>`:''}</div>
+        <div class="dual-card ${both?'done':''}">
+          ${renderDualOpFraction({rowKey:'chain'+st.idx, ...cur, topDone:st.top, botDone:st.bot})}
+          <div class="dual-memo">${H(cur.memo||'')}</div></div>
+        ${both && !lastStage ? `<button type="button" class="action-btn teal" id="chain-next">つぎの やくぶんへ ▶</button>`
+          : both ? `<div class="hint-box hb-ok">★ もう われない！ ${vf(cur.n2,cur.d2,'md')} で かんせい！</div>`
+          : bulkBtnHtml()}`;
+      bindBadges(body, (key, part) => {
+        if (st[part]) return;
+        st[part] = true; sfx.pop(); update();
+      });
+      const bulk = $('bulk-btn');
+      if (bulk) bulk.addEventListener('click', () => {
+        /* サクサク: 残りの段もまとめて変換し、履歴で過程を見せる */
+        st.idx = s.steps.length - 1; st.top = st.bot = true; sfx.fanfare(); update();
+      });
+      const nx = $('chain-next');
+      if (nx) nx.addEventListener('click', () => {
+        sfx.tap(); st.idx++; st.top = st.bot = false; update();
+      });
+      setReady(both && lastStage, both && lastStage ? 'かんせい！「つぎへ」' : 'みぎがわの バッジを タップしよう！');
+    };
+    update();
+  },
+
+  verify(body, s){
+    /* 3パートの形式をタブ配列へ正規化 */
+    let tabs;
+    if (s.tabs) tabs = s.tabs.map(t => ({...t}));
+    else if (s.pairs && s.pairs[0].top){
+      tabs = s.pairs.map(pr => ({label:pr.tab, type:'bar', a:[pr.top.n,pr.top.d], b:[pr.bot.n,pr.bot.d],
+        maxWholes:s.maxUnits||1}));
+      if (s.compareAll) tabs.push({label:s.compareAll.tab, type:'compare', items:s.compareAll.items, note:s.compareAll.note});
+    } else tabs = s.pairs.map(pr => ({label:pr.label || `${pr.a[0]}/${pr.a[1]} と ${pr.b[0]}/${pr.b[1]}`,
+      type:'bar', a:pr.a, b:pr.b, maxWholes:pr.maxWholes||1}));
+    st.tab = 0; st.drawnTabs = new Set();
+    const update = () => {
+      const t = tabs[st.tab], drawn = st.drawnTabs.has(st.tab);
+      const tabsHtml = tabs.length > 1
+        ? `<div class="tab-row">${tabs.map((x,i) =>
+            `<button type="button" class="v-tab ${i===st.tab?'active':''}" data-tab="${i}">${H(x.label)}</button>`).join('')}</div>` : '';
+      let main = '';
+      if (t.type === 'clock')
+        main = `${svgClock(t.val, {split:t.split, label:t.text})}
+          <button type="button" class="action-btn ${drawn?'ok':''}" id="verify-btn">
+            ${drawn?'✓ たしかめた！':'おなじかな？'}</button>`;
+      else if (t.type === 'compare')
+        main = `<div style="display:flex;flex-direction:column;gap:10px;width:100%;align-items:center">
+            ${t.items.map(it => svgBar(it.n, it.d, it)).join('')}</div>
+          <div class="hint-box hb-ok">${H(t.note)}</div>`;
+      else
+        main = `${svgVerifyPair(t.a, t.b, drawn, t.maxWholes||1)}
+          <button type="button" class="action-btn ${drawn?'ok':''}" id="verify-btn">
+            ${drawn?'🔄 もういちど ひく':'📏 おなじかな？'}</button>
+          ${drawn?`<div class="hint-box hb-ok">✨ ぴったり おなじ おおきさ！${s.note?' '+H(s.note):''}</div>`:''}`;
+      body.innerHTML = `<div class="verify-wrap">${tabsHtml}${main}</div>`;
+      body.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+        sfx.tap(); st.tab = Number(b.dataset.tab); update();
+      }));
+      const vb = $('verify-btn');
+      if (vb) vb.addEventListener('click', () => {
+        if (drawn && t.type !== 'clock'){
+          st.drawnTabs.delete(st.tab); update();
+          later(() => { st.drawnTabs.add(st.tab); sfx.ok(); update(); }, 80);
+        } else { st.drawnTabs.add(st.tab); sfx.ok(); update(); }
+      });
+      const done = st.drawnTabs.size > 0;
+      setReady(done, done ? 'ぴったり！「つぎへ」' : '「おなじかな？」を おしてみよう');
+    };
+    update();
+  },
+
+  calcbar(body, s){
+    st.done = false;
+    const update = () => {
+      let svg = '';
+      if (s.rows === 3){
+        let cells = '';
+        for (let i=0;i<15;i++){
+          const x = (i%5)*56+4, y = Math.floor(i/5)*44+4;
+          const fill = i < s.a ? '#EA580C' : (st.done && i < s.a+s.b ? '#0D9488' : '#E5E7EB');
+          cells += `<rect x="${x}" y="${y}" width="50" height="38" rx="6" fill="${fill}"/>`;
+        }
+        svg = `<svg viewBox="0 0 288 140" width="360" height="175" style="max-width:100%">${cells}</svg>`;
+      } else if (s.maxWholes){
+        const barW = 540, total = s.d*s.maxWholes, uw = barW/total;
+        let blocks = '';
+        for (let i=0;i<total;i++){
+          let fill = '#E5E7EB';
+          if (s.op === '+') fill = i < s.a ? '#EA580C' : (st.done && i < s.a+s.b ? '#15803D' : '#E5E7EB');
+          else fill = i < s.res ? '#EA580C' : (i < s.a ? (st.done ? '#FED7AA' : '#EA580C') : '#E5E7EB');
+          blocks += `<rect x="${i*uw}" y="0" width="${uw}" height="46" fill="${fill}" stroke="#fff" stroke-width="1.5"/>`;
+        }
+        svg = `<svg viewBox="0 -24 ${barW} 82" width="${barW}" height="82" style="max-width:100%">${blocks}
+          <rect x="0" y="0" width="${barW}" height="46" rx="6" fill="none" stroke="#334155" stroke-width="2.5"/>
+          ${s.maxWholes>1?`<line x1="${barW/s.maxWholes}" y1="-8" x2="${barW/s.maxWholes}" y2="54" stroke="#0F172A" stroke-width="3" stroke-dasharray="5 3"/>
+            <text x="${barW/s.maxWholes}" y="-12" text-anchor="middle" font-size="14" font-weight="900">1</text>`:''}</svg>`;
+      } else {
+        let cells = '';
+        for (let i=0;i<s.d;i++){
+          const x = i*42+4;
+          let fill = '#E5E7EB', extra = '';
+          if (s.op === '-'){
+            if (i < s.res) fill = '#EA580C';
+            else if (i < s.a){ fill = st.done ? '#FED7AA' : '#EA580C';
+              if (st.done) extra = `<line x1="${x+4}" y1="4" x2="${x+34}" y2="42" stroke="#9A3412" stroke-width="2.5"/>`; }
+          } else fill = i < s.a ? '#EA580C' : (st.done && i < s.a+s.b ? '#0D9488' : '#E5E7EB');
+          cells += `<rect x="${x}" y="4" width="38" height="42" rx="6" fill="${fill}"/>${extra}`;
+        }
+        svg = `<svg viewBox="0 0 ${s.d*42+8} 54" width="${Math.min(s.d*42+8,560)}" height="54" style="max-width:100%">${cells}</svg>`;
+      }
+      body.innerHTML = `<div class="rule-chip">ぶんぼ（${s.d}）は そのまま！ うえだけ けいさん！</div>
+        <div class="see-box" style="font-size:34px">${vf(s.a,s.d,'lg')}<span class="op">${s.op==='+'?'＋':'－'}</span>
+          ${vf(s.b,s.d,'lg')}<span class="op">＝</span>${st.done?vf(s.res,s.d,'lg'):vf('？',s.d,'lg')}</div>
+        ${svg}
+        <button type="button" class="action-btn ${st.done?'ok':''}" id="calc-btn" ${st.done?'disabled':''}>
+          ${st.done?`できた！ ${s.a} ${s.op==='+'?'＋':'－'} ${s.b} ＝ ${s.res}`:(s.btnText||'けいさんする！')}</button>
+        ${st.done && s.note ? `<div class="hint-box hb-ok">★ ${H(s.note)}</div>` : ''}`;
+      const b = $('calc-btn');
+      if (b && !st.done) b.addEventListener('click', () => { st.done = true; sfx.fanfare(); update(); });
+      setReady(st.done, st.done ? 'つぎへ すすもう！' : 'ボタンを おしてね');
+    };
+    update();
+  },
+
+  calc41(body, s){
+    st.phase = 0;
+    const update = () => {
+      let cells = '';
+      for (let i=0;i<30;i++){
+        const x = (i%10)*42+4, y = Math.floor(i/10)*42+4;
+        let fill = '#E5E7EB', extra = '';
+        if (st.phase === 0){ if (i<24) fill = '#EA580C'; }
+        else if (st.phase === 1){
+          if (i<9) fill = '#EA580C';
+          else if (i<24){ fill = '#FED7AA';
+            extra = `<line x1="${x+5}" y1="${y+5}" x2="${x+33}" y2="${y+33}" stroke="#9A3412" stroke-width="2.5"/>`; }
+        } else fill = i<9 ? '#EA580C' : (i<14 ? '#15803D' : '#E5E7EB');
+        cells += `<rect x="${x}" y="${y}" width="38" height="38" rx="6" fill="${fill}" stroke="#fff" stroke-width="2"/>${extra}`;
+      }
+      const eq = st.phase===0
+        ? `${vf(24,30,'md')}<span class="op">－</span>${vf(15,30,'md')}<span class="op">＋</span>${vf(5,30,'md')}`
+        : st.phase===1
+          ? `${vf(9,30,'md')}<span class="op">＋</span>${vf(5,30,'md')}
+             <span style="font-size:16px;color:#4B5563">（24－15＝9）</span>`
+          : `${vf(9,30,'md')}<span class="op">＋</span>${vf(5,30,'md')}<span class="op">＝</span>${vf(14,30,'lg')}
+             <span style="font-size:16px;color:#15803D">（9＋5＝14）</span>`;
+      body.innerHTML = `<div class="see-box" style="font-size:30px">${eq}</div>
+        <svg viewBox="0 0 428 134" width="470" height="147" style="max-width:100%">${cells}</svg>
+        ${st.phase===0?`<button type="button" class="action-btn" id="c41-btn">15マス ひく！</button>`
+          : st.phase===1?`<button type="button" class="action-btn teal" id="c41-btn">5マス たす！</button>`
+          : `<div class="hint-box hb-ok">★ ${vf(14,30,'md')} に なったよ！「つぎへ」で やくぶんしよう！</div>`}`;
+      const b = $('c41-btn');
+      if (b) b.addEventListener('click', () => {
+        st.phase++; if (st.phase===2) sfx.fanfare(); else sfx.ok(); update();
+      });
+      setReady(st.phase===2, st.phase===2 ? 'できた！「つぎへ」' : 'ボタンを おしてね');
+    };
+    update();
+  },
+
+  rooms(body, s){
+    st.w = st.f = false;
+    const update = () => {
+      const both = st.w && st.f, opSym = s.op==='+'?'＋':'－';
+      const blocks = Array.from({length: s.op==='+'?s.w1+s.w2:s.w1}, (_,i) =>
+        `<span class="w-block ${s.op==='-'&&st.w&&i>=s.wRes?'fade':''}">1</span>`).join('');
+      body.innerHTML = `<div class="rooms-grid">
+          <button type="button" class="room-card ${st.w?'solved':''}" id="room-w">
+            <span class="room-title w">せいすう（まるごと）の おへや</span>
+            <span class="room-eq" style="color:var(--c-int)">${s.w1} ${opSym} ${s.w2} ＝ ${st.w?s.wRes:'？'}</span>
+            <span class="room-blocks">${blocks}</span>
+            <span style="font-size:15px;font-weight:800;color:#64748B">${st.w?'✓ かんりょう！':'👆 タップして けいさん'}</span>
+          </button>
+          <button type="button" class="room-card ${st.f?'solved':''}" id="room-f">
+            <span class="room-title f">ぶんすうの おへや</span>
+            <span class="room-eq">${vf(s.n1,s.d,'md')}<span class="op">${opSym}</span>${vf(s.n2,s.d,'md')}
+              <span class="op">＝</span>${st.f?vf(s.nRes,s.d,'md'):vf('？',s.d,'md')}</span>
+            ${drawBarSVG(st.f?s.nRes:s.n1, s.d, {color:st.f?'#15803D':'#EA580C', barW:320})}
+            <span style="font-size:15px;font-weight:800;color:#64748B">${st.f?'✓ かんりょう！':'👆 タップして けいさん'}</span>
+          </button></div>
+        ${both?`<div class="merged-banner">あわせると → ${fracHTML(s.nRes,s.d,'lg',s.wRes)}</div>`:''}`;
+      $('room-w').addEventListener('click', () => { if(!st.w){ st.w=true; sfx.pop(); update(); }});
+      $('room-f').addEventListener('click', () => { if(!st.f){ st.f=true; sfx.pop(); update(); }});
+      setReady(both, both ? '2つ あわせられた！「つぎへ」' : '2つの おへやを タップしてね');
+    };
+    update();
+  },
+
+  dec_grid(body, s){
+    st.filled = st.grouped = false;
+    const update = () => {
+      if (s.decMode === '0.75'){
+        let cells = '';
+        for (let i=0;i<100;i++){
+          const x=(i%10)*19+2, y=Math.floor(i/10)*19+2;
+          cells += `<rect x="${x}" y="${y}" width="17" height="17" rx="2" fill="${st.filled&&i<75?'#0D9488':'#E5E7EB'}"/>`;
+        }
+        const grp = st.grouped
+          ? [0,1,2].map(g=>`<rect x="2" y="${2+g*48}" width="188" height="46" rx="4" fill="none" stroke="#15803D" stroke-width="3"/>`).join('')
+            + `<rect x="2" y="146" width="188" height="46" rx="4" fill="none" stroke="#64748B" stroke-width="2" stroke-dasharray="4 3"/>` : '';
+        body.innerHTML = `<div class="place-guide">
+            <span class="pg-cell"><span class="pg-digit">0</span><span class="pg-label">いち</span></span><span>.</span>
+            <span class="pg-cell"><span class="pg-digit">7</span><span class="pg-label">${vf(1,10,'sm')}</span></span>
+            <span class="pg-cell"><span class="pg-digit">5</span><span class="pg-label">${vf(1,100,'sm')}</span></span>
+            <span style="font-size:18px;color:var(--c-dec)">→ 2けた ＝ ぶんぼ <strong>100</strong>！</span></div>
+          <div style="display:flex;align-items:center;gap:22px;flex-wrap:wrap;justify-content:center">
+            <svg viewBox="0 0 194 194" width="206" height="206">${cells}${grp}</svg>
+            <div style="display:flex;flex-direction:column;gap:12px;align-items:center">
+              <button type="button" class="action-btn teal" id="fill-btn" ${st.filled?'disabled':''}>
+                ${st.filled?'✓ 75マス ぬったよ！':'75マス ぬる！'}</button>
+              ${st.filled?`<button type="button" class="action-btn ok" id="grp-btn" ${st.grouped?'disabled':''}>
+                ${st.grouped?'✓ 4つに かこんだよ！':'25こずつ かこむ！'}</button>
+                <div style="font-size:30px;font-weight:900">${vf(75,100,'lg')}</div>`:''}
+              ${st.grouped?`<div class="hint-box hb-ok">3こぶん だから ${vf(3,4,'md')} に なりそう！</div>`:''}
+            </div></div>`;
+      } else {
+        let cells = '';
+        for (let i=0;i<10;i++)
+          cells += `<rect x="${i*42+4}" y="4" width="38" height="44" rx="6" fill="${st.filled&&i<2?'#0D9488':'#E5E7EB'}"/>`;
+        const grp = st.grouped
+          ? Array.from({length:5},(_,g)=>`<rect x="${g*84+3}" y="2" width="82" height="48" rx="7" fill="none"
+              stroke="${g===0?'#15803D':'#64748B'}" stroke-width="${g===0?3.5:2}"/>`).join('') : '';
+        body.innerHTML = `<div class="place-guide">
+            <span class="pg-cell"><span class="pg-digit">0</span><span class="pg-label">いち</span></span><span>.</span>
+            <span class="pg-cell"><span class="pg-digit">2</span><span class="pg-label">${vf(1,10,'sm')}</span></span>
+            <span style="font-size:18px;color:var(--c-dec)">→ 1けた ＝ ぶんぼ <strong>10</strong>！</span></div>
+          <svg viewBox="0 0 428 54" width="470" height="59" style="max-width:100%">${cells}${grp}</svg>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
+            <button type="button" class="action-btn teal" id="fill-btn" ${st.filled?'disabled':''}>
+              ${st.filled?'✓ 2マス ぬったよ！':'2マス ぬる！'}</button>
+            ${st.filled?`<button type="button" class="action-btn ok" id="grp-btn" ${st.grouped?'disabled':''}>
+              ${st.grouped?'✓ 5くみに まとめたよ！':'2こずつ まとめる！'}</button>`:''}
+          </div>
+          ${st.filled?`<div class="hint-box hb-ok">0.2 ＝ ${vf(2,10,'md')} ${st.grouped?'（5この うちの 1こ！）':''}</div>`:''}`;
+      }
+      const bf = $('fill-btn'), bg = $('grp-btn');
+      if (bf && !st.filled) bf.addEventListener('click', () => { st.filled = true; sfx.ok(); update(); });
+      if (bg && !st.grouped) bg.addEventListener('click', () => { st.grouped = true; sfx.fanfare(); update(); });
+      setReady(st.filled, st.filled ? 'できた！「つぎへ」' : 'マスを ぬってみよう');
+    };
+    update();
+  },
+
+  clock(body, s){
+    st.val = 0;
+    const update = () => {
+      const done = st.val >= s.targetVal;
+      body.innerHTML = `<div style="display:flex;align-items:center;gap:28px;flex-wrap:wrap;justify-content:center">
+          ${svgClock(st.val, {label:`いま: ${st.val}${s.unit} ／ ぜんぶ: 60${s.unit}`})}
+          <div style="display:flex;flex-direction:column;gap:14px;align-items:center">
+            <button type="button" class="action-btn teal" id="clock-go" ${done?'disabled':''}>
+              ${done?`✓ ${s.targetVal}${s.unit} に なったよ！`:`${s.targetVal}${s.unit} まで うごかす！`}</button>
+            ${s.stepBtn && !done?`<button type="button" class="action-btn" id="clock-step">${s.stepBtn}${s.unit}ずつ かぞえる</button>`:''}
+            ${done?`<div style="font-size:32px;font-weight:900;display:flex;align-items:center;gap:8px">
+              ${vf(s.targetVal,60,'lg')}<span>${H(s.outUnit)}</span></div>`:''}
+            <div class="hint-box hb-warn" style="font-size:16px">${H(s.note||'')}</div>
+          </div></div>`;
+      const bg = $('clock-go'), bs = $('clock-step');
+      if (bg && !done) bg.addEventListener('click', () => { st.val = s.targetVal; sfx.fanfare(); update(); });
+      if (bs) bs.addEventListener('click', () => {
+        st.val = Math.min(s.targetVal, st.val + s.stepBtn);
+        if (st.val === s.targetVal) sfx.fanfare(); else sfx.tap();
+        update();
+      });
+      setReady(done, done ? 'できた！「つぎへ」' : 'とけいを うごかそう');
+    };
+    update();
+  },
+
+  quiz(body, s){
+    const opts = (s.options || s.opts).map((o,i) => typeof o === 'string'
+      ? {html:o, ok:i===s.ok, msg:o && i===s.ok ? s.explain : 'おしい！ もう 1かい えらんでみよう！'}
+      : o);
+    /* 正解位置の固定を避けるためシャッフル（毎回ちがう並び） */
+    st.order = opts.map((_,i)=>i);
+    for (let i=st.order.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [st.order[i],st.order[j]]=[st.order[j],st.order[i]]; }
+    st.cleared = false;
+    const qHtml = s.qHTML || s.q;
+    const update = () => {
+      if (st.cleared){
+        const idx = PROBLEMS.findIndex(p => p.id === curProb.id);
+        const hasNext = idx < PROBLEMS.length - 1;
+        body.innerHTML = `<div class="clear-box">
+            <div class="clear-star">🌟</div>
+            <div style="font-size:34px;font-weight:900;color:var(--c-ok)">${curProb.id} クリア！
+              ${settings.mode==='full'?'🐢':'🐇'}</div>
+            <div style="font-size:19px;font-weight:800;color:var(--muted)">よく がんばったね！</div>
+            <div class="clear-actions">
+              <button type="button" class="btn" id="q-home" style="min-height:50px;font-size:18px;padding:0 24px">🏠 いちらんへ</button>
+              ${hasNext?`<button type="button" class="btn btn-ok" id="q-next">つぎの もんだい ▶</button>`:''}
+            </div></div>`;
+        $('q-home').addEventListener('click', () => { sfx.tap(); goHome(); });
+        const qn = $('q-next');
+        if (qn) qn.addEventListener('click', () => { sfx.tap(); openLesson(PROBLEMS[idx+1].id); });
+        setReady(true, 'クリア おめでとう！');
+        return;
+      }
+      body.innerHTML = `<div class="see-box" style="font-size:34px">${H(qHtml)}</div>
+        <div class="quiz-opts">${st.order.map(i =>
+          `<button type="button" class="quiz-btn" data-i="${i}">${H(opts[i].html)}</button>`).join('')}</div>`;
+      body.querySelectorAll('.quiz-btn').forEach(b => b.addEventListener('click', () => {
+        const o = opts[Number(b.dataset.i)];
+        if (o.ok){
+          sfx.fanfare();
+          store.completed[curProb.id] = true;
+          store.quizCleared[curProb.id] = true;
+          store.completedByMode[settings.mode][curProb.id] = true;
+          saveStore(); syncHeader();
+          setFeedback('💮 だいせいかい！ ' + (o.msg || s.explain || ''), 'ok');
+          st.cleared = true; update();
+        } else {
+          sfx.soft(); b.classList.add('warn');
+          setFeedback('💡 ' + (o.msg || 'おしい！ もう 1かい！'), 'warn');
+        }
+      }));
+      setReady(false, 'こたえを 1つ えらんでね');
+    };
+    update();
+  }
+};
+
+/* パート1 think の探索アクション */
+function renderThinkAction(body, s){
+  const tiles = (list, hitVals=[]) => list.map((v,i) =>
+    `<span class="jump-tile ${hitVals.includes(v)?'hit':''}"><small>×${i+1}</small>${v}</span>`).join('');
+  if (s.actionType === 'dots'){
+    st.top = st.bot = false;
+    const update = () => {
+      const done = st.top && st.bot;
+      body.innerHTML = `<div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
+          <button type="button" class="action-btn" id="dot-top" ${st.top?'disabled':''}>${st.top?'✓ ':''}${s.n}こを ${s.div}こずつ</button>
+          <button type="button" class="action-btn teal" id="dot-bot" ${st.bot?'disabled':''}>${st.bot?'✓ ':''}${s.d}こを ${s.div}こずつ</button>
+        </div>
+        ${svgDots(s.n, s.div, st.top, 'うえ', '#EA580C')}
+        ${svgDots(s.d, s.div, st.bot, 'した', '#2563EB')}`;
+      const bt = $('dot-top'), bb = $('dot-bot');
+      if (bt && !st.top) bt.addEventListener('click', () => { st.top = true; sfx.pop(); update(); });
+      if (bb && !st.bot) bb.addEventListener('click', () => { st.bot = true; sfx.pop(); update(); });
+      if (done) setFeedback(s.doneMsg, s.div===3?'ok':'warn');
+      setReady(done, done ? 'わかった！「つぎへ」' : '2つの ボタンを おしてね');
+    };
+    update();
+  } else if (s.actionType === 'check5'){
+    st.done = false;
+    const update = () => {
+      body.innerHTML = `<button type="button" class="action-btn" id="check5" ${st.done?'disabled':''}>
+          ${st.done?'✓ かくにんずみ':'42を 5で わってみる！'}</button>
+        <div class="jump-row"><span class="jump-lbl" style="background:var(--c-den-bg);color:#1E40AF">5のだん</span>
+          ${[5,10,15,20,25,30,35,40,45].map(v =>
+            `<span class="jump-tile ${v===35?'hit':(st.done&&v===40?'ng':'')}"><small>5×${v/5}</small>${v}</span>`).join('')}
+        </div>
+        ${st.done?`<div class="hint-box hb-warn">35 ＝ 5×7（○） ／ 42 は 40と45の あいだ（2あまる △）</div>`:''}`;
+      const b = $('check5');
+      if (b && !st.done) b.addEventListener('click', () => { st.done = true; sfx.soft(); update(); });
+      if (st.done) setFeedback(s.doneMsg, 'warn');
+      setReady(st.done, st.done ? 'わかった！「つぎへ」' : 'ボタンを おしてね');
+    };
+    update();
+  } else if (s.actionType === 'kukuFind'){
+    st.picked = null;
+    const lists = {5:[5,10,15,20,25,30,35,40], 6:[6,12,18,24,30,36,42], 7:[7,14,21,28,35,42]};
+    const update = () => {
+      body.innerHTML = `<div class="choice-row">${[5,6,7].map(d =>
+          `<button type="button" class="choice-btn ${st.picked===d?(d===7?'ok':'warn'):''}" data-d="${d}">${d}の<ruby>段<rt>だん</rt></ruby>を みる</button>`).join('')}
+        </div>
+        ${st.picked ? `<div class="jump-row"><span class="jump-lbl" style="background:var(--c-yaku-bg);color:#115E59">${st.picked}のだん</span>
+            ${tiles(lists[st.picked], [35,42])}</div>`
+          : `<div style="font-size:19px;font-weight:900;color:var(--muted)">段ボタンを タップしてね</div>`}`;
+      body.querySelectorAll('[data-d]').forEach(b => b.addEventListener('click', () => {
+        st.picked = Number(b.dataset.d);
+        if (st.picked === 7) sfx.fanfare(); else sfx.soft();
+        update();
+      }));
+      if (st.picked === 7) setFeedback('✨ 7×5＝35 と 7×6＝42 が どうじに ピカッと 光った！', 'ok');
+      else if (st.picked) setFeedback(`${st.picked}の段には どっちも そろわないね。ちがう段を おしてみよう！`, 'warn');
+      setReady(st.picked === 7, st.picked===7 ? 'みつけた！「つぎへ」' : '35と42が そろう段を さがそう');
+    };
+    update();
+  } else if (s.actionType === 'jumpSingle'){
+    st.a = 1;
+    const update = () => {
+      const done = st.a >= s.max;
+      body.innerHTML = `<button type="button" class="action-btn" id="jump-a" ${done?'disabled':''}>
+          ＋${s.base} ジャンプ！（いま ${st.a*s.base}）</button>
+        <div class="jump-row"><span class="jump-lbl" style="background:var(--c-den-bg);color:#1E40AF">${s.base}のだん</span>
+          ${tiles(Array.from({length:st.a},(_,i)=>(i+1)*s.base), [s.target])}</div>
+        ${done?`<div class="hint-box hb-ok">${s.base} × ${s.max} ＝ <strong>${s.target}</strong> に ぴったり ちゃくち！</div>`:''}`;
+      const b = $('jump-a');
+      if (b && !done) b.addEventListener('click', () => { st.a++; sfx.tap(); update(); });
+      setReady(done, done ? 'ぴったり！「つぎへ」' : 'ジャンプボタンを おしてね');
+    };
+    update();
+  } else if (s.actionType === 'jumpRace'){
+    st.a = 0; st.b = 0;
+    const update = () => {
+      const aHit = st.a*s.aBase === s.hit, bHit = st.b*s.bBase === s.hit, done = aHit && bHit;
+      body.innerHTML = `<div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
+          <button type="button" class="action-btn" id="jump-a" ${aHit?'disabled':''}>${s.aBase}を 1かいジャンプ</button>
+          <button type="button" class="action-btn teal" id="jump-b" ${bHit?'disabled':''}>${s.bBase}を 1かいジャンプ</button>
+          ${s.showSkipTo8?`<button type="button" class="bulk-btn" id="jump-all" ${done?'disabled':''}>つぎの${s.hit}まで</button>`:''}
+        </div>
+        <div class="jump-row"><span class="jump-lbl" style="background:var(--c-num-bg);color:#9A3412">${s.aBase}のだん</span>
+          ${st.a?tiles(Array.from({length:st.a},(_,i)=>(i+1)*s.aBase),[s.hit]):'<span style="font-weight:800;color:#94A3B8">まだ 0</span>'}</div>
+        <div class="jump-row"><span class="jump-lbl" style="background:var(--c-den-bg);color:#1E40AF">${s.bBase}のだん</span>
+          ${st.b?tiles(Array.from({length:st.b},(_,i)=>(i+1)*s.bBase),[s.hit]):'<span style="font-weight:800;color:#94A3B8">まだ 0</span>'}</div>
+        ${done?`<div class="hint-box hb-ok"><strong>${s.hit}</strong> で そろった！（${s.aBase}は ${s.aMax}かい、${s.bBase}は ${s.bMax}かい）</div>`:''}`;
+      const ba = $('jump-a'), bb = $('jump-b'), ball = $('jump-all');
+      if (ba && !aHit) ba.addEventListener('click', () => { st.a++; sfx.tap(); update(); });
+      if (bb && !bHit) bb.addEventListener('click', () => { st.b++; sfx.tap(); update(); });
+      if (ball && !done) ball.addEventListener('click', () => { st.a = s.aMax; st.b = s.bMax; sfx.fanfare(); update(); });
+      setReady(done, done ? 'そろった！「つぎへ」' : 'ジャンプして おなじ かずを さがそう');
+    };
+    update();
+  } else if (s.actionType === 'check3'){
+    st.c6 = st.c12 = false;
+    const update = () => {
+      const done = st.c6 && st.c12;
+      body.innerHTML = `<div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
+          <button type="button" class="action-btn" id="c6" ${st.c6?'disabled':''}>${st.c6?'✓ ':''}6×1＝6 をかくにん</button>
+          <button type="button" class="action-btn teal" id="c12" ${st.c12?'disabled':''}>${st.c12?'✓ ':''}6×2＝12 をかくにん</button>
+        </div>
+        ${st.c6?`<div class="jump-row"><span class="jump-lbl" style="background:#FFEDD5;color:#9A3412">6×1＝6</span>
+          <span class="jump-tile hit"><small>3×2</small>6 OK</span>
+          <span class="jump-tile ng"><small>4×1=4, ×2=8</small>4 だめ</span></div>`:''}
+        ${st.c12?`<div class="jump-row"><span class="jump-lbl" style="background:#DCFCE7;color:#14532D">6×2＝12</span>
+          <span class="jump-tile hit"><small>3×4</small>12 OK</span>
+          <span class="jump-tile hit"><small>4×3</small>12 OK</span>
+          <span class="jump-tile hit"><small>6×2</small>12 OK</span></div>`:''}
+        ${!st.c6&&!st.c12?`<div style="font-size:19px;font-weight:900;color:var(--muted)">ボタンを おしてね！</div>`:''}`;
+      const b6 = $('c6'), b12 = $('c12');
+      if (b6 && !st.c6) b6.addEventListener('click', () => { st.c6 = true; sfx.soft(); update(); });
+      if (b12 && !st.c12) b12.addEventListener('click', () => { st.c12 = true; sfx.fanfare(); update(); });
+      if (done) setFeedback('✨ <strong>12</strong> で 3・4・6 みんな そろった！', 'ok');
+      setReady(done, done ? 'そろった！「つぎへ」' : '2つの ボタンを おしてね');
+    };
+    update();
+  }
+}
+
+
+/* ================= 11. 全体操作 ================= */
+document.querySelectorAll('.mode-toggle button').forEach(b => b.addEventListener('click', () => {
+  if (settings.mode === b.dataset.mode) return;
+  settings.mode = b.dataset.mode; saveStore(); sfx.tap();
+  if (curProb) openLesson(curProb.id, curStep()); /* 途中切替: 問題を維持して再描画 */
+  else renderHome();
+}));
+$('ruby-btn').addEventListener('click', () => {
+  settings.furigana = !settings.furigana; saveStore(); sfx.tap(); syncHeader();
+});
+$('sound-btn').addEventListener('click', () => {
+  settings.sound = !settings.sound; saveStore(); syncHeader(); if (settings.sound) sfx.pop();
+});
+$('speech-btn').addEventListener('click', () => {
+  settings.speech = !settings.speech; saveStore(); syncHeader();
+  if (!settings.speech) stopSpeak();
+  else if (curProb) speak(curStep().msg);
+});
+$('settings-btn').addEventListener('click', () => {
+  const bar = $('settings-bar'), open = bar.classList.toggle('hidden') === false;
+  $('settings-btn').setAttribute('aria-expanded', open);
+  $('settings-btn').classList.toggle('active', open);
+  sfx.tap();
+});
+$('speech-scope').addEventListener('change', e => { settings.speechScope = e.target.value; saveStore(); });
+$('speech-rate').addEventListener('change', e => {
+  settings.speechRate = Number(e.target.value); saveStore();
+  speak('この はやさで よむよ', {force:true});
+});
+$('classroom-chk').addEventListener('change', e => {
+  settings.classroom = e.target.checked; saveStore();
+  if (settings.classroom) stopSpeak();
+});
+$('home-btn').addEventListener('click', () => { sfx.tap(); goHome(); });
+$('prev-btn').addEventListener('click', () => {
+  if (curIdx > 0){ sfx.tap(); curIdx--; renderStep(); }
+});
+$('next-btn').addEventListener('click', () => { sfx.tap(); goNext(); });
+$('skip-btn').addEventListener('click', () => {
+  if (curIdx < curSteps().length - 1){ sfx.tap(); curIdx++; renderStep(); }
+});
+$('replay-btn').addEventListener('click', () => { sfx.tap(); renderStep(); });
+$('speak-once-btn').addEventListener('click', () => {
+  if (!curProb) return;
+  const s = curStep();
+  let text = s.msg;
+  if (settings.speechScope === 'all' && s.choices) text += '。' + s.choices.map(c => c.text).join('。');
+  speak(text, {force:true}); /* 授業モード中も手動読み上げは有効 */
+});
+$('auto-btn').addEventListener('click', () => {
+  autoPlay = !autoPlay; syncAutoBtn(); sfx.tap();
+  if (autoPlay) maybeAutoAdvance(); else autoToken++;
+});
+document.addEventListener('keydown', e => {
+  if (!curProb) return;
+  if (e.key === 'ArrowLeft'){ e.preventDefault(); $('prev-btn').click(); }
+  else if (e.key === 'ArrowRight'){ e.preventDefault(); if (ready) goNext(); }
+  else if (e.key === 'Escape'){ e.preventDefault(); goHome(); }
+});
+
+/* ================= 12. 1280x720 レターボックス（visualViewport基準） ================= */
+function fitStage(){
+  const vv = window.visualViewport;
+  const w = vv ? vv.width : window.innerWidth;
+  const h = vv ? vv.height : window.innerHeight;
+  const scale = Math.min(w/1280, h/720);
+  $('stage').style.transform = `scale(${scale})`;
+}
+window.addEventListener('resize', fitStage);
+window.addEventListener('orientationchange', fitStage);
+if (window.visualViewport){
+  window.visualViewport.addEventListener('resize', fitStage);
+  window.visualViewport.addEventListener('scroll', fitStage);
+}
+
+/* 初期化 */
+saveStore();
+fitStage();
+syncAutoBtn();
+renderHome();
+
+/* 検証用フック（画面には出ない） */
+window.__bunsuu = { PROBLEMS, PARTS, store, settings, openLesson, goHome, renderStep,
+  get curProb(){ return curProb; }, get curIdx(){ return curIdx; },
+  setIdx(i){ curIdx = i; renderStep(); }, stepsFor, plainText, fixSlash };
+})();
+</script>
+</body>
+</html>
