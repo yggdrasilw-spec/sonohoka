@@ -5931,6 +5931,8 @@ body.modal-open{overflow:hidden;}
     function resolve(ok){
       if(locked)return;locked=true;answered++;
       if(ok){correct++;streak++;}else streak=0;
+      feedback.dataset.hour=current.h;
+      feedback.dataset.minute=current.m;
       feedback.className='reading-practice-feedback '+(ok?'correct':'wrong');
       const wrongLead=current.commonTrapWrong
         ? `<strong class="reading-common-mistake">⚠️ これは とてもよくあるミス！</strong><br>短針が ${current.nextH} に近くても、まだ ${current.h}時だよ。`
@@ -8774,19 +8776,102 @@ body.modal-open{overflow:hidden;}
       ['「時」と「分」に 数字を入れよう。画面の数字ボタンでも、キーボードでも入れられるよ。','input'],
       ['「時」は1〜12、「分」は0〜59で入れよう。ちょうどの時こくなら、分は空らんでもいいよ。','range']
     ]);
+    function timeParts(value){
+      const match=/^(?:(\d{1,2})(時間|時))?(?:(\d{1,2})分)?$/.exec(value.trim());
+      if(!match || !match[0])return null;
+      const [,hour,unit,minute]=match;
+      const ids=[];
+      if(hour){
+        const duration=unit==='時間';
+        if(+hour<1 || (duration ? +hour>10 : +hour>12))return null;
+        ids.push('tokei-parts/'+(duration?'d':'h')+hour.padStart(2,'0'));
+      }
+      if(minute && (+minute || !hour)){
+        if(+minute<1 || +minute>55)return null;
+        ids.push('tokei-parts/m'+minute.padStart(2,'0'));
+      }
+      return ids;
+    }
+    function explanationParts(el){
+      if(!el || !(el.classList.contains('correct') || el.classList.contains('wrong')))return null;
+      const h=Number(el.dataset.hour),m=Number(el.dataset.minute);
+      if(!Number.isInteger(h) || h<1 || h>12 || !Number.isInteger(m) || m<0 || m===30 || m>=55)return null;
+      const hour=timeParts(h+'時')[0], answer=timeParts(h+'時'+m+'分');
+      const lead=el.classList.contains('correct') ? ['tokei-quiz/correct'] : ['tokei-parts/answer',...answer];
+      if(!m)return [...lead,'tokei-parts/exact','tokei-parts/n'+String(h).padStart(2,'0'),'tokei-parts/points',hour,'tokei-parts/end'];
+      const minute=answer[1];
+      const long=m%5 ? ['tokei-parts/long',minute,'tokei-parts/scale'] : ['tokei-parts/longat',minute];
+      return [...lead,...long,'tokei-parts/short',hour,'tokei-parts/past',...answer,'tokei-parts/end'];
+    }
+    function scheduleParts(raw){
+      const [question,tail,...rest]=raw.split('。えらぶものは、');
+      if(!tail || rest.length)return null;
+      const match=/^午前(7|8|9|10)時から 午後([1-4])時までは、何時間ですか。$/.exec(question);
+      const watch=question==='見ていた時間は？';
+      if(!match && !watch)return null;
+      const [values,guide,...extra]=tail.split('。。');
+      if(extra.length || (guide && guide!==(watch?'必要な情報だけを見つけて考えよう。':'答えをえらぼう。')))return null;
+      const choices=values.replace(/。$/,'').split('、').map(timeParts);
+      if(choices.length!==3 || !choices.every(Boolean))return null;
+      const prompt=watch ? ['tokei-parts/watch'] :
+        ['tokei-parts/am',...timeParts(match[1]+'時'),'tokei-parts/from',...timeParts(match[2]+'時'),'tokei-parts/until'];
+      return [...prompt,'tokei-parts/options',...choices.flat(),...guide?[watch?'tokei-parts/focus':'tokei-reading/choose']:[]];
+    }
+    function choiceParts(tail){
+      const match=/^えらぶものは、(.+)。$/.exec(tail);
+      if(!match)return null;
+      const choices=match[1].split('、').map(timeParts);
+      return choices.length===4 && choices.every(Boolean) ? ['tokei-parts/options',...choices.flat()] : null;
+    }
+    // Load the complete question before speaking so a missing option falls back as a unit.
+    function playParts(ids,serial,fallback){
+      const tracks=ids.map(id=>new Audio('media/'+id+'.mp3'));
+      let index=0, timer;
+      const session={pause(){
+        clearTimeout(timer);
+        for(const audio of tracks){
+          audio.onended=audio.onerror=audio.oncanplay=null;
+          audio.pause();
+        }
+      }};
+      recording=session;
+      const active=()=>serial===speakSerial && recording===session;
+      function fail(){
+        if(!active())return;
+        session.pause();
+        recording=null;
+        fallback();
+      }
+      function next(){
+        if(!active())return;
+        if(index===tracks.length){recording=null;return;}
+        const audio=tracks[index];
+        const join=Boolean(index && /\/[hd]\d\d$/.test(ids[index-1]) && /\/m\d\d$/.test(ids[index]));
+        const link=/\/(am|from|answer|exact|points|short|long|longat)$/.test(ids[index-1]) ||
+          /\/(from|until|scale|past|points|end)$/.test(ids[index]);
+        const gap=index && !join && !link ? 220 : 0;
+        index++;
+        audio.onended=next;
+        timer=setTimeout(()=>{if(active())audio.play().catch(fail);},gap);
+      }
+      timer=setTimeout(fail,6000);
+      Promise.all(tracks.map(audio=>new Promise(resolve=>{
+        audio.onerror=fail;
+        audio.preload='auto';
+        audio.oncanplay=resolve;
+        if(audio.readyState>=3)resolve();
+      }))).then(()=>{if(active()){clearTimeout(timer);next();}});
+    }
     let recording=null;
     function isSpeaking(){
       return !!recording || !!(window.speechSynthesis?.speaking || window.speechSynthesis?.pending);
     }
-    function playRecording(ids,serial,fallback,tail){
+    function playRecording(ids,serial,fallback){
       let index=0;
       function next(){
         if(serial!==speakSerial)return;
         recording=null;
-        if(index===ids.length){
-          if(tail)speak(tail,{rate:.94});
-          return;
-        }
+        if(index===ids.length)return;
         const audio=new Audio('media/'+ids[index++]+'.mp3');
         recording=audio;
         function failed(){
@@ -8813,10 +8898,16 @@ body.modal-open{overflow:hidden;}
     function speak(raw,opts={}){
       if(!enabled && !opts.force) return false;
       const reading=opts.reading;
-      const ids=reading?.every(line=>readingClips.has(line))
+      let ids=reading?.every(line=>readingClips.has(line))
         ? reading.map(line=>'tokei-reading/'+readingClips.get(line))
         : quizRecordings.get(raw)?.map(id=>'tokei-quiz/'+id);
-      if(!ids && !('speechSynthesis' in window)) return false;
+      let parts=null;
+      if(reading && opts.tail){
+        const options=choiceParts(opts.tail);
+        if(ids && options)parts=[...ids,...options];
+        ids=null;
+      }else if(!ids && !opts.raw)parts=explanationParts(opts.solution) || scheduleParts(String(raw)) || timeParts(String(raw??'').replace(/。$/,''));
+      if(!parts && !ids && !('speechSynthesis' in window)) return false;
       const text=opts.raw?String(raw??''):normalizeTextForSpeech(raw);
       if(!text) return false;
       stopSpeech();
@@ -8835,7 +8926,9 @@ body.modal-open{overflow:hidden;}
         }catch(_e){}
       }
       window.setTimeout(()=>{
-        if(ids)playRecording(ids,serial,synthesize,opts.tail);
+        if(serial!==speakSerial)return;
+        if(parts)playParts(parts,serial,synthesize);
+        else if(ids)playRecording(ids,serial,synthesize);
         else synthesize();
       },Math.max(0,delay));
       return true;
@@ -9011,14 +9104,14 @@ body.modal-open{overflow:hidden;}
         return pos & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
       });
 
-      // 練習の固定文は録音、毎問変わる選択肢だけは録音の後に一度読む。
+      // 設問と選択肢をまとめ、必要な録音が揃うときだけ一続きで再生する。
       const prompt=changed.find(item=>item.el.id==='readingPracticeQuestion');
       const feedback=changed.find(item=>item.el.id==='readingPracticeFeedback');
       const guide=changed.find(item=>item.el.id==='guideNarrationText');
       if(guide || prompt || feedback){
         const lines=guide ? [guide.text] : [prompt?.text,feedback?.text].filter(Boolean);
         const tail=prompt ? optionTextFor(prompt.el).replace(/^。/,'') : '';
-        AppAudio.speak([...lines,tail].filter(Boolean).join('。'),{reading:lines,tail,rate:.94,delay:35});
+        AppAudio.speak([...lines,tail].filter(Boolean).join('。'),{reading:lines,tail,solution:!guide && !prompt && feedback?.el,rate:.94,delay:35});
         return;
       }
 
