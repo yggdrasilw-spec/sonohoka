@@ -5919,6 +5919,7 @@ body.modal-open{overflow:hidden;}
       requestAnimationFrame(()=>hi.focus({preventScroll:true}));
     }
     function renderQuestion(){
+      AppAudio.stopSpeech();
       makeQuestion();locked=false;pendingLevelUp=false;setClock();
       question.textContent=level===1?'この時計は 何時かな？':level===5?'⚠️ まちがえやすい時計。この時計は 何時何分かな？':'この時計は 何時何分かな？';
       answerArea.innerHTML=LEVELS[level].method==='choice'?choiceHTML():numberHTML();
@@ -5944,7 +5945,17 @@ body.modal-open{overflow:hidden;}
       // 不正解時は、今の問題の時刻をそのまま使って既存の読み方ガイドを自動起動。
       // 「短針→何時」「長針→何分」を実際の文字盤上でアニメーション確認する。
       if(!ok){
-        window.setTimeout(()=>ReadingGuide.start({auto:true}),520);
+        const missed=current;
+        const deadline=Date.now()+30000;
+        function guideAfterFeedback(){
+          if(!active || missed!==current || mode.classList.contains('hidden'))return;
+          if(AppAudio.isSpeaking() && Date.now()<deadline){
+            window.setTimeout(guideAfterFeedback,150);
+            return;
+          }
+          ReadingGuide.start({auto:true});
+        }
+        window.setTimeout(guideAfterFeedback,520);
       }
     }
     function checkChoice(btn){
@@ -5984,6 +5995,7 @@ body.modal-open{overflow:hidden;}
     }
     function stop(){
       if(!active)return;active=false;
+      AppAudio.stopSpeech();
       mode.classList.remove('reading-practice-active');card.classList.add('hidden');
       ReadingMode.setDigitalVisible(previousDigitalVisible);
     }
@@ -6488,8 +6500,13 @@ body.modal-open{overflow:hidden;}
       if(!autoPlay || narrationBox.classList.contains('hidden')) return;
       const isLast=(stepIndex===steps.length-1);
       const delay=isLast ? 2300 : autoDelayForCurrentStep();
-      autoTimer=setTimeout(()=>{
+      const deadline=Date.now()+30000;
+      autoTimer=setTimeout(function afterNarration(){
         autoTimer=0;
+        if(AppAudio.isSpeaking() && Date.now()<deadline){
+          autoTimer=setTimeout(afterNarration,150);
+          return;
+        }
         if(!autoPlay || narrationBox.classList.contains('hidden')) return;
         if(isLast) close();
         else advance();
@@ -6537,6 +6554,7 @@ body.modal-open{overflow:hidden;}
       clearAutoTimer();
       autoPlay=false;
       const wasOpen=!narrationBox.classList.contains('hidden');
+      if(wasOpen)AppAudio.stopSpeech();
       narrationBox.classList.add('hidden');
       narrationBox.classList.remove('guide-autoplay');
       appEl.classList.remove('reading-guide-locked');
@@ -8737,14 +8755,39 @@ body.modal-open{overflow:hidden;}
       ['必要なら「↺ はじめから」で、もう一度練習できるよ。','again']
     ];
     quizRecordings.set(finishLines.map(([line])=>line).join('。'),finishLines.map(([,id])=>id));
+    const readingClips=new Map([
+      ['まず、「何時」を読むよ！','start'],
+      ['短い方の針（みじかいほう）に注目！','short'],
+      ['一つ前の数字が「何時」の数だよ。','previous'],
+      ['次は「何分」を読むよ。','minute'],
+      ['長い方の針（ながいほう）に注目！','long'],
+      ['「何分」は、長い針がどの目盛りをさしているかで読むよ。','mark'],
+      ['いちばん上は0分。長い針が12なら「0分」だよ。','zero'],
+      ['目盛りとしては0分。でも時刻を言うときは「0分」をつけず、「○時」と言うよ。','exact'],
+      ['長い針が「6」をさしているね。','six'],
+      ['12から5分ずつ数えると、5、10、15、20、25、30。だから「30分」だよ。','count'],
+      ['そして「30分」は「はん」ともいうよ！ 「30分」と「はん」は同じ意味だよ。','half'],
+      ['この時計は 何時かな？','hour'],
+      ['この時計は 何時何分かな？','time'],
+      ['⚠️ まちがえやすい時計。この時計は 何時何分かな？','trap'],
+      ['えらんで こたえよう。','choose'],
+      ['「時」と「分」に 数字を入れよう。画面の数字ボタンでも、キーボードでも入れられるよ。','input'],
+      ['「時」は1〜12、「分」は0〜59で入れよう。ちょうどの時こくなら、分は空らんでもいいよ。','range']
+    ]);
     let recording=null;
-    function playRecording(ids,serial,fallback){
+    function isSpeaking(){
+      return !!recording || !!(window.speechSynthesis?.speaking || window.speechSynthesis?.pending);
+    }
+    function playRecording(ids,serial,fallback,tail){
       let index=0;
       function next(){
         if(serial!==speakSerial)return;
         recording=null;
-        if(index===ids.length)return;
-        const audio=new Audio('media/tokei-quiz/'+ids[index++]+'.mp3');
+        if(index===ids.length){
+          if(tail)speak(tail,{rate:.94});
+          return;
+        }
+        const audio=new Audio('media/'+ids[index++]+'.mp3');
         recording=audio;
         function failed(){
           if(recording!==audio || serial!==speakSerial)return;
@@ -8769,7 +8812,10 @@ body.modal-open{overflow:hidden;}
 
     function speak(raw,opts={}){
       if(!enabled && !opts.force) return false;
-      const ids=quizRecordings.get(raw);
+      const reading=opts.reading;
+      const ids=reading?.every(line=>readingClips.has(line))
+        ? reading.map(line=>'tokei-reading/'+readingClips.get(line))
+        : quizRecordings.get(raw)?.map(id=>'tokei-quiz/'+id);
       if(!ids && !('speechSynthesis' in window)) return false;
       const text=opts.raw?String(raw??''):normalizeTextForSpeech(raw);
       if(!text) return false;
@@ -8789,7 +8835,7 @@ body.modal-open{overflow:hidden;}
         }catch(_e){}
       }
       window.setTimeout(()=>{
-        if(ids)playRecording(ids,serial,synthesize);
+        if(ids)playRecording(ids,serial,synthesize,opts.tail);
         else synthesize();
       },Math.max(0,delay));
       return true;
@@ -8858,7 +8904,7 @@ body.modal-open{overflow:hidden;}
     document.addEventListener('visibilitychange',()=>{if(!document.hidden && enabled) window.setTimeout(warmup,80);});
 
     return {
-      speak,stopSpeech,warmup,playSound,setEnabled,isEnabled,
+      speak,stopSpeech,warmup,playSound,setEnabled,isEnabled,isSpeaking,
       normalizeTextForSpeech,runSpeechNormalizationTests,
       intToHira,clockHourToHira,durationHourToHira,minuteToHira,secondToHira,yearToHira
     };
@@ -8896,7 +8942,7 @@ body.modal-open{overflow:hidden;}
     ];
 
     const QUESTION_OPTION_MAP={
-      readingPracticeQuestion:'#readingPracticeAnswer button:not([disabled])',
+      readingPracticeQuestion:'#readingPracticeAnswer [data-read-choice]:not([disabled])',
       ampmPracticeQuestion:'#ampmPracticeChoices button:not([disabled])',
       quizSentence:'#quizCard .quiz-choice-btn:not([disabled])',
       baQuestionText:'#baChoiceGrid button:not([disabled])',
@@ -8951,6 +8997,7 @@ body.modal-open{overflow:hidden;}
       for(const el of pending){
         if(!isVisible(el))continue;
         const t=getText(el);
+        if(el.id==='readingPracticeQuestion' || el.id==='readingPracticeFeedback')lastText.delete(el);
         if(!t || (t===lastText.get(el) && el.id!=='quizSentence' && el.id!=='quizFeedback'))continue;
         lastText.set(el,t);
         changed.push({el,text:t});
@@ -8963,6 +9010,17 @@ body.modal-open{overflow:hidden;}
         const pos=a.el.compareDocumentPosition(b.el);
         return pos & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
       });
+
+      // 練習の固定文は録音、毎問変わる選択肢だけは録音の後に一度読む。
+      const prompt=changed.find(item=>item.el.id==='readingPracticeQuestion');
+      const feedback=changed.find(item=>item.el.id==='readingPracticeFeedback');
+      const guide=changed.find(item=>item.el.id==='guideNarrationText');
+      if(guide || prompt || feedback){
+        const lines=guide ? [guide.text] : [prompt?.text,feedback?.text].filter(Boolean);
+        const tail=prompt ? optionTextFor(prompt.el).replace(/^。/,'') : '';
+        AppAudio.speak([...lines,tail].filter(Boolean).join('。'),{reading:lines,tail,rate:.94,delay:35});
+        return;
+      }
 
       // 一度の描画で「問題文」と「こたえをえらぼう」などが同時更新された時は
       // 1つの発話にまとめ、後発の発話が先発をキャンセルしないようにする。
