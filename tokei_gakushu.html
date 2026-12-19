@@ -2983,7 +2983,7 @@ body.modal-open{overflow:hidden;}
         <button class="mode-tab" data-mode="schedule">📅 一日のスケジュール</button>
       </div>
       <div class="header-current-mode" id="headerCurrentMode" aria-live="polite">⏱ 時間を数える</div>
-      <button class="global-audio-btn" id="globalAudioBtn" type="button" aria-pressed="true" aria-label="読み上げをオフにする" title="音声 ON">
+      <button class="global-audio-btn" id="globalAudioBtn" type="button" aria-pressed="true" aria-label="読み上げと効果音をオフにする" title="読み上げ・効果音 ON">
         <span class="global-audio-icon" aria-hidden="true">🔊</span><span class="global-audio-label">音声</span>
       </button>
       <button class="teacher-guide-btn" id="teacherGuideBtn" type="button" aria-label="先生向け機能ガイドを開く">？ <span>先生ガイド</span></button>
@@ -5270,13 +5270,17 @@ body.modal-open{overflow:hidden;}
       countHistory=[];
       const duration = Math.min(10000,Math.max(1800,(totalMinutes/60)*2500));
       const startTime = performance.now();
+      const playTicks = AppAudio.createClockTicks(totalMinutes,duration);
       function anim(ts){
         const raw = Math.min((ts-startTime)/duration,1);
         const el = raw*totalMinutes;
         countedMinutes=el;
         drawScene(el, el);
         updateElapsedDisplay(el);
-        if (raw<1) animationId=requestAnimationFrame(anim);
+        if (raw<1){
+          playTicks(el);
+          animationId=requestAnimationFrame(anim);
+        }
         else finishAnimation();
       }
       animationId=requestAnimationFrame(anim);
@@ -5287,6 +5291,7 @@ body.modal-open{overflow:hidden;}
       updateElapsedDisplay();
       btnPlay.classList.remove('playing'); btnPlay.textContent='▶ 自動再生';
       animationId=null;
+      AppAudio.playSound('complete');
     }
     function resetAllVisuals(){
       if (animationId) cancelAnimationFrame(animationId);
@@ -5306,10 +5311,12 @@ body.modal-open{overflow:hidden;}
       const remaining=totalMinutes-countedMinutes;
       if(minutes>remaining)return;
       countHistory.push(minutes); countedMinutes+=minutes;
+      AppAudio.playSound(countedMinutes===totalMinutes?'complete':'step');
       drawScene(countedMinutes,countedMinutes); renderCountLabels(); renderHourBadge(); updateElapsedDisplay();
     }
     function undoLastCount(){
       if(isAnimating||countHistory.length===0)return;
+      AppAudio.playSound('back');
       countedMinutes=Math.max(0,countedMinutes-countHistory.pop());
       if(countedMinutes>0) drawScene(countedMinutes,countedMinutes); else {ringGroup.innerHTML='';startMarker.setAttribute('visibility','hidden');endMarker.setAttribute('visibility','hidden');updateMainClock(null);updateNumberlineArrow(0);}
       renderCountLabels();renderHourBadge();updateElapsedDisplay();
@@ -5362,6 +5369,7 @@ body.modal-open{overflow:hidden;}
       // 同じ5分/1分スナップ位置の中を動いているだけなら見た目も状態も変わらない。
       // ここで抜けて、同一DOMへの大量再描画を防ぐ。
       if (minute===last) return;
+      AppAudio.playSound('tick');
       if (last>=50 && minute<=10){
         if (dragTarget==='start'){
           if (startHour12===11){ startAmPm = (startAmPm==='am') ? 'pm' : 'am'; selStartAP.value=startAmPm; }
@@ -5450,6 +5458,8 @@ body.modal-open{overflow:hidden;}
       const h24 = Math.floor(absMin/60)%24;
       const {hour12, ampm} = from24Hour(h24);
       const m = absMin%60;
+      const previousTime = startAbs24() + (nlDragTarget==='end' ? totalMinutes : 0);
+      if(absMin!==previousTime) AppAudio.playSound('tick');
       if (nlDragTarget==='start'){
         endDayOffsetExplicit=null;
         startHour12=hour12; startAmPm=ampm; startMinute=m;
@@ -5563,6 +5573,7 @@ body.modal-open{overflow:hidden;}
     btnPlay.addEventListener('click', ()=>{
       readTimes(); updateElapsedDisplay();
       if (totalMinutes<=0) return;
+      AppAudio.playSound('start');
       resetAllVisuals();
       if(animationStartTimer) clearTimeout(animationStartTimer);
       animationStartTimer=setTimeout(()=>{ animationStartTimer=null; startAnimation(); },120);
@@ -5702,8 +5713,11 @@ body.modal-open{overflow:hidden;}
         let total12=Math.round((cd/0.5)/snap)*snap;
         total12=((total12%720)+720)%720;
         const hIndex=Math.floor(total12/60);
-        hour12=hIndex===0?12:hIndex;
-        minute=total12%60;
+        const nextHour=hIndex===0?12:hIndex;
+        const nextMinute=total12%60;
+        if(nextHour!==hour12 || nextMinute!==minute) AppAudio.playSound('tick');
+        hour12=nextHour;
+        minute=nextMinute;
         dragLastMinute=minute;
         render();
         return;
@@ -5712,6 +5726,7 @@ body.modal-open{overflow:hidden;}
       const m = (Math.round(cd/stepDeg)*dragStepMinutes)%60;
       const last = dragLastMinute;
       if(m===last) return;
+      AppAudio.playSound('tick');
       if (last>=50 && m<=10) shiftHour12(+1);
       else if (last<=10 && m>=50) shiftHour12(-1);
       dragLastMinute = m;
@@ -5736,6 +5751,7 @@ body.modal-open{overflow:hidden;}
     readingHitMinute.addEventListener('touchstart', e=>beginDrag(e,'minute'), {passive:false});
 
     function adjustByMinutes(delta){
+      AppAudio.playSound('step');
       let total=to24Hour(hour12,ampm)*60+minute+delta;
       total=((total%1440)+1440)%1440;
       const h24=Math.floor(total/60), m=total%60;
@@ -5930,6 +5946,7 @@ body.modal-open{overflow:hidden;}
     }
     function resolve(ok){
       if(locked)return;locked=true;answered++;
+      AppAudio.playSound(ok?'correct':'wrong');
       if(ok){correct++;streak++;}else streak=0;
       feedback.dataset.hour=current.h;
       feedback.dataset.minute=current.m;
@@ -5972,6 +5989,7 @@ body.modal-open{overflow:hidden;}
       const hi=document.getElementById('readingAnswerHour'),mi=document.getElementById('readingAnswerMinute');
       const h=Number(hi?.value),m=(mi?.value==='')?0:Number(mi?.value);
       if(!hi?.value || h<1 || h>12 || m<0 || m>59){
+        AppAudio.playSound('wrong');
         feedback.className='reading-practice-feedback wrong';
         feedback.textContent='「時」は1〜12、「分」は0〜59で入れよう。ちょうどの時こくなら、分は空らんでもいいよ。';
         return;
@@ -6858,6 +6876,7 @@ body.modal-open{overflow:hidden;}
       practiceLocked=true;
       const p=currentPracticeProblem();
       const ok=answer===p.answer;
+      AppAudio.playSound(ok?'correct':'wrong');
       practiceAnsweredCount++;
       if(ok)practiceCorrectCount++;
       const correctBtn=p.answer==='am'?practiceChoiceAm:practiceChoicePm;
@@ -6996,6 +7015,7 @@ body.modal-open{overflow:hidden;}
       const q = order[qIndex];
       lastText=q.text;
       const isCorrect = (choice===q.answer);
+      AppAudio.playSound(isCorrect?'correct':'wrong');
       if (isCorrect) correctCount++;
       stageResults.push(isCorrect);const cap=quizStage<3?6:10;if(stageResults.length>cap)stageResults.shift();
       updateScore();
@@ -7009,6 +7029,7 @@ body.modal-open{overflow:hidden;}
       nextBtn.classList.remove('hidden');
     }
     function showComplete(){
+      AppAudio.playSound('complete');
       quizComplete=true; conceptBadge.textContent='🎉 時刻と時間 マスター！';
       sentenceEl.textContent='「いつ？」を表す時刻と、「どのくらい？」を表す時間を、文の意味から見分けられたよ。';
       feedbackEl.className='quiz-feedback correct'; feedbackEl.textContent='必要なら「↺ はじめから」で、もう一度練習できるよ。';
@@ -7397,6 +7418,7 @@ body.modal-open{overflow:hidden;}
     function animateDemoClock(delta){
       if(demoAnimRaf){ cancelAnimationFrame(demoAnimRaf); demoAnimRaf=0; }
       resetDemoClockVisuals();
+      AppAudio.playSound('start');
       const hour=document.getElementById('baDemoHourHand'), min=document.getElementById('baDemoMinuteHand');
       const path=document.getElementById('baDemoArcPath'), head=document.getElementById('baDemoArcHead');
       animateClockMoveVisual({baseH:3,baseM:20,delta,hourEl:hour,minuteEl:min,pathEl:path,headEl:head,duration:1600,
@@ -7404,7 +7426,7 @@ body.modal-open{overflow:hidden;}
           demoOffsetMin=delta*ep;
           const label=document.getElementById('baDemoTimeLabel');
           if(label){const t=((3*60+20+Math.round(demoOffsetMin))%1440+1440)%1440;let h=Math.floor(t/60)%12;if(h===0)h=12;label.textContent=`${h}時${t%60}分`;}
-        },onDone:()=>{demoOffsetMin=delta;}
+        },onDone:()=>{demoOffsetMin=delta;AppAudio.playSound('complete');}
       });
     }
     let directionGridRafs = [];
@@ -7454,11 +7476,13 @@ body.modal-open{overflow:hidden;}
       headEl.style.opacity='0';
       const started=performance.now();
       const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+      const playTicks=AppAudio.createClockTicks(Math.abs(delta),duration);
       const frame=now=>{
         const p=Math.min(1,(now-started)/duration),ep=ease(p);
         hourEl.style.transform=`rotate(${baseHourDeg+delta*.5*ep}deg)`;
         minuteEl.style.transform=`rotate(${baseMinuteDeg+delta*6*ep}deg)`;
         const partialDelta=delta*ep;
+        if(p<1) playTicks(Math.abs(partialDelta));
         if(Math.abs(partialDelta) < 0.02){
           pathEl.setAttribute('d','');
           headEl.style.opacity='0';
@@ -7537,6 +7561,8 @@ body.modal-open{overflow:hidden;}
     function animateDirectionGrid(){
       const map={b10:-10,b60:-60,a10:10,a60:60};
       const duration = 1500;
+      AppAudio.playSound('start');
+      const playTicks=AppAudio.createClockTicks(60,duration);
       resetDirectionGridVisuals(true);
       const scene=document.getElementById('baDirScene');
       scene?.classList.add('played');
@@ -7570,6 +7596,11 @@ body.modal-open{overflow:hidden;}
               path.style.strokeDashoffset = `${(total-cur).toFixed(2)}`;
               placeArcHead(path, head, cur);
               head.style.opacity = p > 0.04 ? '1' : '0';
+              // 4つの時計は同時に動くので、音は1つの時計に合わせる。
+              if(key==='a60'){
+                if(p<1) playTicks(60*ep);
+                else AppAudio.playSound('complete');
+              }
               if(p < 1){
                 const raf = requestAnimationFrame(frame);
                 directionGridRafs.push(raf);
@@ -7634,11 +7665,15 @@ body.modal-open{overflow:hidden;}
       if(target===0){ setDirectionExplorerOffset(0); setDirectionActive(null); return; }
       const duration=opts.duration||2100;
       const start=performance.now();
+      const travel=Math.abs(target-from);
+      const playTicks=AppAudio.createClockTicks(travel,duration);
       const ease=t=>t<.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2;
       const tick=(now)=>{
         if(!document.getElementById('baDirectionHourHand')){ directionAnimRaf=0; return; }
         const p=Math.min(1,(now-start)/duration);
-        setDirectionExplorerOffset(from+(target-from)*ease(p));
+        const progress=ease(p);
+        setDirectionExplorerOffset(from+(target-from)*progress);
+        if(p<1) playTicks(travel*progress);
         if(p<1) directionAnimRaf=requestAnimationFrame(tick);
         else { directionAnimRaf=0; setDirectionActive(null); }
       };
@@ -7655,7 +7690,9 @@ body.modal-open{overflow:hidden;}
       const tick=(now)=>{
         if(!directionHoldKind || !document.getElementById('baDirectionHourHand')){ directionHoldRaf=0; return; }
         const dt=Math.min(50,Math.max(0,now-directionHoldLast)); directionHoldLast=now;
+        const previousMark=Math.floor(directionCurrentOffset/5);
         setDirectionExplorerOffset(directionCurrentOffset + sign*speed*dt/1000);
+        if(Math.floor(directionCurrentOffset/5)!==previousMark) AppAudio.playSound('clockTick');
         directionHoldRaf=requestAnimationFrame(tick);
       };
       directionHoldRaf=requestAnimationFrame(tick);
@@ -7738,7 +7775,7 @@ body.modal-open{overflow:hidden;}
       el.addEventListener('pointercancel',()=>stopDirectionHold());
       el.addEventListener('lostpointercapture',()=>{if(directionHoldKind===kind)stopDirectionHold();});
       el.addEventListener('keydown',e=>{
-        if(e.key==='Enter'||e.key===' '){e.preventDefault(); const sign=kind==='forward'?1:-1; animateDirectionExplorer(directionCurrentOffset+sign*10,{fromCurrent:true,duration:360});}
+        if(e.key==='Enter'||e.key===' '){e.preventDefault(); AppAudio.playSound('step'); const sign=kind==='forward'?1:-1; animateDirectionExplorer(directionCurrentOffset+sign*10,{fromCurrent:true,duration:360});}
       });
     }
     function attachDirectionExplorer(){
@@ -7766,7 +7803,12 @@ body.modal-open{overflow:hidden;}
           if(!directionDragState || directionDragState.pointerId!==e.pointerId) return;
           e.preventDefault();
           const a=directionPointerAngle(e,svg); const d=normalizedAngleDelta(a,directionDragState.lastAngle);
-          if(Math.abs(d)>.05){ setDirectionActive(d>0?'forward':'backward'); setDirectionExplorerOffset(directionCurrentOffset+d/6); }
+          if(Math.abs(d)>.05){
+            const previousMinute=Math.round(directionCurrentOffset);
+            setDirectionActive(d>0?'forward':'backward');
+            setDirectionExplorerOffset(directionCurrentOffset+d/6);
+            if(Math.round(directionCurrentOffset)!==previousMinute) AppAudio.playSound('tick');
+          }
           directionDragState.lastAngle=a;
         });
         const finishDrag=e=>{
@@ -7775,9 +7817,9 @@ body.modal-open{overflow:hidden;}
         };
         dragZone.addEventListener('pointerup',finishDrag); dragZone.addEventListener('pointercancel',finishDrag); dragZone.addEventListener('lostpointercapture',finishDrag);
         dragZone.addEventListener('keydown',e=>{
-          if(e.key==='ArrowRight'||e.key==='ArrowUp'){e.preventDefault();animateDirectionExplorer(directionCurrentOffset+5,{fromCurrent:true,duration:260});}
-          if(e.key==='ArrowLeft'||e.key==='ArrowDown'){e.preventDefault();animateDirectionExplorer(directionCurrentOffset-5,{fromCurrent:true,duration:260});}
-          if(e.key==='Home'){e.preventDefault();resetDirectionExplorer();}
+          if(e.key==='ArrowRight'||e.key==='ArrowUp'){e.preventDefault();AppAudio.playSound('step');animateDirectionExplorer(directionCurrentOffset+5,{fromCurrent:true,duration:260});}
+          if(e.key==='ArrowLeft'||e.key==='ArrowDown'){e.preventDefault();AppAudio.playSound('step');animateDirectionExplorer(directionCurrentOffset-5,{fromCurrent:true,duration:260});}
+          if(e.key==='Home'){e.preventDefault();AppAudio.playSound('back');resetDirectionExplorer();}
         });
       }
 
@@ -8152,6 +8194,7 @@ body.modal-open{overflow:hidden;}
       function check(label,btnEl){
         if (answered || btnEl.disabled) return;
         const isCorrect=label===current.correctLabel;
+        AppAudio.playSound(isCorrect?'correct':'wrong');
         if (isCorrect){ resolveQuestion(true,mistakeCount===0); return; }
         mistakeCount++;
         btnEl.disabled=true; btnEl.classList.add('wrong');
@@ -8244,6 +8287,10 @@ body.modal-open{overflow:hidden;}
     }catch(_e){}
 
     let audioCtx=null;
+    let effectsOutput=null;
+    let lastTick=-Infinity;
+    let lastClockTick=-Infinity;
+    let effectCount=0;
     let jaVoice=null;
     let speakSerial=0;
 
@@ -8693,15 +8740,25 @@ body.modal-open{overflow:hidden;}
       if(audioCtx) return audioCtx;
       try{
         const Ctx=window.AudioContext||window.webkitAudioContext;
-        if(Ctx) audioCtx=new Ctx();
+        if(Ctx){
+          audioCtx=new Ctx();
+          effectsOutput=audioCtx.createGain();
+          effectsOutput.gain.value=enabled?1:0;
+          effectsOutput.connect(audioCtx.destination);
+        }
       }catch(_e){}
       return audioCtx;
     }
 
     function unlock(){
+      unlockEffects();
+      warmup();
+    }
+
+    function unlockEffects(){
+      if(!enabled) return;
       const ctx=initAudio();
       if(ctx?.state==='suspended') ctx.resume().catch(()=>{});
-      warmup();
     }
 
     // 画面の文と一致する場合だけ収録音声を使う。
@@ -8952,9 +9009,10 @@ body.modal-open{overflow:hidden;}
       osc.type=type;
       osc.frequency.setValueAtTime(freq,start);
       if(endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq,start+dur*.8);
-      g.gain.setValueAtTime(Math.max(.0001,gain),start);
+      g.gain.setValueAtTime(.0001,start);
+      g.gain.exponentialRampToValueAtTime(gain,start+.004);
       g.gain.exponentialRampToValueAtTime(.0001,start+dur);
-      osc.connect(g);g.connect(ctx.destination);osc.start(start);osc.stop(start+dur+.02);
+      osc.connect(g);g.connect(effectsOutput);osc.start(start);osc.stop(start+dur+.02);
     }
 
     function playSound(type='click'){
@@ -8963,23 +9021,66 @@ body.modal-open{overflow:hidden;}
         const ctx=initAudio(); if(!ctx) return;
         if(ctx.state==='suspended') ctx.resume().catch(()=>{});
         const now=ctx.currentTime+.005;
-        if(type==='click') tone(620,now,.055,.035,'sine',820);
+        if(type!=='clockTick' && type!=='clockAccent') effectCount++;
+        // 針を速く動かしたときは、目盛りの音が重ならない間隔で鳴らす。
+        if(type==='tick'){
+          if(now-lastTick<.065) return;
+          lastTick=now;
+          tone(850,now,.032,.024,'triangle',470);
+          return;
+        }
+        if(type==='clockTick' || type==='clockAccent'){
+          if(now-lastClockTick<.17 || document.hidden) return;
+          lastClockTick=now;
+          const volume=isSpeaking() ? .009 : .023;
+          const accent=type==='clockAccent';
+          tone(accent ? 690 : 475,now,accent ? .09 : .055,volume,'triangle',accent ? 560 : 355);
+        }
+        else if(type==='click') tone(640,now,.065,.027,'sine',530);
+        else if(type==='select') tone(580,now,.08,.028,'sine',740);
+        else if(type==='hint'){
+          tone(580,now,.065,.022,'sine');tone(770,now+.05,.085,.022,'sine');
+        }
+        else if(type==='back') tone(490,now,.09,.028,'triangle',340);
         else if(type==='step') tone(540,now,.075,.04,'triangle',720);
         else if(type==='start'){
           tone(523.25,now,.12,.045,'triangle'); tone(659.25,now+.09,.16,.045,'triangle');
         }else if(type==='pause') tone(392,now,.11,.035,'sine',330);
         else if(type==='complete'){
-          [659.25,783.99,1046.5].forEach((f,i)=>tone(f,now+i*.09,.24,.05,'triangle'));
+          [659.25,783.99,1046.5].forEach((f,i)=>tone(f,now+i*.055,.09,.045,'triangle'));
         }else if(type==='correct'){
-          tone(660,now,.12,.045,'sine');tone(880,now+.09,.18,.05,'sine');
+          tone(660,now,.085,.045,'sine');tone(880,now+.07,.13,.045,'sine');
         }else if(type==='wrong'){
-          tone(330,now,.13,.04,'triangle',280);tone(260,now+.12,.16,.035,'triangle');
+          tone(420,now,.075,.027,'sine');tone(350,now+.07,.11,.023,'sine');
         }
       }catch(_e){}
     }
 
+    // 進んだ時刻の目盛りから鳴らす。再生が速いときは大きい目盛りを使う。
+    function createClockTicks(total,duration,elapsed=0){
+      const minimumStep=total*300/duration;
+      const step=[.5,1,2,5,10,15,30,60,120,180,240,360,720].find(size=>size>=minimumStep) ?? 720;
+      let previousMark=Math.floor(elapsed/step);
+      return progress=>{
+        const mark=Math.floor(progress/step);
+        if(mark<=previousMark || progress>=total) return;
+        previousMark=mark;
+        const position=mark*step;
+        playSound(position%60===0 || mark%4===0?'clockAccent':'clockTick');
+      };
+    }
+
+    function playControlSound(event,type){
+      if(!event.isTrusted || !enabled) return;
+      unlockEffects();
+      const before=effectCount;
+      // 操作側で専用の音を鳴らした場合は、共通の操作音を重ねない。
+      setTimeout(()=>{if(before===effectCount) playSound(type);},0);
+    }
+
     function setEnabled(on,{announce=false}={}){
       enabled=!!on;
+      if(effectsOutput) effectsOutput.gain.value=enabled?1:0;
       try{localStorage.setItem(STORAGE_KEY,enabled?'1':'0');}catch(_e){}
       if(!enabled) stopSpeech();
       else{
@@ -8997,13 +9098,34 @@ body.modal-open{overflow:hidden;}
     document.addEventListener('visibilitychange',()=>{if(!document.hidden && enabled) window.setTimeout(warmup,80);});
 
     return {
-      speak,stopSpeech,warmup,playSound,setEnabled,isEnabled,isSpeaking,
+      speak,stopSpeech,warmup,playSound,createClockTicks,playControlSound,setEnabled,isEnabled,isSpeaking,
       normalizeTextForSpeech,runSpeechNormalizationTests,
       intToHira,clockHourToHira,durationHourToHira,minuteToHira,secondToHira,yearToHira
     };
   })();
   window.AppAudio=AppAudio;
   AppAudio.runSpeechNormalizationTests();
+
+  document.addEventListener('click',event=>{
+    const control=event.target.closest?.('button,summary,a[href],[role="button"],[role="tab"]');
+    if(!control || control.closest(':disabled,[aria-disabled="true"],[inert]')) return;
+    if(control.matches('summary,[id*="hint" i]')) AppAudio.playControlSound(event,'hint');
+    else if(control.matches('[id*="reset" i],[id*="close" i],[id*="cancel" i]')) AppAudio.playControlSound(event,'back');
+    else if(control.matches('.mode-tab,[data-menu-mode],[role="tab"],[aria-pressed],[data-g3-tab]')) AppAudio.playControlSound(event,'select');
+    else AppAudio.playControlSound(event,'click');
+  },true);
+  document.addEventListener('change',event=>{
+    if(event.target.matches('select,input[type="radio"],input[type="checkbox"]:not(#toggleSound)')){
+      AppAudio.playControlSound(event,'select');
+    }
+  },true);
+  document.addEventListener('input',event=>{
+    if(event.target.matches('input[type="range"],.reading-number-input')) AppAudio.playControlSound(event,'tick');
+  },true);
+  document.addEventListener('keydown',event=>{
+    if(event.repeat || (event.key!=='Enter' && event.key!==' ')) return;
+    if(event.target.matches('[role="button"]:not(button):not(a)')) AppAudio.playControlSound(event,'click');
+  },true);
 
   /* ============================================================
      v82: 全体共通の表示同期・読み上げコントローラー
@@ -9140,8 +9262,8 @@ body.modal-open{overflow:hidden;}
       headerBtn.classList.toggle('is-on',on);
       headerBtn.classList.toggle('is-off',!on);
       headerBtn.setAttribute('aria-pressed',String(on));
-      headerBtn.setAttribute('aria-label',on?'読み上げをオフにする':'読み上げをオンにする');
-      headerBtn.title=on?'音声 ON':'音声 OFF';
+      headerBtn.setAttribute('aria-label',on?'読み上げと効果音をオフにする':'読み上げと効果音をオンにする');
+      headerBtn.title=on?'読み上げ・効果音 ON':'読み上げ・効果音 OFF';
     }
 
     function speakModeTab(btn){
@@ -9996,6 +10118,7 @@ const EVENT_DEFS = {
     if(schMinimapWrap){
       let miniDrag=null;
       schMinimapWrap.addEventListener('pointerdown',(e)=>{
+        AppAudio.playSound('select');
         miniDrag={id:e.pointerId};
         try{schMinimapWrap.setPointerCapture(e.pointerId);}catch(_e){}
         minimapClientToScroll(e.clientX);e.preventDefault();
@@ -10121,6 +10244,7 @@ function renderUnitProblem(){
   unitChoicesEl.innerHTML=p.choices.map((x,i)=>`<button class="sch-unit-choice" data-i="${i}">${x}</button>`).join('');unitFeedbackEl.textContent='答えをえらぼう。';unitExplainEl.innerHTML=p.explain;unitHintBtn.disabled=false;unitHintBtn.textContent='💡 ヒント';unitNextBtn.disabled=true;unitNextBtn.textContent=unitIndex===unitProblems.length-1?'結果を見る':'つぎの問題 →';
   unitChoicesEl.querySelectorAll('.sch-unit-choice').forEach(btn=>btn.addEventListener('click',()=>{
     if(unitAnswered)return;unitAnswered=true;const chosen=p.choices[Number(btn.dataset.i)],ok=chosen===p.answer;if(ok)unitScore++;else unitWrongKinds.push(p.kind);
+    AppAudio.playSound(ok?'correct':'wrong');
     unitChoicesEl.querySelectorAll('.sch-unit-choice').forEach(b=>{b.disabled=true;if(p.choices[Number(b.dataset.i)]===p.answer)b.classList.add('correct');});if(!ok)btn.classList.add('wrong');
     unitFeedbackEl.textContent=ok?'正解。':'ちがいます。答えと考え方を確かめよう。';unitExplainEl.classList.remove('hidden');unitNextBtn.disabled=false;
   }));
@@ -10164,6 +10288,7 @@ function renderScheduleTest(){
   testNextBtn.textContent=testIndex===SCHEDULE_TEST_PROBLEMS.length-1?'最初にもどる ↺':'つぎの問題 →';
   testChoicesEl.querySelectorAll('.sch-back-choice').forEach(btn=>btn.addEventListener('click',()=>{
     const chosen=p.choices[Number(btn.dataset.i)],ok=chosen===p.answer;
+    AppAudio.playSound(ok?'correct':'wrong');
     testChoicesEl.querySelectorAll('.sch-back-choice').forEach(b=>{b.disabled=true;if(p.choices[Number(b.dataset.i)]===p.answer)b.classList.add('correct');});if(!ok)btn.classList.add('wrong');
     testFeedbackEl.textContent=ok?'正解。':'ちがいます。どの数字が「時刻」で、どの数字が「時間」か整理しよう。';testSolutionEl.classList.remove('hidden');
   }));
@@ -10206,6 +10331,7 @@ capQuizCheckBtn?.addEventListener('click',()=>{
   if(!(capQuizSelectedKind&&capQuizSelectedConcept)) return;
   const q=CAPTURE_CHALLENGES[capQuizIndex]; capQuizAnswered=true;
   const kindOk=capQuizSelectedKind===q.kind, conceptOk=capQuizSelectedConcept===q.concept;
+  AppAudio.playSound(kindOk&&conceptOk?'correct':'wrong');
   capQuizKindChoicesEl.querySelectorAll('.sch-capquiz-choice').forEach(b=>{b.disabled=true; if(b.dataset.v===q.kind) b.classList.add('correct'); if(b.dataset.v===capQuizSelectedKind && !kindOk) b.classList.add('wrong');});
   capQuizConceptChoicesEl.querySelectorAll('.sch-capquiz-choice').forEach(b=>{b.disabled=true; if(b.dataset.v===q.concept) b.classList.add('correct'); if(b.dataset.v===capQuizSelectedConcept && !conceptOk) b.classList.add('wrong');});
   capQuizFeedbackEl.textContent=(kindOk&&conceptOk)?'正解。見方と、きいていることの両方を分けて考えられました。':'おしい。1コマなのか、長さなのかをもう一度見よう。';
@@ -10310,6 +10436,7 @@ function renderMission(){
   missionNextBtn.textContent=missionIndex===MISSION_PROBLEMS.length-1?'最初にもどる ↺':'つぎの問題 →';
   missionChoicesEl.querySelectorAll('.sch-mission-choice').forEach(btn=>btn.addEventListener('click',()=>{
     const chosen=p.choices[Number(btn.dataset.i)],ok=chosen===p.answer;
+    AppAudio.playSound(ok?'correct':'wrong');
     missionChoicesEl.querySelectorAll('.sch-mission-choice').forEach(b=>{b.disabled=true;if(p.choices[Number(b.dataset.i)]===p.answer)b.classList.add('correct');});if(!ok)btn.classList.add('wrong');
     missionFeedbackEl.textContent=ok?'正解。資料から必要な時刻と時間をつなげられました。':'ちがいます。使う情報を時間の順に並べてみよう。';missionSolutionEl.classList.remove('hidden');
   }));
@@ -10449,6 +10576,7 @@ function renderPlanPuzzle(){
 }
 planCheckBtn?.addEventListener('click',()=>{
   if(planSelected==null)return;const p=PLAN_PUZZLES[planIndex],ok=planSelected===p.answer;planAnswered=true;
+  AppAudio.playSound(ok?'correct':'wrong');
   planCandidatesEl.querySelectorAll('.sch-plan-candidate').forEach(b=>{b.disabled=true;if(b.dataset.id===p.answer)b.classList.add('correct');if(b.dataset.id===planSelected&&!ok)b.classList.add('wrong');});
   planFeedbackEl.textContent=ok?'正解。空き時間の中に、必要な時間を全部入れて考えられました。':'ちがいます。活動だけでなく、歩く・待つ時間も全部入れて確かめよう。';
   planSolutionEl.classList.remove('hidden');planCheckBtn.disabled=true;
@@ -10544,6 +10672,7 @@ function renderBackProblem(){
   backNextBtn.textContent=backIndex===BACK_PROBLEMS.length-1?'最初にもどる ↺':'つぎの問題 →';
   backChoicesEl.querySelectorAll('.sch-back-choice').forEach(btn=>btn.addEventListener('click',()=>{
     const chosen=Number(btn.dataset.time),ok=chosen===p.answer;
+    AppAudio.playSound(ok?'correct':'wrong');
     backChoicesEl.querySelectorAll('.sch-back-choice').forEach(b=>{b.disabled=true;if(Number(b.dataset.time)===p.answer)b.classList.add('correct');});
     if(!ok)btn.classList.add('wrong');
     backFeedbackEl.textContent=ok?'正解。ゴールの時刻から、必要な時間の分だけ後ろへ戻せています。':`答えは ${fmtBackTime(p.answer)}。どの時間を引き忘れたか、図で確かめよう。`;
@@ -10597,6 +10726,7 @@ const secModel = {
   elapsed:0, playing:false, paused:false, finished:false,
   playAnchorPerf:0, playAnchorElapsed:0, rafId:0
 };
+let playSecondsTicks=null;
 
 function clampSecElapsed(ms){ return Math.max(0, Math.min(secModel.duration, ms)); }
 function secPad2(n){ return String(n).padStart(2,'0'); }
@@ -10758,10 +10888,12 @@ function secondsFrame(now){
   syncSecElapsed(now);
   if(secModel.elapsed>=secModel.duration){
     secModel.elapsed=secModel.duration; secModel.playing=false; secModel.paused=false; secModel.finished=true; secModel.rafId=0;
+    AppAudio.playSound('complete');
     secPauseCheckEl.classList.add('hidden'); secPauseCheckEl.replaceChildren();
     renderSecondsPlayer();
     return;
   }
+  playSecondsTicks?.(secModel.elapsed/1000);
   renderSecondsPlayer();
   secModel.rafId=requestAnimationFrame(secondsFrame);
 }
@@ -10772,9 +10904,11 @@ function resetSecondsPlayer({keepPauseQuiz=false}={}){
   renderSecondsPlayer();
 }
 function playSeconds(){
+  AppAudio.playSound('start');
   if(secModel.finished) resetSecondsPlayer();
   secModel.playAnchorElapsed=secModel.elapsed;
   secModel.playAnchorPerf=performance.now();
+  playSecondsTicks=AppAudio.createClockTicks(secModel.duration/1000,secModel.duration,secModel.elapsed/1000);
   secModel.playing=true; secModel.paused=false; secModel.finished=false;
   secPauseCheckEl.classList.add('hidden'); secPauseCheckEl.replaceChildren();
   renderSecondsPlayer();
@@ -10782,6 +10916,7 @@ function playSeconds(){
 }
 function pauseSeconds(){
   if(!secModel.playing) return;
+  AppAudio.playSound('pause');
   syncSecElapsed(performance.now());
   cancelSecondsAnimation();
   secModel.paused=true;
@@ -10812,6 +10947,7 @@ function buildSecQuestion(title, choices, correctIndex, explanation){
     const b=document.createElement('button'); b.className='sch-sec-q-btn'; b.textContent=label;
     b.addEventListener('click',()=>{
       [...row.children].forEach(x=>x.disabled=true);
+      AppAudio.playSound(i===correctIndex?'correct':'wrong');
       if(i===correctIndex){ b.classList.add('correct'); fb.textContent='○ '+explanation; }
       else { b.classList.add('wrong'); row.children[correctIndex].classList.add('correct'); fb.textContent='△ '+explanation; }
     });
@@ -11263,6 +11399,7 @@ secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
       const initialDeg = (curStart%60)*6;
       const animMs = Math.max(1200, Math.min(3200, curDurationMin*10));
       const t0 = performance.now()-detailProgress*animMs;
+      const playTicks=AppAudio.createClockTicks(curDurationMin,animMs,detailProgress*curDurationMin);
       function frame(now){
         const t = Math.min(1, (now-t0)/animMs);
         detailProgress=t;
@@ -11274,7 +11411,10 @@ secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
         updateArc(elapsedSoFar, initialDeg);
         updateMiniArrow(t);
         elapsedBadgeEl.textContent = `⏳ ${formatElapsed(elapsedSoFar)}`;
-        if (t<1 && detailPhase==='animating'){ animId = requestAnimationFrame(frame); }
+        if (t<1 && detailPhase==='animating'){
+          playTicks(elapsedSoFar);
+          animId = requestAnimationFrame(frame);
+        }
         else if(t>=1){
           animId = null; detailPhase='completed'; detailProgress=1;
           renderMainScenePhase('end');
@@ -11348,7 +11488,9 @@ secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
       const angle=pointerClockAngle(ev);
       let delta=((angle-schClockDragLastAngle+540)%360)-180;
       schClockDragLastAngle=angle;
+      const previousMinute=Math.floor(schClockDragElapsed);
       schClockDragElapsed=Math.max(0,Math.min(curDurationMin,schClockDragElapsed+delta/6));
+      if(Math.floor(schClockDragElapsed)!==previousMinute) AppAudio.playSound('tick');
       setAnsweredProgress(curDurationMin>0?schClockDragElapsed/curDurationMin:0);
     });
     function stopSchClockDrag(ev){
@@ -11581,7 +11723,19 @@ secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
       const hour=document.getElementById(id+'HourHand'),min=document.getElementById(id+'MinuteHand'); if(!hour||!min){onDone?.();return;}
       hour.style.transition='none';min.style.transition='none';
       const h0=(baseH%12)*30+baseM*.5,m0=baseM*6,started=performance.now(),ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
-      const frame=now=>{const p=Math.min(1,(now-started)/duration),ep=ease(p);hour.style.transform=`rotate(${h0+delta*.5*ep}deg)`;min.style.transform=`rotate(${m0+delta*6*ep}deg)`;if(p<1)splitRaf=requestAnimationFrame(frame);else{splitRaf=0;onDone?.();}};
+      const playTicks=AppAudio.createClockTicks(Math.abs(delta),duration);
+      const frame=now=>{
+        const p=Math.min(1,(now-started)/duration),ep=ease(p);
+        hour.style.transform=`rotate(${h0+delta*.5*ep}deg)`;
+        min.style.transform=`rotate(${m0+delta*6*ep}deg)`;
+        if(p<1){
+          playTicks(Math.abs(delta)*ep);
+          splitRaf=requestAnimationFrame(frame);
+        }else{
+          splitRaf=0;
+          onDone?.();
+        }
+      };
       splitRaf=requestAnimationFrame(frame);
     }
     function markSplitStage(i,state){document.querySelectorAll(`[data-g3-split-step="${i}"],[data-g3-split-arrow="${i}"]`).forEach(el=>{el.classList.remove('active','done');if(state)el.classList.add(state);});}
@@ -11600,6 +11754,7 @@ secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
     }
     function playSplit(){
       clearSplitMotion();
+      AppAudio.playSound('start');
       const ex=splitExamples[splitKey],play=document.getElementById('g3PlaySplit'),label=document.getElementById('g3ClockRightLabel');
       if(play)play.disabled=true;document.querySelectorAll('#g3Numberline .g3-nl-move').forEach(el=>el.classList.remove('active','done'));
       ex.steps.forEach((_,i)=>{if(i===0)markSplitStage(i,'done');else markSplitStage(i,'');});
@@ -11607,7 +11762,19 @@ secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
       const run=()=>{
         if(idx>=ex.segments.length){label.textContent=ex.right.label;markSplitStage(ex.steps.length-1,'done');if(play)play.disabled=false;return;}
         const d=ex.segments[idx];markNumberlineSegment(idx,'active');markSplitStage(idx+1,'active');label.textContent=`${Math.abs(d)}分 ${d<0?'もどす':'すすめる'}`;
-        animateG3ClockDelta('g3Right',pos.h,pos.m,d,900,()=>{pos=shiftHM(pos.h,pos.m,d);markNumberlineSegment(idx,'done');markSplitStage(idx+1,'done');label.textContent=`ここで ${fmt(pos.h,pos.m)}`;idx++;const tid=setTimeout(()=>{if(idx<ex.segments.length)run();else{label.textContent=ex.right.label;markSplitStage(ex.steps.length-1,'done');if(play)play.disabled=false;}},430);splitTimers.push(tid);});
+        animateG3ClockDelta('g3Right',pos.h,pos.m,d,900,()=>{
+          pos=shiftHM(pos.h,pos.m,d);
+          markNumberlineSegment(idx,'done');
+          markSplitStage(idx+1,'done');
+          label.textContent=`ここで ${fmt(pos.h,pos.m)}`;
+          idx++;
+          AppAudio.playSound(idx<ex.segments.length?'step':'complete');
+          const tid=setTimeout(()=>{
+            if(idx<ex.segments.length) run();
+            else{label.textContent=ex.right.label;markSplitStage(ex.steps.length-1,'done');if(play)play.disabled=false;}
+          },430);
+          splitTimers.push(tid);
+        });
       };
       run();
     }
@@ -11809,6 +11976,7 @@ secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
       // 1本目が完成した後は消さず、別pathへ2本目を描く。
       resetPracticeClockVisuals();
       practiceClockPlaying=true;
+      AppAudio.playSound('start');
       play.disabled=true;
       play.textContent='うごいているよ…';
 
@@ -11850,6 +12018,7 @@ secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
               pos=shiftHM(pos.h,pos.m,delta);
               setPracticeClockStepState(idx,'done');
               idx++;
+              AppAudio.playSound(idx<demo.segments.length?'step':'complete');
               if(idx<demo.segments.length){
                 practiceClockTimer=setTimeout(()=>{
                   practiceClockTimer=0;
@@ -11906,6 +12075,7 @@ secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
     }
     function answerPractice(btn){
       if(!practiceCurrent)return;practiceAnswered++;const ok=btn.dataset.answer===practiceCurrent.correct;if(ok)practiceCorrect++;
+      AppAudio.playSound(ok?'correct':'wrong');
       document.querySelectorAll('#g3Choices .g3-choice').forEach(b=>{b.disabled=true;if(b.dataset.answer===practiceCurrent.correct)b.classList.add('correct');});if(!ok)btn.classList.add('wrong');
       const fb=document.getElementById('g3Feedback');fb.className='g3-feedback '+(ok?'correct':'wrong');fb.textContent=(ok?'せいかい！ ':'こたえは「'+practiceCurrent.correct+'」。 ')+practiceCurrent.why;
       showPracticeClockFeedback();
@@ -12075,7 +12245,7 @@ secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
     document.addEventListener('keydown',e=>{
       const overlay=top();
       if(overlay){
-        if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();closeViaUI(overlay);return;}
+        if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();AppAudio.playControlSound(e,'back');closeViaUI(overlay);return;}
         if(e.key==='Tab'){
           const f=focusables(overlay);if(!f.length){e.preventDefault();focusFirst(overlay);return;}
           const first=f[0],last=f[f.length-1],active=document.activeElement;
@@ -12087,15 +12257,15 @@ secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
       // モーダル外のガイド類もEscで閉じる。
       if(e.key==='Escape'){
         const readingGuide=document.getElementById('guideNarration');
-        if(readingGuide && !readingGuide.classList.contains('hidden')){e.preventDefault();document.getElementById('guideCloseBtn')?.click();return;}
+        if(readingGuide && !readingGuide.classList.contains('hidden')){e.preventDefault();AppAudio.playControlSound(e,'back');document.getElementById('guideCloseBtn')?.click();return;}
       }
       // ○分前・○分後の説明は、フォーム入力中でなければ←→で前後移動。
       const ba=document.getElementById('beforeafterMode');
       const baLearn=document.getElementById('baLearnPanel');
       const tag=(e.target?.tagName||'').toUpperCase();
       if(ba && !ba.classList.contains('hidden') && baLearn && !baLearn.classList.contains('hidden') && !['INPUT','SELECT','TEXTAREA'].includes(tag)){
-        if(e.key==='ArrowLeft'){e.preventDefault();document.getElementById('baBackBtn')?.click();}
-        else if(e.key==='ArrowRight'){e.preventDefault();document.getElementById('baNextBtn')?.click();}
+        if(e.key==='ArrowLeft'){e.preventDefault();if(!document.getElementById('baBackBtn')?.disabled) AppAudio.playControlSound(e,'back');document.getElementById('baBackBtn')?.click();}
+        else if(e.key==='ArrowRight'){e.preventDefault();if(!document.getElementById('baNextBtn')?.disabled) AppAudio.playControlSound(e,'step');document.getElementById('baNextBtn')?.click();}
       }
     },true);
     // 既存コードが classList.remove('hidden') で開くモーダルも自動で補足する。
