@@ -5862,8 +5862,8 @@ body.modal-open{overflow:hidden;}
     function explanation(){
       const {h,m}=current;
       if(m===0)return `長いはりが12だから 0分。みじかいはりが ${h} をさしているから、${h}時だよ。`;
-      if(m===30)return `長いはりが6をさしているね。6のところは30分。30分は「はん」ともいうよ。だから ${h}時30分、つまり ${h}時半だよ。`;
-      if(m>=55)return `みじかいはりは ${current.nextH} にとても近いけれど、まだ ${h}時。長いはりが12に来て ${current.nextH}時になるまでは、一つ前の ${h} が「何時」の数だよ。だから ${h}時${m}分。`;
+      if(m===30)return `長い針が6をさしているね。12から5分ずつ数えると、5、10、15、20、25、30。だから30分だよ。30分と「はん」は同じ意味だよ。答えは ${h}時30分だよ。`;
+      if(m>=55)return `短い方の針に注目！ 長いはりが12に来て ${current.nextH}時になるまでは、一つ前の ${h} が「何時」の数だよ。だから ${h}時${m}分だよ。`;
       if(m%5===0)return `長いはりのところは ${m}分。みじかいはりは ${h}時をすぎているから、${h}時${m}分だよ。`;
       return `長いはりは ${m}分の目盛り。みじかいはりは ${h}時をすぎているから、${h}時${m}分だよ。`;
     }
@@ -5952,7 +5952,7 @@ body.modal-open{overflow:hidden;}
       feedback.dataset.minute=current.m;
       feedback.className='reading-practice-feedback '+(ok?'correct':'wrong');
       const wrongLead=current.commonTrapWrong
-        ? `<strong class="reading-common-mistake">⚠️ これは とてもよくあるミス！</strong><br>短針が ${current.nextH} に近くても、まだ ${current.h}時だよ。`
+        ? `<strong class="reading-common-mistake">⚠️ これは とてもよくあるミス！</strong><br>答えは <strong>${current.label}</strong>。`
         : `答えは <strong>${current.label}</strong>。`;
       feedback.innerHTML=`${ok?'⭕ せいかい！':wrongLead}<br>${explanation()}`;
       answerArea.querySelectorAll('button,input').forEach(el=>el.disabled=true);
@@ -8844,7 +8844,7 @@ body.modal-open{overflow:hidden;}
         ids.push('tokei-parts/'+(duration?'d':'h')+hour.padStart(2,'0'));
       }
       if(minute && (+minute || !hour)){
-        if(+minute<1 || +minute>55)return null;
+        if(+minute<1 || +minute>59)return null;
         ids.push('tokei-parts/m'+minute.padStart(2,'0'));
       }
       return ids;
@@ -8852,10 +8852,20 @@ body.modal-open{overflow:hidden;}
     function explanationParts(el){
       if(!el || !(el.classList.contains('correct') || el.classList.contains('wrong')))return null;
       const h=Number(el.dataset.hour),m=Number(el.dataset.minute);
-      if(!Number.isInteger(h) || h<1 || h>12 || !Number.isInteger(m) || m<0 || m===30 || m>=55)return null;
+      if(!Number.isInteger(h) || h<1 || h>12 || !Number.isInteger(m) || m<0 || m>59)return null;
       const hour=timeParts(h+'時')[0], answer=timeParts(h+'時'+m+'分');
       const lead=el.classList.contains('correct') ? ['tokei-quiz/correct'] : ['tokei-parts/answer',...answer];
       if(!m)return [...lead,'tokei-parts/exact','tokei-parts/n'+String(h).padStart(2,'0'),'tokei-parts/points',hour,'tokei-parts/end'];
+      if(m===30){
+        return [...lead,'tokei-reading/six','tokei-reading/count','tokei-reading/half',
+          'tokei-parts/answer',...answer,'tokei-parts/end'];
+      }
+      if(m>=55){
+        const nextHour=timeParts((h===12?1:h+1)+'時')[0];
+        const number='tokei-parts/n'+String(h).padStart(2,'0');
+        return [...lead,'tokei-reading/short','tokei-parts/reach',nextHour,'tokei-parts/before',
+          number,'tokei-parts/so',...answer,'tokei-parts/end'];
+      }
       const minute=answer[1];
       const long=m%5 ? ['tokei-parts/long',minute,'tokei-parts/scale'] : ['tokei-parts/longat',minute];
       return [...lead,...long,'tokei-parts/short',hour,'tokei-parts/past',...answer,'tokei-parts/end'];
@@ -8904,8 +8914,8 @@ body.modal-open{overflow:hidden;}
         if(index===tracks.length){recording=null;return;}
         const audio=tracks[index];
         const join=Boolean(index && /\/[hd]\d\d$/.test(ids[index-1]) && /\/m\d\d$/.test(ids[index]));
-        const link=/\/(am|from|answer|exact|points|short|long|longat)$/.test(ids[index-1]) ||
-          /\/(from|until|scale|past|points|end)$/.test(ids[index]);
+        const link=(ids[index-1] !== "tokei-reading/short" && /\/(am|from|answer|exact|points|short|long|longat|reach|before|so)$/.test(ids[index-1])) ||
+          /\/(from|until|scale|past|points|end|before|so)$/.test(ids[index]);
         const gap=index && !join && !link ? 220 : 0;
         index++;
         audio.onended=next;
@@ -9231,9 +9241,11 @@ body.modal-open{overflow:hidden;}
       const feedback=changed.find(item=>item.el.id==='readingPracticeFeedback');
       const guide=changed.find(item=>item.el.id==='guideNarrationText');
       if(guide || prompt || feedback){
-        const lines=guide ? [guide.text] : [prompt?.text,feedback?.text].filter(Boolean);
-        const tail=prompt ? optionTextFor(prompt.el).replace(/^。/,'') : '';
-        AppAudio.speak([...lines,tail].filter(Boolean).join('。'),{reading:lines,tail,solution:!guide && !prompt && feedback?.el,rate:.94,delay:35});
+        // すぐに解答した場合は、すでに答えた設問の読み上げを始めず解説に進む。
+        const resolved=feedback?.el.matches('.correct,.wrong') && feedback.el.dataset.hour;
+        const lines=guide ? [guide.text] : resolved ? [feedback.text] : [prompt?.text,feedback?.text].filter(Boolean);
+        const tail=prompt && !guide && !resolved ? optionTextFor(prompt.el).replace(/^。/,'') : '';
+        AppAudio.speak([...lines,tail].filter(Boolean).join('。'),{reading:lines,tail,solution:!guide && resolved ? feedback.el : null,rate:.94,delay:35});
         return;
       }
 
