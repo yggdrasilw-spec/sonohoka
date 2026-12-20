@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>季語フラッシュカード ― かっこいい季語を覚えよう</title>
+<!-- UI契約（教育アプリUI/UX共通基盤v1.0適用）
+対象: 小4〜6年〜大人 / Chromebook 1280x720固定ステージ・スマホ同倍率縮小 / 自走フラッシュカード
+状態: 表紙(主役=題名と情景絵,主操作=はじめる,常時補助=語選択・設定・三択入口)
+語選択(主役=季節別季語リスト,主操作=この選択ではじめる,補助=一般的プリセット・全部・なし,帰路=もどる)
+設定(低頻度管理=ヒント・順番・自動送り・読み上げ,帰路=もどる)
+出題(主役=情景絵,主操作=段階を進める(ヒントを見る/答えを見る),常時補助=目次・進捗・読み上げ切替)
+答え(主役=季語と読み,主操作=次へ,補助=前へ・詳細) / 詳細(意味・情景・傍題,帰路=とじる)
+三択(主役=情景絵と問い,主操作=選択肢,状況依存=正誤と解説,帰路=目次へ) / 終了(主操作=もう一度,帰路=目次へ)
+主操作の位置は段階が進んでも動かさない。シェイクなし。読み上げは答え表示時のみ。 -->
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#1a1d24;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;color:#26221c}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#stage{width:1280px;height:720px;flex:0 0 auto;position:absolute;left:50%;top:50%;overflow:hidden;background:linear-gradient(160deg,#fdf8ec,#f7ecd2 55%,#efe0bd);transform-origin:center}
+.screen{position:absolute;inset:0;display:none;flex-direction:column;padding:24px 48px}
+.screen.on{display:flex}
+h1{font-size:48px;letter-spacing:.05em;color:#33291a}
+h1 .sub{display:inline;font-size:22px;font-weight:600;color:#8a6d3b;margin-left:18px;letter-spacing:.14em}
+.lead{font-size:23px;line-height:1.7;color:#4a3d28;font-weight:700}
+.topbar{display:flex;align-items:center;gap:14px}
+.topbtn{background:#fffdf6;border:3px solid #e0cd9c;border-radius:14px;padding:9px 20px;font-size:20px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4a30}
+.topbtn.off{opacity:.45;filter:grayscale(1)}
+#progress{font-size:23px;font-weight:800;color:#6b583a}
+#seasonLabel{font-size:23px;font-weight:800;margin-left:auto;color:#6b583a}
+#bar{height:10px;background:#e8d9b8;border-radius:5px;margin-top:12px;overflow:hidden}
+#barfill{height:100%;width:0;background:#2e7d5b;border-radius:5px;transition:width .3s}
+button:focus-visible,input:focus-visible{outline:4px solid #2e7d5b;outline-offset:2px}
+#homeMain{flex:1;display:flex;gap:40px;align-items:center;min-height:0}
+#coverArt{flex:0 0 440px}
+#coverArt img{width:440px;height:440px;object-fit:cover;border-radius:26px;border:4px solid #e0cd9c;box-shadow:0 10px 28px rgba(90,60,20,.25);background:#fff}
+#coverCap{margin-top:10px;font-size:18px;color:#8a6d3b;font-weight:700;text-align:center}
+#homeInfo{flex:1}
+#homeInfo .stats{margin-top:18px;font-size:21px;color:#6b583a;line-height:1.8}
+#homeInfo .stats b{color:#b03a2e;font-size:26px}
+.startrow{display:flex;gap:16px;margin-top:28px;align-items:center;flex-wrap:wrap}
+.mainbtn{background:#b03a2e;color:#fff;border:none;border-radius:20px;padding:18px 56px;font-size:34px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 8px 20px rgba(150,40,25,.35)}
+.mainbtn:disabled{opacity:.4;cursor:default;box-shadow:none}
+.subbtn{background:#fffdf6;border:3px solid #e0cd9c;border-radius:18px;padding:16px 26px;font-size:24px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4a30}
+.countnote{font-size:21px;color:#6b583a;font-weight:700}
+.note{margin-top:14px;font-size:17px;line-height:1.6;color:#8a6d3b}
+.selhead{display:flex;align-items:center;gap:14px}
+.selhead h1{font-size:38px}
+.presetrow{display:flex;gap:12px;margin:16px 0 6px;align-items:center}
+.presetbtn{background:#fffdf6;border:3px solid #e0cd9c;border-radius:14px;padding:10px 24px;font-size:21px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4a30}
+.presetbtn.sel{border-color:#2e7d5b;background:#e9f4ee;color:#1d5c40}
+#selList{flex:1;overflow-y:auto;margin-top:8px;padding-right:8px;min-height:0}
+.seasongroup{font-size:22px;font-weight:800;color:#1d5c40;margin:18px 0 8px}
+.selgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.selitem{display:flex;align-items:center;gap:10px;background:#fffdf6;border:3px solid #e0cd9c;border-radius:16px;padding:8px 12px;cursor:pointer;font-size:20px;font-weight:700;color:#5a4a30}
+.selitem img{width:52px;height:52px;object-fit:cover;border-radius:10px;background:#fff;flex:0 0 auto}
+.selitem input{width:24px;height:24px;accent-color:#2e7d5b;flex:0 0 auto}
+.selitem .yomi{font-size:15px;color:#8a6d3b;font-weight:700}
+.selitem .badge{margin-left:auto;font-size:14px;background:#e9f4ee;color:#1d5c40;border-radius:8px;padding:2px 8px;font-weight:800;flex:0 0 auto}
+.selitem.off{opacity:.45}
+.setrow{display:flex;gap:12px;margin-top:20px;align-items:center}
+.setrow .mlabel{font-size:22px;font-weight:800;color:#6b583a;flex:0 0 auto;width:220px}
+.setbtn{flex:1;background:#fffdf6;border:3px solid #e0cd9c;border-radius:16px;padding:15px 8px;font-size:22px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4a30}
+.setbtn.sel{border-color:#2e7d5b;background:#e9f4ee;color:#1d5c40;box-shadow:0 0 0 4px rgba(46,125,91,.18)}
+#cardMain{flex:1;display:flex;gap:36px;align-items:center;min-height:0;padding-top:8px}
+#sceneImg{flex:0 0 500px;width:500px;height:500px;object-fit:cover;border-radius:26px;border:4px solid #e0cd9c;box-shadow:0 10px 28px rgba(90,60,20,.22);background:#fff;cursor:pointer}
+#cardSide{flex:1;display:flex;flex-direction:column;height:500px;min-width:0}
+#stageLabel{font-size:20px;font-weight:800;color:#8a6d3b;letter-spacing:.1em}
+#hintBox{min-height:118px;margin-top:10px;background:#fffdf6;border:3px dashed #d9c48c;border-radius:18px;padding:16px 20px;font-size:24px;line-height:1.6;font-weight:700;color:#5a4a30}
+#answerBox{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;min-height:0}
+#answerWord{font-size:84px;font-weight:800;color:#33291a;letter-spacing:.06em;line-height:1.15}
+#answerWord.pop{animation:pop .35s ease}
+@keyframes pop{0%{transform:scale(.92)}60%{transform:scale(1.05)}100%{transform:scale(1)}}
+#answerYomi{font-size:34px;font-weight:800;color:#b03a2e;margin-top:6px}
+#answerSeason{font-size:22px;font-weight:800;color:#1d5c40;margin-top:8px;background:#e9f4ee;border-radius:999px;padding:4px 20px}
+#cardBtns{display:flex;gap:14px;align-items:center}
+#cardBtns .mainbtn{flex:1;padding:18px 10px;font-size:32px}
+#cardBtns .subbtn{padding:16px 22px}
+#cardBtns .subbtn:disabled{opacity:.35;cursor:default}
+#quizMain{flex:1;display:flex;gap:36px;align-items:center;min-height:0;padding-top:8px}
+#quizImg{flex:0 0 440px;width:440px;height:440px;object-fit:cover;border-radius:26px;border:4px solid #e0cd9c;background:#fff;box-shadow:0 10px 28px rgba(90,60,20,.22)}
+#quizSide{flex:1;display:flex;flex-direction:column;height:440px;min-width:0}
+#quizQ{font-size:30px;font-weight:800;color:#33291a;line-height:1.5;min-height:90px}
+.choices{display:flex;flex-direction:column;gap:14px;margin-top:8px}
+.choice{background:#fffdf6;border:4px solid #e0cd9c;border-radius:18px;padding:18px 24px;font-size:30px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4a30;text-align:left}
+.choice.correct{border-color:#2e7d5b;background:#e9f4ee;color:#1d5c40}
+.choice.wrong{border-color:#b03a2e;background:#fbeae8;color:#8e2a20}
+.choice:disabled{cursor:default}
+#quizFb{min-height:64px;margin-top:14px;font-size:22px;line-height:1.55;font-weight:700;color:#5a4a30}
+#quizNext{margin-top:auto}
+#detailModal{position:absolute;inset:0;background:rgba(38,30,18,.55);display:none;align-items:center;justify-content:center;z-index:20}
+#detailModal.on{display:flex}
+#detailCard{width:860px;max-height:640px;overflow-y:auto;background:#fffdf6;border-radius:26px;padding:34px 44px;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+#detailCard h2{font-size:44px;color:#33291a}
+#detailCard h2 .yomi{font-size:26px;color:#b03a2e;margin-left:16px}
+#detailCard .dseason{display:inline-block;font-size:20px;font-weight:800;color:#1d5c40;background:#e9f4ee;border-radius:999px;padding:3px 18px;margin:10px 0 4px}
+#detailCard h3{font-size:22px;color:#8a6d3b;margin:20px 0 6px}
+#detailCard p{font-size:24px;line-height:1.7;color:#3d3222;font-weight:600}
+#detailClose{margin-top:26px}
+#endMain{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center}
+#endMain .big{font-size:56px;font-weight:800;color:#33291a}
+#endMain .score{font-size:30px;font-weight:800;color:#b03a2e}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+
+<section class="screen on" id="home">
+  <div id="homeMain">
+    <div id="coverArt"><img id="coverImg" alt="季語の情景絵"><div id="coverCap"></div></div>
+    <div id="homeInfo">
+      <h1>季語フラッシュカード<span class="sub">かっこいい季語を覚えよう</span></h1>
+      <p class="lead" style="margin-top:14px">情景の絵を見て、季語を当てよう。<br>春・夏・秋・冬・新年の季語90語。</p>
+      <div class="stats">いま選んでいる季語 <b id="homeCount"></b> 語<br><span id="homeSeasonCounts"></span></div>
+      <div class="startrow">
+        <button class="mainbtn" id="startBtn">はじめる</button>
+        <button class="subbtn" id="quizStartBtn">三択クイズ</button>
+      </div>
+      <div class="startrow" style="margin-top:16px">
+        <button class="subbtn" id="openSelect">☑ 語をえらぶ</button>
+        <button class="subbtn" id="openSettings">⚙ 設定</button>
+        <span class="countnote" id="homeModeNote"></span>
+      </div>
+      <p class="note">俳句フラッシュカード（教材176）とあわせてどうぞ。季語は俳句の季節を表す言葉です。</p>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="select">
+  <div class="selhead"><button class="topbtn" data-back>← もどる</button><h1>語をえらぶ</h1><span class="countnote" id="selCount" style="margin-left:auto"></span></div>
+  <div class="presetrow">
+    <button class="presetbtn" id="presetGeneral">一般的だけ</button>
+    <button class="presetbtn" id="presetAll">全部</button>
+    <button class="presetbtn" id="presetNone">全部外す</button>
+  </div>
+  <div id="selList"></div>
+  <div class="startrow"><button class="mainbtn" id="selStart">この選択ではじめる</button></div>
+</section>
+
+<section class="screen" id="settings">
+  <div class="selhead"><button class="topbtn" data-back>← もどる</button><h1>設定</h1></div>
+  <div class="setrow"><span class="mlabel">表示の順番</span>
+    <button class="setbtn" data-set="order" data-val="hint">絵→ヒント→答え</button>
+    <button class="setbtn" data-set="order" data-val="direct">絵→答え</button>
+    <button class="setbtn" data-set="order" data-val="word">季語→季節・意味</button>
+  </div>
+  <div class="setrow"><span class="mlabel">順番</span>
+    <button class="setbtn" data-set="shuffle" data-val="season">季節の順</button>
+    <button class="setbtn" data-set="shuffle" data-val="shuffle">シャッフル</button>
+  </div>
+  <div class="setrow"><span class="mlabel">自動送り</span>
+    <button class="setbtn" data-set="auto" data-val="0">なし</button>
+    <button class="setbtn" data-set="auto" data-val="4">4秒</button>
+    <button class="setbtn" data-set="auto" data-val="7">7秒</button>
+    <button class="setbtn" data-set="auto" data-val="10">10秒</button>
+  </div>
+  <div class="setrow"><span class="mlabel">読み上げ</span>
+    <button class="setbtn" data-set="voice" data-val="on">🔊 あり</button>
+    <button class="setbtn" data-set="voice" data-val="off">🔇 なし</button>
+  </div>
+  <div class="setrow"><span class="mlabel">三択の問い</span>
+    <button class="setbtn" data-set="quizType" data-val="word">季語当て</button>
+    <button class="setbtn" data-set="quizType" data-val="season">季節当て</button>
+    <button class="setbtn" data-set="quizType" data-val="yomi">読み当て</button>
+    <button class="setbtn" data-set="quizType" data-val="mix">まぜる</button>
+  </div>
+  <p class="note" style="margin-top:26px">読み上げは答えが出たときだけ流れます。自動送りは読み上げが終わってから次へ進みます。</p>
+</section>
+
+<section class="screen" id="card">
+  <div class="topbar">
+    <button class="topbtn" id="cardHome">☰ 目次</button>
+    <span id="progress"></span>
+    <button class="topbtn" id="voiceBtn">🔊</button>
+    <span id="seasonLabel"></span>
+  </div>
+  <div id="bar"><div id="barfill"></div></div>
+  <div id="cardMain">
+    <img id="sceneImg" alt="季語の情景絵">
+    <div id="cardSide">
+      <div id="stageLabel"></div>
+      <div id="hintBox"></div>
+      <div id="answerBox">
+        <div id="answerWord"></div>
+        <div id="answerYomi"></div>
+        <div id="answerSeason" style="display:none"></div>
+      </div>
+      <div id="cardBtns">
+        <button class="subbtn" id="prevBtn">← 前へ</button>
+        <button class="mainbtn" id="nextBtn">ヒントを見る</button>
+        <button class="subbtn" id="detailBtn" style="display:none">詳細</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="quiz">
+  <div class="topbar">
+    <button class="topbtn" id="quizHome">☰ 目次</button>
+    <span id="progress" class="qprogress"></span>
+    <span id="seasonLabel" class="qscore"></span>
+  </div>
+  <div id="bar"><div id="barfill" class="qbarfill"></div></div>
+  <div id="quizMain">
+    <img id="quizImg" alt="季語の情景絵">
+    <div id="quizSide">
+      <div id="quizQ"></div>
+      <div class="choices" id="choices"></div>
+      <div id="quizFb"></div>
+      <button class="mainbtn" id="quizNext" style="display:none">次へ</button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="end">
+  <div id="endMain">
+    <div class="big">おわり！</div>
+    <div class="score" id="endScore"></div>
+    <div class="startrow" style="justify-content:center">
+      <button class="mainbtn" id="againBtn">もう一度</button>
+      <button class="subbtn" id="endHome">目次へ</button>
+    </div>
+  </div>
+</section>
+
+<div id="detailModal"><div id="detailCard">
+  <h2 id="dWord"></h2>
+  <span class="dseason" id="dSeason"></span>
+  <h3>意味・情景</h3><p id="dMeaning"></p>
+  <h3>傍題・関連語</h3><p id="dRelated"></p>
+  <button class="mainbtn" id="detailClose">とじる</button>
+</div></div>
+
+</div></div>
+<script>
+const DATA = [{"id": "spring01", "word": "春疾風", "yomi": "はるはやて", "season": "spring", "seasonLabel": "春", "meaning": "春に吹く強い風。花や木々を激しく揺らす。", "related": "春嵐・春一番", "general": false, "img": "images/spring01.webp"}, {"id": "spring02", "word": "朧月", "yomi": "おぼろづき", "season": "spring", "seasonLabel": "春", "meaning": "春の霞にぼんやりかすんで見える月。", "related": "朧・春の月", "general": false, "img": "images/spring02.webp"}, {"id": "spring03", "word": "山笑う", "yomi": "やまわらう", "season": "spring", "seasonLabel": "春", "meaning": "春、山の木々が芽吹いて明るく見える様子。", "related": "山眠る（冬）・山滴る（夏）・山粧う（秋）", "general": false, "img": "images/spring03.webp"}, {"id": "spring04", "word": "春一番", "yomi": "はるいちばん", "season": "spring", "seasonLabel": "春", "meaning": "立春のあと初めて吹く強い南風。", "related": "春疾風・春嵐", "general": true, "img": "images/spring04.webp"}, {"id": "spring05", "word": "雪解", "yomi": "ゆきどけ", "season": "spring", "seasonLabel": "春", "meaning": "春になって雪が溶け出すこと。", "related": "雪解水・雪解川", "general": true, "img": "images/spring05.webp"}, {"id": "spring06", "word": "梅", "yomi": "うめ", "season": "spring", "seasonLabel": "春", "meaning": "早春に咲く梅の花。春の訪れのしるし。", "related": "梅見・紅梅・白梅", "general": true, "img": "images/spring06.webp"}, {"id": "spring07", "word": "桜", "yomi": "さくら", "season": "spring", "seasonLabel": "春", "meaning": "春の代表の花。俳句では「花」といえば桜のこと。", "related": "花見・花吹雪・夜桜", "general": true, "img": "images/spring07.webp"}, {"id": "spring08", "word": "花吹雪", "yomi": "はなふぶき", "season": "spring", "seasonLabel": "春", "meaning": "桜の花びらが吹雪のように舞い散る様子。", "related": "花嵐・落花", "general": true, "img": "images/spring08.webp"}, {"id": "spring09", "word": "霞", "yomi": "かすみ", "season": "spring", "seasonLabel": "春", "meaning": "春の空気中に水滴が漂い、景色がぼんやりすること。夜は「朧」という。", "related": "朧・春霞", "general": false, "img": "images/spring09.webp"}, {"id": "spring10", "word": "陽炎", "yomi": "かげろう", "season": "spring", "seasonLabel": "春", "meaning": "暖かい地面から熱気が立ちのぼり、景色がゆらめいて見える現象。", "related": "糸遊・野馬", "general": false, "img": "images/spring10.webp"}, {"id": "spring11", "word": "蝶", "yomi": "ちょう", "season": "spring", "seasonLabel": "春", "meaning": "春の花畑を舞う蝶。俳句では春の季語。", "related": "蝶々・初蝶", "general": true, "img": "images/spring11.webp"}, {"id": "spring12", "word": "雛祭", "yomi": "ひなまつり", "season": "spring", "seasonLabel": "春", "meaning": "3月3日の桃の節句。雛人形を飾る。", "related": "雛人形・桃の節句", "general": true, "img": "images/spring12.webp"}, {"id": "spring13", "word": "卒業", "yomi": "そつぎょう", "season": "spring", "seasonLabel": "春", "meaning": "学校を卒業すること。3月の季語。", "related": "卒業式・旅立ち", "general": true, "img": "images/spring13.webp"}, {"id": "spring14", "word": "入学", "yomi": "にゅうがく", "season": "spring", "seasonLabel": "春", "meaning": "学校に入学すること。4月の季語。", "related": "入学式・新入生", "general": true, "img": "images/spring14.webp"}, {"id": "spring15", "word": "菜の花", "yomi": "なのはな", "season": "spring", "seasonLabel": "春", "meaning": "黄色い菜の花畑。春の野原の代表。", "related": "菜の花畑・油菜", "general": true, "img": "images/spring15.webp"}, {"id": "spring16", "word": "蒲公英", "yomi": "たんぽぽ", "season": "spring", "seasonLabel": "春", "meaning": "黄色い花と綿毛のタンポポ。", "related": "蒲公英の絮", "general": true, "img": "images/spring16.webp"}, {"id": "spring17", "word": "燕", "yomi": "つばめ", "season": "spring", "seasonLabel": "春", "meaning": "春に南から渡ってくるツバメ。", "related": "燕の巣・初燕", "general": true, "img": "images/spring17.webp"}, {"id": "spring18", "word": "雲雀", "yomi": "ひばり", "season": "spring", "seasonLabel": "春", "meaning": "空高く舞い上がってさえずるヒバリ。", "related": "揚雲雀・落雲雀", "general": false, "img": "images/spring18.webp"}, {"id": "spring19", "word": "春雷", "yomi": "しゅんらい", "season": "spring", "seasonLabel": "春", "meaning": "春に鳴る雷。虫や生き物を目覚めさせるといわれる。", "related": "初雷・虫出しの雷", "general": false, "img": "images/spring19.webp"}, {"id": "spring20", "word": "花冷え", "yomi": "はなびえ", "season": "spring", "seasonLabel": "春", "meaning": "桜の咲くころに急に冷え込むこと。", "related": "花曇り・余寒", "general": false, "img": "images/spring20.webp"}, {"id": "summer01", "word": "青嵐", "yomi": "あおあらし", "season": "summer", "seasonLabel": "夏", "meaning": "青葉を揺らして吹きわたる強い夏の風。", "related": "青葉風・薫風", "general": false, "img": "images/summer01.webp"}, {"id": "summer02", "word": "入道雲", "yomi": "にゅうどうぐも", "season": "summer", "seasonLabel": "夏", "meaning": "夏の空に大きく盛り上がる積乱雲。", "related": "積乱雲・雲の峰", "general": true, "img": "images/summer02.webp"}, {"id": "summer03", "word": "蝉時雨", "yomi": "せみしぐれ", "season": "summer", "seasonLabel": "夏", "meaning": "たくさんの蝉が一斉に鳴く声を、時雨の音にたとえた言葉。", "related": "蝉の声・空蝉", "general": false, "img": "images/summer03.webp"}, {"id": "summer04", "word": "夕立", "yomi": "ゆうだち", "season": "summer", "seasonLabel": "夏", "meaning": "夏の夕方に降る激しいにわか雨。", "related": "白雨・驟雨", "general": true, "img": "images/summer04.webp"}, {"id": "summer05", "word": "紫陽花", "yomi": "あじさい", "season": "summer", "seasonLabel": "夏", "meaning": "梅雨どきに色づく紫陽花。", "related": "七変化・四葩", "general": true, "img": "images/summer05.webp"}, {"id": "summer06", "word": "向日葵", "yomi": "ひまわり", "season": "summer", "seasonLabel": "夏", "meaning": "太陽に向かって咲く大きなひまわり。", "related": "日輪草・向日性", "general": true, "img": "images/summer06.webp"}, {"id": "summer07", "word": "蛍", "yomi": "ほたる", "season": "summer", "seasonLabel": "夏", "meaning": "夏の夜、川辺に光る蛍。", "related": "蛍狩り・初蛍", "general": true, "img": "images/summer07.webp"}, {"id": "summer08", "word": "風鈴", "yomi": "ふうりん", "season": "summer", "seasonLabel": "夏", "meaning": "軒先で風に鳴る風鈴。涼しさの音。", "related": "風鈴の音", "general": true, "img": "images/summer08.webp"}, {"id": "summer09", "word": "かき氷", "yomi": "かきごおり", "season": "summer", "seasonLabel": "夏", "meaning": "氷を削ってシロップをかけた夏のおやつ。", "related": "氷水・掻氷", "general": true, "img": "images/summer09.webp"}, {"id": "summer10", "word": "夕焼", "yomi": "ゆうやけ", "season": "summer", "seasonLabel": "夏", "meaning": "夏の夕方、空が赤く染まること。俳句では夏の季語。", "related": "夕焼雲・夕茜", "general": true, "img": "images/summer10.webp"}, {"id": "summer11", "word": "天の川", "yomi": "あまのがわ", "season": "summer", "seasonLabel": "夏", "meaning": "夏の夜空を流れる星の川。七夕の季節。", "related": "銀河・星河", "general": true, "img": "images/summer11.webp"}, {"id": "summer12", "word": "夏休", "yomi": "なつやすみ", "season": "summer", "seasonLabel": "夏", "meaning": "学校の夏休み。", "related": "夏休み・宿題", "general": true, "img": "images/summer12.webp"}, {"id": "summer13", "word": "海水浴", "yomi": "かいすいよく", "season": "summer", "seasonLabel": "夏", "meaning": "海で泳ぐこと。", "related": "海開き・潮干狩り", "general": true, "img": "images/summer13.webp"}, {"id": "summer14", "word": "蚊帳", "yomi": "かや", "season": "summer", "seasonLabel": "夏", "meaning": "蚊を防ぐために吊る網の帳。昔の夏の夜の風景。", "related": "蚊遣火・蚊取線香", "general": false, "img": "images/summer14.webp"}, {"id": "summer15", "word": "団扇", "yomi": "うちわ", "season": "summer", "seasonLabel": "夏", "meaning": "あおいで風を送るうちわ。", "related": "団扇風・絵団扇", "general": true, "img": "images/summer15.webp"}, {"id": "summer16", "word": "浴衣", "yomi": "ゆかた", "season": "summer", "seasonLabel": "夏", "meaning": "夏に着る木綿の着物。祭りや花火に。", "related": "浴衣姿・夕涼み", "general": true, "img": "images/summer16.webp"}, {"id": "summer17", "word": "花火", "yomi": "はなび", "season": "summer", "seasonLabel": "夏", "meaning": "夏の夜空に上がる花火。", "related": "花火大会・線香花火", "general": true, "img": "images/summer17.webp"}, {"id": "summer18", "word": "雷", "yomi": "かみなり", "season": "summer", "seasonLabel": "夏", "meaning": "夏の雷。入道雲とともにやって来る。", "related": "雷鳴・稲妻", "general": true, "img": "images/summer18.webp"}, {"id": "summer19", "word": "梅雨", "yomi": "つゆ", "season": "summer", "seasonLabel": "夏", "meaning": "6月ごろの長雨の季節。", "related": "梅雨入り・五月雨", "general": true, "img": "images/summer19.webp"}, {"id": "summer20", "word": "青葉", "yomi": "あおば", "season": "summer", "seasonLabel": "夏", "meaning": "青々と茂る若葉。", "related": "若葉・新緑・青葉風", "general": true, "img": "images/summer20.webp"}, {"id": "autumn01", "word": "秋高し", "yomi": "あきたかし", "season": "autumn", "seasonLabel": "秋", "meaning": "秋の空が高く澄みわたっている様子。「天高く馬肥ゆる秋」。", "related": "天高し・秋天", "general": false, "img": "images/autumn01.webp"}, {"id": "autumn02", "word": "鰯雲", "yomi": "いわしぐも", "season": "autumn", "seasonLabel": "秋", "meaning": "うろこのように広がる秋の雲。巻積雲。", "related": "鱗雲・鯖雲", "general": false, "img": "images/autumn02.webp"}, {"id": "autumn03", "word": "月見", "yomi": "つきみ", "season": "autumn", "seasonLabel": "秋", "meaning": "秋の満月を眺めること。中秋の名月。", "related": "名月・十五夜・芋名月", "general": true, "img": "images/autumn03.webp"}, {"id": "autumn04", "word": "紅葉", "yomi": "もみじ", "season": "autumn", "seasonLabel": "秋", "meaning": "秋に色づく木の葉。", "related": "紅葉狩り・照葉", "general": true, "img": "images/autumn04.webp"}, {"id": "autumn05", "word": "秋風", "yomi": "あきかぜ", "season": "autumn", "seasonLabel": "秋", "meaning": "秋に吹く涼しい風。", "related": "秋の風・野分", "general": true, "img": "images/autumn05.webp"}, {"id": "autumn06", "word": "虫の声", "yomi": "むしのこえ", "season": "autumn", "seasonLabel": "秋", "meaning": "秋の夜に鳴くコオロギや鈴虫などの声。", "related": "虫時雨・秋の虫", "general": true, "img": "images/autumn06.webp"}, {"id": "autumn07", "word": "稲穂", "yomi": "いなほ", "season": "autumn", "seasonLabel": "秋", "meaning": "実って垂れる稲の穂。", "related": "稲刈り・豊年", "general": true, "img": "images/autumn07.webp"}, {"id": "autumn08", "word": "栗", "yomi": "くり", "season": "autumn", "seasonLabel": "秋", "meaning": "秋の味覚の栗。", "related": "栗拾い・焼栗", "general": true, "img": "images/autumn08.webp"}, {"id": "autumn09", "word": "柿", "yomi": "かき", "season": "autumn", "seasonLabel": "秋", "meaning": "秋に実る柿。正岡子規の句でも有名。", "related": "柿の実・干柿", "general": true, "img": "images/autumn09.webp"}, {"id": "autumn10", "word": "秋刀魚", "yomi": "さんま", "season": "autumn", "seasonLabel": "秋", "meaning": "秋の魚の代表。焼いて食べる。", "related": "秋刀魚焼く", "general": true, "img": "images/autumn10.webp"}, {"id": "autumn11", "word": "運動会", "yomi": "うんどうかい", "season": "autumn", "seasonLabel": "秋", "meaning": "秋の学校行事の運動会。", "related": "秋の運動会", "general": true, "img": "images/autumn11.webp"}, {"id": "autumn12", "word": "遠足", "yomi": "えんそく", "season": "autumn", "seasonLabel": "秋", "meaning": "秋の遠足。", "related": "秋の遠足・修学旅行", "general": true, "img": "images/autumn12.webp"}, {"id": "autumn13", "word": "読書", "yomi": "どくしょ", "season": "autumn", "seasonLabel": "秋", "meaning": "秋の夜長に本を読むこと。「読書の秋」。", "related": "秋の夜長・灯火親しむ", "general": true, "img": "images/autumn13.webp"}, {"id": "autumn14", "word": "新米", "yomi": "しんまい", "season": "autumn", "seasonLabel": "秋", "meaning": "その年にとれた新しい米。", "related": "新米の飯・豊年", "general": true, "img": "images/autumn14.webp"}, {"id": "autumn15", "word": "菊", "yomi": "きく", "season": "autumn", "seasonLabel": "秋", "meaning": "秋に咲く菊の花。", "related": "菊人形・重陽", "general": true, "img": "images/autumn15.webp"}, {"id": "autumn16", "word": "秋桜", "yomi": "こすもす", "season": "autumn", "seasonLabel": "秋", "meaning": "秋に咲くコスモス。漢字で秋桜と書く。", "related": "コスモス畑", "general": true, "img": "images/autumn16.webp"}, {"id": "autumn17", "word": "雁", "yomi": "かり", "season": "autumn", "seasonLabel": "秋", "meaning": "秋に北から渡ってくる雁。V字に飛ぶ。", "related": "雁の列・初雁", "general": false, "img": "images/autumn17.webp"}, {"id": "autumn18", "word": "時雨", "yomi": "しぐれ", "season": "autumn", "seasonLabel": "秋", "meaning": "晩秋から初冬に、降ったり止んだりする冷たい雨。", "related": "時雨るる・村時雨", "general": false, "img": "images/autumn18.webp"}, {"id": "autumn19", "word": "秋晴", "yomi": "あきばれ", "season": "autumn", "seasonLabel": "秋", "meaning": "秋の澄みきった晴天。", "related": "秋晴れ・日本晴れ", "general": true, "img": "images/autumn19.webp"}, {"id": "autumn20", "word": "銀杏", "yomi": "いちょう", "season": "autumn", "seasonLabel": "秋", "meaning": "黄色く色づくイチョウの木と実。", "related": "銀杏並木・公孫樹", "general": true, "img": "images/autumn20.webp"}, {"id": "winter01", "word": "初霜", "yomi": "はつしも", "season": "winter", "seasonLabel": "冬", "meaning": "その冬初めて降りる霜。", "related": "霜・霜の朝", "general": false, "img": "images/winter01.webp"}, {"id": "winter02", "word": "冴返る", "yomi": "さえかえる", "season": "winter", "seasonLabel": "冬", "meaning": "春が近づいたのに、また厳しく冷え込むこと。", "related": "冴返る寒さ・余寒", "general": false, "img": "images/winter02.webp"}, {"id": "winter03", "word": "雪催い", "yomi": "ゆきもよい", "season": "winter", "seasonLabel": "冬", "meaning": "今にも雪が降りそうな空模様。", "related": "雪模様・雪空", "general": false, "img": "images/winter03.webp"}, {"id": "winter04", "word": "雪", "yomi": "ゆき", "season": "winter", "seasonLabel": "冬", "meaning": "冬の雪。", "related": "初雪・大雪・雪景色", "general": true, "img": "images/winter04.webp"}, {"id": "winter05", "word": "氷柱", "yomi": "つらら", "season": "winter", "seasonLabel": "冬", "meaning": "軒先などに垂れる氷の柱。", "related": "氷柱垂る", "general": true, "img": "images/winter05.webp"}, {"id": "winter06", "word": "霜柱", "yomi": "しもばしら", "season": "winter", "seasonLabel": "冬", "meaning": "土の中の水分が凍って柱状に盛り上がったもの。踏むとシャリシャリ音がする。", "related": "霜柱踏む", "general": true, "img": "images/winter06.webp"}, {"id": "winter07", "word": "木枯らし", "yomi": "こがらし", "season": "winter", "seasonLabel": "冬", "meaning": "冬の初めに吹く冷たい強い風。", "related": "木枯し・凩", "general": true, "img": "images/winter07.webp"}, {"id": "winter08", "word": "焚火", "yomi": "たきび", "season": "winter", "seasonLabel": "冬", "meaning": "落ち葉などを燃やす焚き火。", "related": "焚火の煙・落葉焚き", "general": true, "img": "images/winter08.webp"}, {"id": "winter09", "word": "炬燵", "yomi": "こたつ", "season": "winter", "seasonLabel": "冬", "meaning": "冬の暖房のこたつ。みかんとセット。", "related": "炬燵猫・炬燵守", "general": true, "img": "images/winter09.webp"}, {"id": "winter10", "word": "蜜柑", "yomi": "みかん", "season": "winter", "seasonLabel": "冬", "meaning": "冬の果物のみかん。", "related": "蜜柑山・焼蜜柑", "general": true, "img": "images/winter10.webp"}, {"id": "winter11", "word": "冬休", "yomi": "ふゆやすみ", "season": "winter", "seasonLabel": "冬", "meaning": "学校の冬休み。", "related": "冬休み・寒休み", "general": true, "img": "images/winter11.webp"}, {"id": "winter12", "word": "クリスマス", "yomi": "くりすます", "season": "winter", "seasonLabel": "冬", "meaning": "12月25日のクリスマス。俳句では冬の季語。", "related": "聖夜・クリスマスツリー", "general": true, "img": "images/winter12.webp"}, {"id": "winter13", "word": "スキー", "yomi": "すきー", "season": "winter", "seasonLabel": "冬", "meaning": "雪の上を滑るスキー。", "related": "スキー場・雪滑り", "general": true, "img": "images/winter13.webp"}, {"id": "winter14", "word": "雪だるま", "yomi": "ゆきだるま", "season": "winter", "seasonLabel": "冬", "meaning": "雪で作る雪だるま。", "related": "雪達磨・雪人形", "general": true, "img": "images/winter14.webp"}, {"id": "winter15", "word": "寒月", "yomi": "かんげつ", "season": "winter", "seasonLabel": "冬", "meaning": "冬の澄んだ空に冴える月。", "related": "冬の月・寒月光", "general": false, "img": "images/winter15.webp"}, {"id": "winter16", "word": "星月夜", "yomi": "ほしづきよ", "season": "winter", "seasonLabel": "冬", "meaning": "星の光で月の夜のように明るい冬の夜空。", "related": "星月・冬の星", "general": false, "img": "images/winter16.webp"}, {"id": "winter17", "word": "冴ゆる", "yomi": "さゆる", "season": "winter", "seasonLabel": "冬", "meaning": "冬の寒さや月・星の光が鋭く澄んでいる様子。", "related": "冴え冴え・寒さ冴ゆる", "general": false, "img": "images/winter17.webp"}, {"id": "winter18", "word": "霙", "yomi": "みぞれ", "season": "winter", "seasonLabel": "冬", "meaning": "雨と雪が混じって降るみぞれ。", "related": "霙降る・雪交じり", "general": true, "img": "images/winter18.webp"}, {"id": "winter19", "word": "鴨", "yomi": "かも", "season": "winter", "seasonLabel": "冬", "meaning": "冬に池や川にやって来る鴨。", "related": "鴨の群れ・鴨渡る", "general": true, "img": "images/winter19.webp"}, {"id": "winter20", "word": "枯野", "yomi": "かれの", "season": "winter", "seasonLabel": "冬", "meaning": "冬、草木の枯れた野原。芭蕉の辞世の句でも有名。", "related": "枯野原・冬野", "general": false, "img": "images/winter20.webp"}, {"id": "newyear01", "word": "初日", "yomi": "はつひ", "season": "newyear", "seasonLabel": "新年", "meaning": "元日の朝に昇る太陽。初日の出。", "related": "初日の出・御来光", "general": true, "img": "images/newyear01.webp"}, {"id": "newyear02", "word": "初夢", "yomi": "はつゆめ", "season": "newyear", "seasonLabel": "新年", "meaning": "新年最初に見る夢。「一富士二鷹三茄子」が縁起がよいとされる。", "related": "初夢や・夢合せ", "general": true, "img": "images/newyear02.webp"}, {"id": "newyear03", "word": "門松", "yomi": "かどまつ", "season": "newyear", "seasonLabel": "新年", "meaning": "正月に門に立てる松の飾り。", "related": "門松立てる・松飾り", "general": true, "img": "images/newyear03.webp"}, {"id": "newyear04", "word": "鏡餅", "yomi": "かがみもち", "season": "newyear", "seasonLabel": "新年", "meaning": "正月に供える丸い餅。", "related": "鏡開き・橙", "general": true, "img": "images/newyear04.webp"}, {"id": "newyear05", "word": "御節", "yomi": "おせち", "season": "newyear", "seasonLabel": "新年", "meaning": "正月に食べるおせち料理。", "related": "御節料理・重箱", "general": true, "img": "images/newyear05.webp"}, {"id": "newyear06", "word": "年賀状", "yomi": "ねんがじょう", "season": "newyear", "seasonLabel": "新年", "meaning": "新年の挨拶のはがき。", "related": "年賀・賀状", "general": true, "img": "images/newyear06.webp"}, {"id": "newyear07", "word": "書初", "yomi": "かきぞめ", "season": "newyear", "seasonLabel": "新年", "meaning": "新年最初に書く書道。", "related": "書初め・試筆", "general": true, "img": "images/newyear07.webp"}, {"id": "newyear08", "word": "羽子板", "yomi": "はごいた", "season": "newyear", "seasonLabel": "新年", "meaning": "羽根をついて遊ぶ正月の羽子板。", "related": "羽根つき・追羽根", "general": true, "img": "images/newyear08.webp"}, {"id": "newyear09", "word": "凧揚", "yomi": "たこあげ", "season": "newyear", "seasonLabel": "新年", "meaning": "正月に凧を揚げる遊び。", "related": "凧・紙鳶", "general": true, "img": "images/newyear09.webp"}, {"id": "newyear10", "word": "福笑", "yomi": "ふくわらい", "season": "newyear", "seasonLabel": "新年", "meaning": "目隠しをして顔のパーツを置く正月の遊び。", "related": "福笑い", "general": true, "img": "images/newyear10.webp"}];
+const SEASONS = [["spring","春"],["summer","夏"],["autumn","秋"],["winter","冬"],["newyear","新年"]];
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem("kigo:"+k); return v===null?d:JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem("kigo:"+k, JSON.stringify(v)); }catch(e){} }
+};
+let selected = new Set(store.get("selected", DATA.filter(d=>d.general).map(d=>d.id)));
+let settings = Object.assign({order:"hint", shuffle:"season", auto:"0", voice:"on", quizType:"mix"}, store.get("settings", {}));
+let deck = [], idx = 0, stage = 0, autoTimer = null, speaking = false;
+let quizDeck = [], qIdx = 0, qScore = 0, qAnswered = false, lastMode = "card";
+
+function fit(){
+  const s = Math.min(innerWidth/1280, innerHeight/720);
+  $("stage").style.transform = `translate(-50%,-50%) scale(${s})`;
+}
+addEventListener("resize", fit); fit();
+
+function show(id){
+  document.querySelectorAll(".screen").forEach(e=>e.classList.toggle("on", e.id===id));
+  if(id!=="card") stopAuto();
+}
+function selectedItems(){ return DATA.filter(d=>selected.has(d.id)); }
+function refreshHome(){
+  const items = selectedItems();
+  $("homeCount").textContent = items.length;
+  $("homeSeasonCounts").textContent = SEASONS.map(([k,l])=>`${l} ${items.filter(d=>d.season===k).length}`).join("・");
+  $("startBtn").disabled = items.length===0;
+  $("quizStartBtn").disabled = items.length<3;
+  $("homeModeNote").textContent = {hint:"絵→ヒント→答え",direct:"絵→答え",word:"季語→季節・意味"}[settings.order];
+  const cover = DATA.find(d=>d.id==="spring07") || DATA[0];
+  $("coverImg").src = cover.img;
+  $("coverCap").textContent = "桜（さくら）・春の季語";
+}
+/* 選択画面 */
+function buildSelect(){
+  const list = $("selList"); list.innerHTML = "";
+  for(const [key,label] of SEASONS){
+    const h = document.createElement("div"); h.className="seasongroup"; h.textContent = label; list.appendChild(h);
+    const grid = document.createElement("div"); grid.className="selgrid"; list.appendChild(grid);
+    for(const d of DATA.filter(x=>x.season===key)){
+      const el = document.createElement("label"); el.className = "selitem" + (selected.has(d.id)?"":" off");
+      el.innerHTML = `<input type="checkbox" ${selected.has(d.id)?"checked":""}><img src="${d.img}" alt=""><span>${d.word}<br><span class="yomi">${d.yomi}</span></span>${d.general?'<span class="badge">一般的</span>':""}`;
+      el.querySelector("input").addEventListener("change", e=>{
+        e.target.checked ? selected.add(d.id) : selected.delete(d.id);
+        el.classList.toggle("off", !e.target.checked);
+        store.set("selected", [...selected]); refreshSelCount();
+      });
+      grid.appendChild(el);
+    }
+  }
+  refreshSelCount();
+}
+function refreshSelCount(){
+  $("selCount").textContent = `${selected.size} / ${DATA.length} 語`;
+  $("selStart").disabled = selected.size===0;
+  const gen = DATA.filter(d=>d.general).map(d=>d.id);
+  $("presetGeneral").classList.toggle("sel", selected.size===gen.length && gen.every(id=>selected.has(id)));
+  $("presetAll").classList.toggle("sel", selected.size===DATA.length);
+  $("presetNone").classList.toggle("sel", selected.size===0);
+}
+function preset(ids){ selected = new Set(ids); store.set("selected", [...selected]); buildSelect(); }
+$("presetGeneral").onclick = ()=>preset(DATA.filter(d=>d.general).map(d=>d.id));
+$("presetAll").onclick = ()=>preset(DATA.map(d=>d.id));
+$("presetNone").onclick = ()=>preset([]);
+$("openSelect").onclick = ()=>{ buildSelect(); show("select"); };
+$("selStart").onclick = ()=>{ refreshHome(); startCards(); };
+$("openSettings").onclick = ()=>{ syncSettings(); show("settings"); };
+document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>{ refreshHome(); show("home"); });
+function syncSettings(){
+  document.querySelectorAll("[data-set]").forEach(b=>{
+    b.classList.toggle("sel", String(settings[b.dataset.set])===b.dataset.val);
+  });
+}
+document.querySelectorAll("[data-set]").forEach(b=>b.onclick=()=>{
+  settings[b.dataset.set] = b.dataset.val; store.set("settings", settings); syncSettings(); refreshHome();
+});
+/* 読み上げ */
+function speak(text){
+  if(settings.voice!=="on" || !window.speechSynthesis) return Promise.resolve();
+  speechSynthesis.cancel();
+  return new Promise(res=>{
+    const u = new SpeechSynthesisUtterance(text); u.lang = "ja-JP"; u.rate = 0.92;
+    speaking = true;
+    u.onend = u.onerror = ()=>{ speaking = false; res(); };
+    speechSynthesis.speak(u);
+    setTimeout(()=>{ if(speaking){ speaking=false; res(); } }, 12000);
+  });
+}
+$("voiceBtn").onclick = ()=>{
+  settings.voice = settings.voice==="on" ? "off" : "on";
+  store.set("settings", settings); syncVoiceBtn();
+  if(settings.voice==="off" && window.speechSynthesis) speechSynthesis.cancel();
+};
+function syncVoiceBtn(){
+  $("voiceBtn").textContent = settings.voice==="on" ? "🔊" : "🔇";
+  $("voiceBtn").classList.toggle("off", settings.voice!=="on");
+}
+/* カード */
+function makeDeck(){
+  let items = selectedItems();
+  if(settings.shuffle==="shuffle"){
+    items = [...items];
+    for(let i=items.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [items[i],items[j]]=[items[j],items[i]]; }
+  }
+  return items;
+}
+function startCards(){
+  deck = makeDeck(); idx = 0; lastMode = "card";
+  if(!deck.length) return;
+  show("card"); renderCard();
+}
+function maxStage(){ return settings.order==="hint" ? 2 : 1; }
+function renderCard(){
+  stopAuto();
+  const d = deck[idx]; stage = 0;
+  $("progress").textContent = `${idx+1} / ${deck.length}`;
+  $("barfill").style.width = ((idx)/deck.length*100)+"%";
+  $("seasonLabel").textContent = "";
+  $("sceneImg").src = d.img;
+  $("prevBtn").disabled = idx===0;
+  syncVoiceBtn();
+  renderStage();
+}
+function hintText(d){
+  return `ヒント：${d.seasonLabel}の季語。読みは「${d.yomi[0]}」から始まる${d.yomi.length}音。傍題・関連語は「${d.related.split("・")[0]}」。`;
+}
+function renderStage(){
+  const d = deck[idx], ms = maxStage();
+  const wordFirst = settings.order==="word";
+  $("detailBtn").style.display = stage===ms ? "" : "none";
+  if(stage===0){
+    $("stageLabel").textContent = wordFirst ? "この季語は、何の季節？" : "この情景の季語は？";
+    $("hintBox").textContent = wordFirst ? `読みは「${d.yomi}」。季節と意味を思い出そう。` : "絵を見て、季語を思い出そう。タップでも進めます。";
+    $("answerWord").textContent = wordFirst ? d.word : "？？？";
+    $("answerWord").classList.remove("pop");
+    $("answerYomi").textContent = wordFirst ? d.yomi : "";
+    $("answerSeason").style.display = "none";
+    $("nextBtn").textContent = ms===2 ? "ヒントを見る" : "答えを見る";
+  } else if(stage===1 && ms===2){
+    $("stageLabel").textContent = "ヒント";
+    $("hintBox").textContent = hintText(d);
+    $("answerWord").textContent = "？？？";
+    $("answerYomi").textContent = "";
+    $("answerSeason").style.display = "none";
+    $("nextBtn").textContent = "答えを見る";
+  } else {
+    $("stageLabel").textContent = "答え";
+    $("hintBox").textContent = d.meaning;
+    $("answerWord").textContent = d.word;
+    $("answerWord").classList.remove("pop"); void $("answerWord").offsetWidth; $("answerWord").classList.add("pop");
+    $("answerYomi").textContent = d.yomi;
+    const s = $("answerSeason"); s.style.display = ""; s.textContent = d.seasonLabel + "の季語";
+    $("seasonLabel").textContent = d.seasonLabel;
+    $("barfill").style.width = ((idx+1)/deck.length*100)+"%";
+    $("nextBtn").textContent = idx===deck.length-1 ? "おわりへ" : "次へ";
+    speak(`${d.word}、${d.yomi}。${d.seasonLabel}の季語です。`).then(scheduleAuto);
+    return;
+  }
+  scheduleAuto();
+}
+function scheduleAuto(){
+  stopAuto();
+  const sec = parseInt(settings.auto, 10);
+  if(!sec) return;
+  autoTimer = setTimeout(()=>{ if(!speaking) advance(); else scheduleAuto(); }, sec*1000);
+}
+function stopAuto(){ if(autoTimer){ clearTimeout(autoTimer); autoTimer=null; } }
+function advance(){
+  if(stage < maxStage()){ stage++; renderStage(); }
+  else if(idx < deck.length-1){ idx++; renderCard(); }
+  else { $("endScore").textContent = `${deck.length}語を見ました`; show("end"); }
+}
+$("nextBtn").onclick = advance;
+$("sceneImg").onclick = advance;
+$("prevBtn").onclick = ()=>{ if(idx>0){ idx--; renderCard(); } };
+$("cardHome").onclick = ()=>{ refreshHome(); show("home"); };
+$("detailBtn").onclick = ()=>{
+  const d = deck[idx];
+  $("dWord").innerHTML = `${d.word}<span class="yomi">${d.yomi}</span>`;
+  $("dSeason").textContent = d.seasonLabel + "の季語";
+  $("dMeaning").textContent = d.meaning;
+  $("dRelated").textContent = d.related;
+  $("detailModal").classList.add("on");
+};
+$("detailClose").onclick = ()=>$("detailModal").classList.remove("on");
+$("detailModal").addEventListener("click", e=>{ if(e.target.id==="detailModal") e.target.classList.remove("on"); });
+/* 三択 */
+function startQuiz(){
+  quizDeck = makeDeck().slice(0, Math.min(10, selected.size));
+  qIdx = 0; qScore = 0; lastMode = "quiz";
+  show("quiz"); renderQuiz();
+}
+function pickChoices(d, type){
+  const pool = DATA.filter(x=>x.id!==d.id);
+  const shuffled = [...pool].sort(()=>Math.random()-0.5);
+  let wrong = [];
+  if(type==="season"){
+    wrong = SEASONS.map(s=>s[1]).filter(l=>l!==d.seasonLabel).sort(()=>Math.random()-0.5).slice(0,2);
+    return shuffleArr([d.seasonLabel, ...wrong]);
+  }
+  const key = type==="yomi" ? "yomi" : "word";
+  for(const x of shuffled){ if(x[key]!==d[key] && !wrong.includes(x[key])) wrong.push(x[key]); if(wrong.length===2) break; }
+  return shuffleArr([d[key], ...wrong]);
+}
+function shuffleArr(a){ return a.sort(()=>Math.random()-0.5); }
+function renderQuiz(){
+  const d = quizDeck[qIdx]; qAnswered = false;
+  let type = settings.quizType;
+  if(type==="mix") type = ["word","season","yomi"][Math.floor(Math.random()*3)];
+  document.querySelector(".qprogress").textContent = `${qIdx+1} / ${quizDeck.length}`;
+  document.querySelector(".qscore").textContent = `正解 ${qScore}`;
+  document.querySelector(".qbarfill").style.width = (qIdx/quizDeck.length*100)+"%";
+  $("quizImg").src = d.img;
+  $("quizFb").textContent = "";
+  $("quizNext").style.display = "none";
+  const q = {word:"この情景の季語はどれ？", season:`「${d.word}（${d.yomi}）」は、何の季節の季語？`, yomi:`「${d.word}」の読みはどれ？`}[type];
+  $("quizQ").textContent = q;
+  const correct = type==="season" ? d.seasonLabel : type==="yomi" ? d.yomi : d.word;
+  const box = $("choices"); box.innerHTML = "";
+  for(const c of pickChoices(d, type)){
+    const b = document.createElement("button"); b.className="choice"; b.textContent = c;
+    b.onclick = ()=>{
+      if(qAnswered) return; qAnswered = true;
+      const ok = c===correct;
+      if(ok) qScore++;
+      [...box.children].forEach(x=>{
+        x.disabled = true;
+        if(x.textContent===correct) x.classList.add("correct");
+        else if(x===b) x.classList.add("wrong");
+      });
+      document.querySelector(".qscore").textContent = `正解 ${qScore}`;
+      document.querySelector(".qbarfill").style.width = ((qIdx+1)/quizDeck.length*100)+"%";
+      $("quizFb").textContent = `${ok?"○ 正解！":"× 残念。"} ${d.word}（${d.yomi}）は${d.seasonLabel}の季語。${d.meaning}`;
+      $("quizNext").style.display = "";
+      $("quizNext").textContent = qIdx===quizDeck.length-1 ? "結果を見る" : "次へ";
+      speak(`${d.word}、${d.yomi}。${d.seasonLabel}の季語です。`);
+    };
+    box.appendChild(b);
+  }
+}
+$("quizNext").onclick = ()=>{
+  if(qIdx < quizDeck.length-1){ qIdx++; renderQuiz(); }
+  else { $("endScore").textContent = `${quizDeck.length}問中 ${qScore}問正解`; show("end"); }
+};
+$("quizHome").onclick = ()=>{ refreshHome(); show("home"); };
+$("startBtn").onclick = startCards;
+$("quizStartBtn").onclick = startQuiz;
+$("againBtn").onclick = ()=> lastMode==="quiz" ? startQuiz() : startCards();
+$("endHome").onclick = ()=>{ refreshHome(); show("home"); };
+addEventListener("keydown", e=>{
+  if($("detailModal").classList.contains("on")){ if(e.key==="Escape"||e.key==="Enter") $("detailModal").classList.remove("on"); return; }
+  if($("card").classList.contains("on")){
+    if(e.key===" "||e.key==="Enter"||e.key==="ArrowRight"){ e.preventDefault(); advance(); }
+    if(e.key==="ArrowLeft" && idx>0){ idx--; renderCard(); }
+  }
+});
+refreshHome(); syncSettings();
+</script>
+</body>
+</html>
