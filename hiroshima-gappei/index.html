@@ -4,7 +4,8 @@
 <!--
 UI契約（教育アプリUI/UX共通基盤v1.0適用）
 対象: 社会5・6年〜大人 / 1280x720固定ステージ・スマホ同倍率縮小 / 自走学習
-状態: 観察（主役=地図、主操作=再生と年スライダー、常時補助=市町村数・その年の合併、状況依存=市町村詳細、別画面=出典）
+状態: 観察（主役=地図、主操作=再生と合併ステップスライダー、常時補助=市町村数・いまの合併、状況依存=市町村詳細、別画面=出典）
+再生: 合併23件を日付順に1件ずつ（同月も順番に）。1件=際立つ1.5秒→溶ける1.5秒→余韻0.9秒。
 合併演出: 色で際立つ→境界が溶けて消える→名前が統合。位置ずれ・シェイクなし。
 データ範囲: 平成の大合併（2003-02-03〜2006-03-01、全23件）と国勢調査人口（1920〜2020）。公式出典のある範囲のみ。
 -->
@@ -21,7 +22,7 @@ h1{font-size:25px;letter-spacing:.02em}
 main{display:flex;gap:12px;padding:0 16px}
 #mapWrap{width:800px;height:512px;background:linear-gradient(180deg,#dceef7,#eaf6fb);border:2px solid #b9d2de;border-radius:14px;position:relative;overflow:hidden}
 #map{width:100%;height:100%}
-#map path{stroke:#ffffff;stroke-width:.0016;cursor:pointer;transition:fill .9s ease,stroke .9s ease,stroke-width .5s ease,opacity .6s ease}
+#map path{stroke:#ffffff;stroke-width:.0016;cursor:pointer;transition:fill 1.4s ease,stroke 1.4s ease,stroke-width .6s ease,opacity .6s ease}
 #map path:hover{stroke:#24333d;stroke-width:.003}
 #map path.merging{stroke:#e63946;stroke-width:.006;filter:brightness(1.25) saturate(1.6) drop-shadow(0 0 .012px #e63946)}
 #map path.merged-in{stroke:rgba(255,255,255,0)}
@@ -38,6 +39,10 @@ main{display:flex;gap:12px;padding:0 16px}
 #eventPanel h2,#graphPanel h2{font-size:16px;margin-bottom:6px}
 #eventList{font-size:13.5px;line-height:1.5}
 #eventList .ev{margin-bottom:7px}
+#eventList .ev.now{border:2px solid #e8a49c;background:#fff5f3;border-radius:12px;padding:9px 11px;font-size:15px;line-height:1.55}
+#eventList .ev.done{border-color:#9fc3d4;background:#eef6fa}
+#eventList .nextEv{color:#5a6d78;font-size:13px;margin-top:8px;line-height:1.5}
+#speedBtn{height:52px;padding:0 16px;border-radius:999px;border:2px solid #7fa8ba;background:#fff;font-size:15px;font-weight:800;cursor:pointer;color:#33505e;white-space:nowrap}
 #eventList .date{font-weight:800;color:#b03a2e}
 .chip{display:inline-block;background:#fdecea;border:1.5px solid #e8a49c;border-radius:999px;padding:0 8px;margin:1px 2px;font-weight:700;transition:all .8s ease}
 .chip.united{background:#2e7da6;border-color:#2e7da6;color:#fff}
@@ -93,11 +98,12 @@ button:focus-visible,input:focus-visible{outline:3px solid #f2b705;outline-offse
 <footer>
   <div class="controls">
     <button id="playBtn">▶ 再生</button>
-    <button class="stepBtn" id="prevBtn" aria-label="前の合併へ">⏮</button>
-    <input type="range" id="slider" min="0" max="85" step="1" value="0" aria-label="年月">
-    <button class="stepBtn" id="nextBtn" aria-label="次の合併へ">⏭</button>
+    <button class="stepBtn" id="prevBtn" aria-label="1件もどる">⏮</button>
+    <input type="range" id="slider" min="0" max="23" step="1" value="0" aria-label="合併の順番（0は合併前、1から23が合併の件数）">
+    <button class="stepBtn" id="nextBtn" aria-label="1件すすむ">⏭</button>
+    <button id="speedBtn" aria-label="再生の速さ">速さ：ゆっくり</button>
   </div>
-  <div class="ticks"><span style="left:150px">1999年</span><span style="left:696px">2003年</span><span style="left:832px">2004年</span><span style="left:968px">2005年</span><span style="left:1104px">2006年</span></div>
+  <div class="ticks"><span style="left:214px;transform:none">合併前</span><span style="left:292px">2003年</span><span style="left:404px">2004年</span><span style="left:707px">2005年</span><span style="left:1048px">2006年</span></div>
   <div class="footRow"><span>境界：国土数値情報 行政区域データ（2000年10月1日時点）。合併した地域は色がそろい、境目が消えます。</span><button id="srcBtn">出典・データの範囲</button></div>
 </footer>
 </div>
@@ -184,76 +190,122 @@ const ring=document.createElementNS(NS,"circle");
 ring.setAttribute("cx",mitsugi.cx);ring.setAttribute("cy",mitsugi.cy);ring.setAttribute("r",".055");
 ring.setAttribute("class","focusRing");svg.appendChild(ring);
 
-// timeline: months from 1999-04 (0) to 2006-06 (86) -> slider 0..85 = 1999-04..2006-05
-function monthDate(idx){const y=1999+Math.floor((3+idx)/12),m=(3+idx)%12+1;return[y,m];}
-function dateStr(idx){const[y,m]=monthDate(idx);return y+"-"+String(m).padStart(2,"0")+"-01";}
-let curIdx=0,playing=false,timer=null,view="all";
-function countAt(ds){let c=86;COUNT.forEach(([d,n])=>{if(ds>=d+"-01")c=n;});return c;}
-function applyState(idx,animateEvents){
-  const ds=dateStr(idx);const[y,m]=monthDate(idx);
-  $("#yearLabel").textContent=y+"年"+m+"月";
-  $("#countLabel").textContent=countAt(ds)+"市町村";
+// timeline: 合併23件を日付順に1件ずつ。curStep=合併済みの件数(0..23)。
+// 同じ月の合併も順番に1件ずつ再生し、同時に動かさない。
+let curStep=0,playing=false,view="all";
+let phase="idle",phaseEvent=-1,singleStep=false,timer=null,phaseEndsAt=0,phaseRemain=0,phaseCb=null;
+let speedFactor=1; // ゆっくり=1 / ふつう=0.6
+const T_HIGHLIGHT=1500,T_MERGE=1500,T_HOLD=900;
+function evDate(e){const[y,m,d]=e[0].split("-").map(Number);return{y,m,d};}
+function countAfter(n){let c=86;for(let i=0;i<n;i++)c-=EVENTS[i][3].length-1;return c;}
+function curDateLabel(highlight){
+  if(highlight!=null){const{y,m}=evDate(EVENTS[highlight]);return y+"年"+m+"月";}
+  if(curStep===0)return"1999年4月";
+  const{y,m}=evDate(EVENTS[curStep-1]);return y+"年"+m+"月";}
+function eventCard(i,mode){ // mode: "before"(これから) / "done"(合併した)
+  const e=EVENTS[i],{y,m,d}=evDate(e);
+  const chips=e[3].map(n=>`<span class="chip${mode==="done"?" united":""}">${n.replace("双三郡","").replace("神石郡","")}</span>`).join("");
+  const head=mode==="before"?`${y}年${m}月${d}日に合併します`:`${y}年${m}月${d}日に合併しました`;
+  return `<div class="ev now${mode==="done"?" done":""}"><span class="date">${head}</span>（${e[2]}合併）<br>${chips}<br><span class="arrow">→ ${e[1]}</span></div>`;}
+function applyStep(opts={}){
+  const highlight=opts.highlight!=null?opts.highlight:null;
+  $("#yearLabel").textContent=curDateLabel(highlight);
+  $("#countLabel").textContent=countAfter(curStep)+"市町村";
+  $("#slider").value=curStep;
   UNITS.forEach(u=>{const p=pathEls[u.code];
-    const merged=!u.join||ds>u.join;
-    p.style.fill=merged?u.colorMerged:u.colorBefore;
-    p.classList.toggle("merged-in",merged&&!!u.join);
+    const merged=u.eventIdx>=0&&u.eventIdx<curStep;
+    const hostOnly=u.eventIdx<0;
+    p.style.fill=(merged||hostOnly)?u.colorMerged:u.colorBefore;
+    p.classList.toggle("merged-in",merged);
     p.classList.remove("merging");});
-  // labels: show final name only after its merger completed (or always for non-merger)
   Object.entries(labelEls).forEach(([name,t])=>{
-    const evs=EVENTS.filter(e=>e[1]===name);
-    const existed=UNITS.some(u=>u.key===name);const done=existed||!evs.length||ds>evs[0][0];
-    t.style.opacity=done?1:.25;});
-  const mMerged=ds>"2005-03-28";
+    const first=EVENTS.findIndex(e=>e[1]===name);
+    const existed=UNITS.some(u=>u.key===name);
+    t.style.opacity=(existed||first<0||first<curStep)?1:.25;});
+  const mMerged=EVENTS.findIndex(e=>e[3].includes("御調町"))<curStep;
   mLabel.textContent=mMerged?"尾道市御調町":"御調町";
-  mLabel.style.opacity=view==="onomichi"||!mMerged?1:.0;
-  // events near current date (within previous 12 months, latest first, max 3)
-  const past=EVENTS.map((e,i)=>[e,i]).filter(([e])=>e[0]<ds||e[0].slice(0,7)===ds.slice(0,7));
-  const recent=past.slice(-3).reverse();
-  $("#eventTitle").textContent=recent.length?"このころの合併":"このころの合併";
-  $("#eventList").innerHTML=recent.length?recent.map(([e])=>{
-    const chips=e[3].map(n=>`<span class="chip united">${n.replace("双三郡","").replace("神石郡","")}</span>`).join("");
-    return `<div class="ev"><span class="date">${e[0].replace(/-/g,"/")}</span> ${e[2]}合併<br>${chips} <span class="arrow">→ ${e[1]}</span></div>`;}).join("")
-    :`<div class="ev">まだ合併は始まっていません。<br>86市町村（13市・67町・6村）がありました。<br><br>▶ 再生を押すと、2003年から合併が進みます。</div>`;
+  mLabel.style.opacity=view==="onomichi"||!mMerged?1:0;
+  // 右パネル：いまの1件だけを大きく、次を小さく予告
+  let html="";
+  if(highlight!=null){
+    $("#eventTitle").textContent=`合併 ${highlight+1} / 23`;
+    html=eventCard(highlight,"before")+`<div class="nextEv">赤く光っている市町村が、ひとつにまとまります。</div>`;
+  }else if(curStep===0){
+    $("#eventTitle").textContent="合併のまえ";
+    html=`<div class="ev">まだ合併は始まっていません。<br>86市町村（13市・67町・6村）がありました。<br><br>▶ 再生を押すと、2003年から合併を1件ずつ順番に見られます。</div>`;
+  }else{
+    $("#eventTitle").textContent=`合併 ${curStep} / 23`;
+    html=eventCard(curStep-1,"done");
+    if(curStep<23){const e=EVENTS[curStep],{y,m,d}=evDate(e);
+      html+=`<div class="nextEv">つぎ：${y}年${m}月${d}日 ${e[3].map(n=>n.replace("双三郡","").replace("神石郡","")).join("・")} → ${e[1]}</div>`;}
+    else html+=`<div class="nextEv">23市町になりました。これで平成の大合併は終わりです。</div>`;
+  }
+  $("#eventList").innerHTML=html;
   drawGraph();
-  if(animateEvents)animateEvents.forEach(i=>highlightEvent(i));
 }
-function highlightEvent(i){
-  const e=EVENTS[i];if(!e)return;
-  e[3].forEach(n=>{const us=n==="広島市"?hiroshimaUnits:[unitByKey[n]];
-    us.forEach(u=>{if(u)pathEls[u.code].classList.add("merging");});});
-  if(e[3].includes("御調町")){ring.classList.remove("on");void ring.getBBox;ring.classList.add("on");}
-  setTimeout(()=>{e[3].forEach(n=>{const us=n==="広島市"?hiroshimaUnits:[unitByKey[n]];
-    us.forEach(u=>{if(u)pathEls[u.code].classList.remove("merging");});});},1600);
+function markMerging(i,on){
+  EVENTS[i][3].forEach(n=>{const us=n==="広島市"?hiroshimaUnits:[unitByKey[n]];
+    us.forEach(u=>{if(u)pathEls[u.code].classList.toggle("merging",on);});});
+  if(on&&EVENTS[i][3].includes("御調町")){ring.classList.remove("on");void ring.getBBox;ring.classList.add("on");}}
+function schedule(ms,cb){
+  phaseCb=cb;phaseRemain=ms*speedFactor;phaseEndsAt=performance.now()+phaseRemain;
+  clearTimeout(timer);timer=setTimeout(()=>{phaseCb=null;cb();},phaseRemain);}
+function startNext(){
+  if(curStep>=23){finishPlay();return;}
+  phase="highlight";phaseEvent=curStep;
+  applyStep({highlight:phaseEvent});markMerging(phaseEvent,true);
+  schedule(T_HIGHLIGHT,()=>{
+    phase="merge";curStep=phaseEvent+1;
+    applyStep();markMerging(phaseEvent,true);
+    schedule(T_MERGE,()=>{
+      phase="hold";markMerging(phaseEvent,false);applyStep();
+      schedule(T_HOLD,()=>{
+        phase="idle";phaseEvent=-1;
+        if(singleStep){singleStep=false;finishPlay();}
+        else if(playing)startNext();
+      });});});
 }
-let mergeTimer=null;
-function setIdx(idx,fromPlay){
-  idx=Math.max(0,Math.min(85,idx));
-  const prev=dateStr(curIdx),next=dateStr(idx);
-  const crossed=EVENTS.map((e,i)=>i).filter(i=>EVENTS[i][0]>prev&&EVENTS[i][0]<=next);
-  curIdx=idx;$("#slider").value=idx;
-  clearTimeout(mergeTimer);
-  if(crossed.length){
-    // 1) 合併する市町村を色と太い境界で際立たせる（まだ合併前の色）
-    applyState(Math.max(0,idx-1));
-    $("#yearLabel").textContent=monthDate(idx)[0]+"年"+monthDate(idx)[1]+"月";
-    crossed.forEach(i=>highlightEvent(i));
-    // 2) 境界が溶けて色がそろい、一つにまとまる
-    mergeTimer=setTimeout(()=>applyState(idx),780);
-  }else applyState(idx);
-}
-$("#slider").addEventListener("input",e=>{stopPlay();setIdx(+e.target.value);});
-function stopPlay(){playing=false;clearInterval(timer);$("#playBtn").textContent="▶ 再生";}
+function finishPlay(){playing=false;phase="idle";phaseEvent=-1;singleStep=false;
+  clearTimeout(timer);phaseCb=null;$("#playBtn").textContent="▶ 再生";}
+function pausePlay(){ // 途中の相を保ったまま止める（再開で続きから）
+  playing=false;clearTimeout(timer);
+  if(phaseCb)phaseRemain=Math.max(0,phaseEndsAt-performance.now());
+  $("#playBtn").textContent="▶ 再生";}
+function settle(){ // 手動操作の前に、アニメーションを現在の相の終わり状態へそろえる
+  clearTimeout(timer);phaseCb=null;
+  if(phase==="merge"||phase==="hold"){/* curStepは合併済み */}
+  phase="idle";phaseEvent=-1;singleStep=false;playing=false;
+  $("#playBtn").textContent="▶ 再生";applyStep();}
 $("#playBtn").addEventListener("click",()=>{
-  if(playing){stopPlay();return;}
-  if(curIdx>=85)setIdx(0);
-  playing=true;$("#playBtn").textContent="⏸ 一時停止";
-  timer=setInterval(()=>{if(curIdx>=85){stopPlay();return;}setIdx(curIdx+1,true);},420);});
-const eventIdxs=EVENTS.map(e=>{const[y,m]=e[0].split("-").map(Number);return (y-1999)*12+(m-4)+1;});
-$("#nextBtn").addEventListener("click",()=>{stopPlay();const n=eventIdxs.find(i=>i>curIdx);setIdx(n===undefined?85:n);});
-$("#prevBtn").addEventListener("click",()=>{stopPlay();const p=[...eventIdxs].reverse().find(i=>i<curIdx);setIdx(p===undefined?0:p);});
+  if(playing){pausePlay();return;}
+  if(phase==="idle"&&curStep>=23){curStep=0;applyStep();}
+  playing=true;singleStep=false;$("#playBtn").textContent="⏸ 一時停止";
+  if(phaseCb){ // 一時停止からの再開
+    const cb=phaseCb;phaseEndsAt=performance.now()+phaseRemain;
+    timer=setTimeout(()=>{phaseCb=null;cb();},phaseRemain);
+  }else startNext();
+});
+$("#nextBtn").addEventListener("click",()=>{
+  settle();if(curStep>=23)return;
+  playing=true;singleStep=true;$("#playBtn").textContent="⏸ 一時停止";startNext();});
+$("#prevBtn").addEventListener("click",()=>{
+  settle();if(curStep<=0)return;
+  const i=curStep-1;phase="highlight";phaseEvent=i;
+  applyStep();markMerging(i,true);
+  $("#eventTitle").textContent=`合併 ${i+1} / 23`;
+  $("#eventList").innerHTML=eventCard(i,"done")+`<div class="nextEv">この合併の前にもどります。</div>`;
+  schedule(1100,()=>{curStep=i;phase="idle";phaseEvent=-1;applyStep();});
+});
+$("#slider").addEventListener("input",e=>{
+  clearTimeout(timer);phaseCb=null;phase="idle";phaseEvent=-1;singleStep=false;
+  playing=false;$("#playBtn").textContent="▶ 再生";
+  curStep=+e.target.value;applyStep();});
+$("#speedBtn").addEventListener("click",()=>{
+  speedFactor=speedFactor===1?0.6:1;
+  $("#speedBtn").textContent=speedFactor===1?"速さ：ゆっくり":"速さ：ふつう";});
 document.addEventListener("keydown",e=>{
-  if(e.key==="ArrowRight"){stopPlay();setIdx(curIdx+1);}
-  if(e.key==="ArrowLeft"){stopPlay();setIdx(curIdx-1);}
+  if(e.key==="ArrowRight")$("#nextBtn").click();
+  if(e.key==="ArrowLeft")$("#prevBtn").click();
   if(e.key===" "){e.preventDefault();$("#playBtn").click();}});
 // view zoom (viewBox animation, no position shake)
 const VB={all:[108.60,-35.16,1.62,1.16],onomichi:[109.44,-34.68,.56,.42]};
@@ -272,12 +324,12 @@ $("#viewAll").addEventListener("click",()=>setView("all"));
 $("#viewOnomichi").addEventListener("click",()=>setView("onomichi"));
 // detail
 function showDetail(u){
-  const ds=dateStr(curIdx);
+  const ds=curStep===0?"1999-04-01":EVENTS[curStep-1][0];
   let body="";
   if(u.ward)body=`広島市の区です。広島市は2005年4月25日に湯来町を編入しました。`;
   else if(u.join){const e=EVENTS[u.eventIdx];
     body=`${u.county?u.county+"の":""}旧市町村です。${e[0].replace(/-/g,"年").replace(/年(\d\d)$/,"月$1日")}に${e[2]}合併で<b>${e[1]}</b>になりました。`+
-      (ds<=u.join?"<br>（今の表示では、まだ合併前です）":"");
+      (u.eventIdx>=curStep?"<br>（今の表示では、まだ合併前です）":"");
     if(u.name==="御調町")body+=`<br>1955年2月1日に7か村が合併して御調町ができました。今は尾道市御調町です。人口は1947年の13,709人から2020年の6,426人へ減っています（国勢調査・旧町域）。`;
   }else body=`平成の大合併では合併しなかった市町です。今も${u.final}のままです。`;
   $("#dTitle").textContent=(u.county&&!u.ward?u.county:"")+u.name;
@@ -299,7 +351,8 @@ function drawGraph(){
     let dpath=`M${X(1999.25)},${Y(86)}`;
     pts.forEach(([x,y],i)=>{if(i)dpath+=` L${X(x)},${Y(pts[i-1][1])} L${X(x)},${Y(y)}`;});
     s+=`<path d="${dpath}" fill="none" stroke="#e63946" stroke-width="3"/>`;
-    const[y,m]=monthDate(curIdx),cx=X(y+(m-1)/12),cy=Y(countAt(dateStr(curIdx)));
+    const cur=curStep===0?[1999,4]:EVENTS[curStep-1][0].split("-").map(Number);
+    const cx=X(cur[0]+(cur[1]-1)/12),cy=Y(countAfter(curStep));
     s+=`<circle cx="${cx}" cy="${cy}" r="6" fill="#e63946" stroke="#fff" stroke-width="2"/>`;
     [1999,2001,2003,2005,2006].forEach(v=>{s+=`<text x="${X(v)}" y="${H-6}" font-size="11" text-anchor="middle" fill="#5a6d78">${v}年</text>`;});
     $("#graphNote").textContent="86市町村（1999年）→ 23市町（2006年）。73%減り、全国でも特に合併が進んだ県です（広島県資料）。";
@@ -322,7 +375,7 @@ function drawGraph(){
 }
 $("#srcBtn").addEventListener("click",()=>$("#srcDlg").showModal());
 $("#srcClose").addEventListener("click",()=>$("#srcDlg").close());
-applyState(0);
+applyStep();
 // stage fit
 function fit(){const vv=window.visualViewport;const w=vv?vv.width:innerWidth,h=vv?vv.height:innerHeight;
   const sc=Math.min(w/1280,h/720);
