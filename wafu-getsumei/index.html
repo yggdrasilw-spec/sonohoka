@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>和風月名マスター ― むきやうさみふはながしし</title>
+<!-- UI契約（教育アプリUI/UX共通基盤v1.0適用）
+対象: 小4〜6年〜大人 / Chromebook 1280x720固定ステージ・スマホ同倍率縮小 / 自走学習
+状態: 表紙(主役=題名と覚え方,主操作=モード選択,常時補助=設定入口)
+おぼえる(主役=12か月の絵と名前,主操作=カードを押して詳細,補助=覚え方・読み上げ・旧暦の説明,帰路=目次へ)
+フラッシュ(主役=情景絵,主操作=段階を進める(ヒント/答え/次へ),常時補助=目次・進捗・読み上げ切替,詳細は答え表示後)
+三択(主役=問題と選択肢,主操作=選択肢を選ぶ,状況依存=正誤と解説,終了でスコア)
+設定(低頻度管理=表示の順番・順序・自動送り・読み上げ,帰路=もどる)
+主操作の位置は段階が進んでも動かさない。シェイクなし、正解は膨らみ+光。読み上げは答え表示時のみ。 -->
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#1d1a16;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;color:#2b2118}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#stage{width:1280px;height:720px;flex:0 0 auto;position:absolute;left:50%;top:50%;overflow:hidden;background:linear-gradient(160deg,#fdf6e3,#f9eeda 55%,#f3e2c2);transform-origin:center}
+.screen{position:absolute;inset:0;display:none;flex-direction:column;padding:24px 48px}
+.screen.on{display:flex}
+h1{font-size:48px;letter-spacing:.05em;color:#3a2a18}
+h1 .sub{display:inline;font-size:22px;font-weight:600;color:#8a6d3b;margin-left:18px;letter-spacing:.14em}
+.lead{font-size:23px;line-height:1.7;color:#4a3823;font-weight:700}
+.topbar{display:flex;align-items:center;gap:14px}
+.topbtn{background:#fffdf6;border:3px solid #e3cf9f;border-radius:14px;padding:9px 20px;font-size:20px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630}
+.topbtn.off{opacity:.45;filter:grayscale(1)}
+#progress,#qProgress{font-size:23px;font-weight:800;color:#6b543a}
+#bar,#qBar{height:10px;background:#e8d9b8;border-radius:5px;margin-top:12px;overflow:hidden}
+#barfill,#qBarfill{height:100%;width:0;background:#2e6f8e;border-radius:5px;transition:width .3s}
+.note{margin-top:14px;font-size:17px;line-height:1.6;color:#8a6d3b}
+.mainbtn{background:#c0392b;color:#fff;border:none;border-radius:20px;padding:18px 64px;font-size:34px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 8px 20px rgba(150,40,25,.35)}
+.subbtn{background:#fffdf6;border:3px solid #e3cf9f;border-radius:18px;padding:16px 28px;font-size:24px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630}
+/* 表紙 */
+#homeMain{flex:1;display:flex;gap:40px;align-items:center;min-height:0}
+#coverArt{flex:0 0 420px}
+#coverArt img{width:420px;height:420px;object-fit:cover;border-radius:26px;border:4px solid #e3cf9f;box-shadow:0 10px 28px rgba(90,60,20,.25);background:#fff}
+#coverCap{margin-top:10px;font-size:18px;color:#8a6d3b;font-weight:700;text-align:center}
+#homeInfo{flex:1;min-width:0}
+.mnemonic{margin-top:20px;background:#fffdf6;border:3px solid #e3cf9f;border-radius:20px;padding:18px 24px}
+.mnemonic .cap{font-size:18px;font-weight:800;color:#8e1f47;letter-spacing:.1em}
+.mnemonic .phrase{font-size:40px;font-weight:800;color:#3a2a18;letter-spacing:.06em;margin-top:4px}
+.mnemonic .kana{font-size:26px;font-weight:800;color:#2e6f8e;letter-spacing:.28em;margin-top:2px}
+.modegrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:26px}
+.modecard{background:#fffdf6;border:3px solid #e3cf9f;border-radius:20px;padding:20px 16px;font-family:inherit;cursor:pointer;text-align:center;color:#5a4630}
+.modecard .icon{font-size:40px}
+.modecard .label{font-size:26px;font-weight:800;color:#3a2a18;margin-top:6px}
+.modecard .desc{font-size:16px;font-weight:700;color:#8a6d3b;margin-top:6px;line-height:1.5}
+.homerow{display:flex;gap:16px;margin-top:20px;align-items:center}
+/* おぼえる */
+#learnHead{display:flex;align-items:center;gap:14px}
+#learnHead h1{font-size:38px}
+#mnemoStrip{margin-top:14px;background:#fffdf6;border:3px solid #e3cf9f;border-radius:18px;padding:12px 20px;display:flex;align-items:center;gap:18px}
+#mnemoStrip .phrase{font-size:30px;font-weight:800;color:#3a2a18;white-space:nowrap}
+#mnemoChips{display:flex;gap:6px;flex:1}
+.chip{flex:1;text-align:center;background:#fdf6e3;border:2px solid #e3cf9f;border-radius:12px;padding:6px 0 5px;cursor:pointer;font-family:inherit}
+.chip .k{font-size:24px;font-weight:800;color:#c0392b;line-height:1.1}
+.chip .m{font-size:14px;font-weight:800;color:#6b543a}
+#monthGrid{flex:1;display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:1fr 1fr;gap:12px;margin-top:14px;min-height:0}
+.monthcard{background:#fffdf6;border:3px solid #e3cf9f;border-radius:18px;padding:10px;font-family:inherit;cursor:pointer;text-align:center;color:#5a4630;display:flex;flex-direction:column;align-items:center}
+.monthcard img{width:100%;height:112px;object-fit:cover;border-radius:12px;background:#fff}
+.monthcard .num{font-size:16px;font-weight:800;color:#2e6f8e;margin-top:8px}
+.monthcard .name{font-size:27px;font-weight:800;color:#3a2a18;line-height:1.15}
+.monthcard .read{font-size:17px;font-weight:700;color:#8a6d3b}
+/* 設定 */
+.selhead{display:flex;align-items:center;gap:14px}
+.selhead h1{font-size:38px}
+.setrow{display:flex;gap:12px;margin-top:22px;align-items:center}
+.setrow .mlabel{font-size:22px;font-weight:800;color:#6b543a;flex:0 0 auto;width:220px}
+.setbtn{flex:1;background:#fffdf6;border:3px solid #e3cf9f;border-radius:16px;padding:15px 8px;font-size:22px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630}
+.setbtn.sel{border-color:#2e6f8e;background:#e8f3f8;color:#1d4e63;box-shadow:0 0 0 4px rgba(46,111,142,.18)}
+/* カード */
+#cardMain{flex:1;display:flex;gap:36px;align-items:center;min-height:0;padding-top:8px}
+#sceneImg{flex:0 0 500px;width:500px;height:500px;object-fit:cover;border-radius:26px;border:4px solid #e3cf9f;box-shadow:0 10px 28px rgba(90,60,20,.22);background:#fff;cursor:pointer}
+#cardSide{flex:1;display:flex;flex-direction:column;height:500px;min-width:0}
+#stageLabel{font-size:20px;font-weight:800;color:#8a6d3b;letter-spacing:.1em}
+#hintBox{min-height:118px;margin-top:10px}
+#hintBig{font-size:64px;font-weight:800;color:#3a2a18;letter-spacing:.08em;line-height:1.2}
+#hintSmall{font-size:30px;font-weight:800;color:#2e6f8e;margin-top:6px}
+#question{font-size:30px;font-weight:800;color:#4a3823;line-height:1.5}
+#answerBox{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0}
+#answerMonth{font-size:34px;font-weight:800;color:#6b543a}
+#answerName{font-size:76px;font-weight:800;color:#c0392b;line-height:1.2;margin-top:4px}
+#answerName.pop{animation:pop .45s ease}
+@keyframes pop{0%{transform:scale(.92);text-shadow:none}55%{transform:scale(1.04);text-shadow:0 0 26px rgba(192,57,43,.5)}100%{transform:scale(1)}}
+#answerRead{font-size:30px;font-weight:800;color:#2e6f8e;margin-top:8px}
+.hidden{visibility:hidden}
+#cardBtns{display:flex;gap:14px;align-items:center;margin-top:14px}
+#mainBtn{flex:1;background:#c0392b;color:#fff;border:none;border-radius:20px;padding:18px 20px;font-size:32px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 8px 20px rgba(150,40,25,.35)}
+#prevBtn,#detailBtn{background:#fffdf6;border:3px solid #e3cf9f;border-radius:18px;padding:16px 26px;font-size:23px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630}
+#detailBtn:disabled,#prevBtn:disabled{opacity:.4;cursor:default}
+/* 三択 */
+#quizMain{flex:1;display:flex;gap:36px;align-items:center;min-height:0;padding-top:8px}
+#qImg{flex:0 0 440px;width:440px;height:440px;object-fit:cover;border-radius:26px;border:4px solid #e3cf9f;box-shadow:0 10px 28px rgba(90,60,20,.22);background:#fff}
+#qSide{flex:1;display:flex;flex-direction:column;min-width:0}
+#qText{font-size:36px;font-weight:800;color:#3a2a18;line-height:1.5;min-height:108px}
+#qChoices{display:flex;flex-direction:column;gap:14px;margin-top:10px}
+.choice{background:#fffdf6;border:3px solid #e3cf9f;border-radius:18px;padding:18px 28px;font-size:32px;font-weight:800;font-family:inherit;cursor:pointer;color:#3a2a18;text-align:left}
+.choice:disabled{cursor:default}
+.choice.correct{border-color:#2e8e4e;background:#e9f7ee;color:#1d5c33;animation:pop .45s ease}
+.choice.wrong{border-color:#c0392b;background:#fdeeea;color:#8e2a1f;opacity:.75}
+#qFeedback{min-height:86px;margin-top:16px;font-size:24px;font-weight:700;line-height:1.55;color:#4a3823}
+#qNextBtn{align-self:flex-end;background:#c0392b;color:#fff;border:none;border-radius:18px;padding:16px 56px;font-size:28px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 8px 20px rgba(150,40,25,.35)}
+#qNextBtn:disabled{opacity:.35;cursor:default;box-shadow:none}
+/* 詳細 */
+#detailPanel{position:absolute;inset:0;background:rgba(43,33,24,.45);display:none;align-items:center;justify-content:center;z-index:5}
+#detailPanel.on{display:flex}
+#detailCard{width:860px;max-height:640px;overflow-y:auto;background:#fffdf6;border:4px solid #e3cf9f;border-radius:26px;padding:34px 44px;box-shadow:0 18px 44px rgba(60,40,10,.35)}
+#detailCard h2{font-size:48px;color:#3a2a18}
+#detailCard h2 .read{font-size:26px;color:#8a6d3b;margin-left:14px}
+.dlabel{font-size:19px;font-weight:800;color:#8e1f47;margin-top:20px;letter-spacing:.08em}
+.dtext{font-size:24px;line-height:1.65;color:#4a3823;margin-top:4px}
+#detailClose{margin-top:28px;background:#c0392b;color:#fff;border:none;border-radius:16px;padding:14px 52px;font-size:26px;font-weight:800;font-family:inherit;cursor:pointer}
+/* 終了 */
+#endMain{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+#endMain .big{font-size:56px;font-weight:800;color:#3a2a18}
+#endScore{font-size:28px;font-weight:800;color:#6b543a;text-align:center;line-height:1.7}
+.startrow{display:flex;gap:16px;align-items:center}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+
+<section class="screen on" id="scrHome">
+  <h1>和風月名マスター<span class="sub">むきやうさみふはながしし</span></h1>
+  <div id="homeMain">
+    <div id="coverArt"><img src="images/m09.webp" alt="長月の情景"><div id="coverCap">長月（ながつき）――夜が長くなる秋の月</div></div>
+    <div id="homeInfo">
+      <p class="lead">1月から12月までの、昔の月の名前を覚えよう。</p>
+      <div class="mnemonic">
+        <div class="cap">覚え方</div>
+        <div class="phrase">無興三味　婦鼻が獅子</div>
+        <div class="kana">むきやうさみふはながしし</div>
+      </div>
+      <div class="modegrid">
+        <button class="modecard" id="toLearnBtn"><div class="icon">🌙</div><div class="label">おぼえる</div><div class="desc">12か月の絵と名前、由来を見よう</div></button>
+        <button class="modecard" id="toFlashBtn"><div class="icon">🃏</div><div class="label">フラッシュカード</div><div class="desc">情景の絵 → ヒント → 答え</div></button>
+        <button class="modecard" id="toQuizBtn"><div class="icon">❓</div><div class="label">三択クイズ</div><div class="desc">12問で覚えたかチェック</div></button>
+      </div>
+      <div class="homerow"><button class="subbtn" id="toSettingsBtn">⚙ 設定</button></div>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="scrLearn">
+  <div id="learnHead">
+    <button class="topbtn" data-home>目次へ</button>
+    <h1>おぼえる</h1>
+    <button class="topbtn" id="readAllBtn">🔊 順に読み上げ</button>
+  </div>
+  <div id="mnemoStrip">
+    <div class="phrase">無興三味　婦鼻が獅子</div>
+    <div id="mnemoChips"></div>
+  </div>
+  <div id="monthGrid"></div>
+  <p class="note">和風月名は旧暦の月の名前で、今の暦より1か月ほど遅れて進みます（例：「水無月」は今の6月下旬〜8月ごろ）。季節の感じが少しずれるのはそのためです。由来には諸説あるものを含みます。</p>
+</section>
+
+<section class="screen" id="scrSettings">
+  <div class="selhead"><button class="topbtn" data-home>← もどる</button><h1>設定</h1></div>
+  <div class="setrow"><div class="mlabel">表示の順番</div>
+    <button class="setbtn" data-set="flow" data-val="step">絵 → ヒント → 答え</button>
+    <button class="setbtn" data-set="flow" data-val="direct">絵 → 答え</button>
+  </div>
+  <div class="setrow"><div class="mlabel">ヒントの種類</div>
+    <button class="setbtn" data-set="hint" data-val="month">何月か</button>
+    <button class="setbtn" data-set="hint" data-val="kana">最初の音</button>
+    <button class="setbtn" data-set="hint" data-val="both">何月か＋最初の音</button>
+  </div>
+  <div class="setrow"><div class="mlabel">月の順番</div>
+    <button class="setbtn" data-set="order" data-val="seq">1月から順に</button>
+    <button class="setbtn" data-set="order" data-val="shuffle">シャッフル</button>
+  </div>
+  <div class="setrow"><div class="mlabel">自動送り</div>
+    <button class="setbtn" data-set="auto" data-val="0">しない</button>
+    <button class="setbtn" data-set="auto" data-val="3">3秒</button>
+    <button class="setbtn" data-set="auto" data-val="5">5秒</button>
+    <button class="setbtn" data-set="auto" data-val="8">8秒</button>
+  </div>
+  <div class="setrow"><div class="mlabel">読み上げ（答え）</div>
+    <button class="setbtn" data-set="sound" data-val="1">🔊 あり</button>
+    <button class="setbtn" data-set="sound" data-val="0">🔇 なし</button>
+  </div>
+  <p class="note">自動送りは、読み上げが終わってから次へ進みます。設定はこの端末に保存されます。</p>
+</section>
+
+<section class="screen" id="scrCard">
+  <div class="topbar">
+    <button class="topbtn" data-home>目次へ</button>
+    <span id="progress"></span>
+    <button class="topbtn" id="soundBtn">🔊</button>
+  </div>
+  <div id="bar"><div id="barfill"></div></div>
+  <div id="cardMain">
+    <img id="sceneImg" alt="情景の絵">
+    <div id="cardSide">
+      <div id="stageLabel"></div>
+      <div id="hintBox">
+        <div id="hintBig"></div>
+        <div id="hintSmall"></div>
+      </div>
+      <div id="question">この情景は、何月の和風月名でしょう？</div>
+      <div id="answerBox">
+        <div id="answerMonth"></div>
+        <div id="answerName"></div>
+        <div id="answerRead"></div>
+      </div>
+      <div id="cardBtns">
+        <button id="prevBtn">← 前へ</button>
+        <button id="detailBtn">くわしく</button>
+        <button id="mainBtn">ヒントを見る</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="scrQuiz">
+  <div class="topbar">
+    <button class="topbtn" data-home>目次へ</button>
+    <span id="qProgress"></span>
+    <button class="topbtn" id="qSoundBtn">🔊</button>
+  </div>
+  <div id="qBar"><div id="qBarfill"></div></div>
+  <div id="quizMain">
+    <img id="qImg" alt="情景の絵">
+    <div id="qSide">
+      <div id="qText"></div>
+      <div id="qChoices"></div>
+      <div id="qFeedback"></div>
+      <button id="qNextBtn" disabled>次へ →</button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="scrEnd">
+  <div id="endMain">
+    <div class="big" id="endTitle">おわり 🌙</div>
+    <div id="endScore"></div>
+    <div class="startrow">
+      <button class="mainbtn" id="againBtn">もう一度</button>
+      <button class="subbtn" data-home>目次へ</button>
+    </div>
+  </div>
+</section>
+
+<div id="detailPanel"><div id="detailCard">
+  <h2><span id="dName"></span><span class="read" id="dRead"></span></h2>
+  <div class="dlabel">由来</div><div class="dtext" id="dOrigin"></div>
+  <div class="dlabel">情景</div><div class="dtext" id="dScene"></div>
+  <div class="dlabel">旧暦では</div><div class="dtext" id="dOld"></div>
+  <button id="detailClose">とじる</button>
+</div></div>
+
+</div></div>
+<script>
+"use strict";
+const DATA=[
+{n:1,name:"睦月",read:"むつき",kana:"む",season:"冬",scene:"お正月。門松と梅の花、初詣の神社。",origin:"家族や親戚が集まって仲睦まじく過ごす月、という説が知られています。ほかに「新しい年を迎える月」という説もあります。",old:"今の1月下旬〜3月ごろにあたります。"},
+{n:2,name:"如月",read:"きさらぎ",kana:"き",season:"冬〜春",scene:"梅が咲き始めても、まだ寒さが残るころ。厚着をして春を待ちます。",origin:"寒さで衣をさらに重ねて着る「衣更着（きさらぎ）」から、という説が有名です。草木が生え始める「生更木」という説もあります。",old:"今の2月下旬〜4月ごろにあたります。"},
+{n:3,name:"弥生",read:"やよい",kana:"や",season:"春",scene:"芽吹きの春。草木がぐんぐん伸び、桜が咲きます。",origin:"草木がますます（弥々＝いやいや）生い茂る「弥生い（いやおい）」が変化した名前とされます。",old:"今の3月下旬〜5月ごろにあたります。"},
+{n:4,name:"卯月",read:"うづき",kana:"う",season:"春〜初夏",scene:"白い卯の花（うのはな）が咲くころ。うさぎも顔を出します。",origin:"卯の花が咲く月だから、という説と、稲の苗を植える「植月（うえつき）」が変化したという説があります。",old:"今の4月下旬〜6月ごろにあたります。"},
+{n:5,name:"皐月",read:"さつき",kana:"さ",season:"初夏",scene:"田植えの季節。水を張った田んぼに早苗（さなえ）が並びます。",origin:"早苗を植える月「早苗月（さなえつき）」の略とされます。「皐」の字は神に捧げる稲を表します。",old:"今の5月下旬〜7月ごろにあたります。"},
+{n:6,name:"水無月",read:"みなづき",kana:"み",season:"梅雨〜夏",scene:"梅雨の季節。紫陽花と雨、葉の上の蛙。",origin:"「無」は「の」という意味で「水の月」。田んぼに水を引く月という説が有力です。梅雨が明けて水が涸れるから、という説もあります。",old:"今の6月下旬〜8月ごろにあたります。"},
+{n:7,name:"文月",read:"ふみづき",kana:"ふ",season:"夏",scene:"七夕。笹に短冊や折り紙の飾り、星空。",origin:"七夕に詩や歌を書いて献じる「文披月（ふみひらきづき）」の略という説があります。稲穂が膨らむ「含み月」という説もあります。",old:"今の7月下旬〜9月ごろにあたります。"},
+{n:8,name:"葉月",read:"はづき",kana:"は",season:"夏〜秋",scene:"夏の終わり。葉が落ち始め、蝉の抜け殻が残ります。",origin:"葉が落ちる月「葉落ち月（はおちづき）」が変化したという説が知られています。稲穂が張る「張り月」という説もあります。",old:"今の8月下旬〜10月ごろにあたります。"},
+{n:9,name:"長月",read:"ながつき",kana:"な",season:"秋",scene:"秋の夜長。大きな満月とすすき、月を見上げるうさぎ。",origin:"夜がだんだん長くなる「夜長月（よながづき）」の略とされます。",old:"今の9月下旬〜11月ごろにあたります。"},
+{n:10,name:"神無月",read:"かんなづき",kana:"が",season:"秋",scene:"全国の神々が出雲大社に集まる、という言い伝えの月。",origin:"神々が出雲へ出かけて留守になる月、という説が有名です。反対に、出雲では「神在月（かみありづき）」と呼びます。新米を神に捧げる「神嘗月（かんなめづき）」が変化したという説もあります。",old:"今の10月下旬〜12月ごろにあたります。"},
+{n:11,name:"霜月",read:"しもつき",kana:"し",season:"秋〜冬",scene:"初霜の朝。紅葉や草に霜が降りてきらめきます。",origin:"霜が降りる月、という意味の名前です。",old:"今の11月下旬〜1月ごろにあたります。"},
+{n:12,name:"師走",read:"しわす",kana:"し",season:"冬",scene:"年末の大忙し。お坊さん（師）も走り回って掃除や準備をします。",origin:"師（お坊さん）も走るほど忙しい月、という説が知られています。年が果てる「年果つ（としはつ）」が変化したという説もあります。",old:"今の12月下旬〜2月ごろにあたります。"}
+];
+const img=d=>"images/m"+String(d.n).padStart(2,"0")+".webp";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const LS_SET="wafu-getsumei-settings";
+let settings={flow:"step",hint:"both",order:"seq",auto:0,sound:1};
+try{Object.assign(settings,JSON.parse(localStorage.getItem(LS_SET)||"{}"))}catch(e){}
+let deck=[],idx=0,stage=0,timer=null,speechDone=true,lastMode="flash";
+function saveSettings(){localStorage.setItem(LS_SET,JSON.stringify(settings))}
+function show(id){$$(".screen").forEach(s=>s.classList.toggle("on",s.id===id))}
+function stopAuto(){if(timer){clearTimeout(timer);timer=null}}
+function stopSpeech(){if("speechSynthesis" in window)speechSynthesis.cancel();speechDone=true}
+function speak(text,onDone){
+  speechDone=false;
+  if(!settings.sound||!("speechSynthesis" in window)){speechDone=true;if(onDone)onDone();return}
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang="ja-JP";u.rate=0.95;
+  let called=false;
+  const done=()=>{if(called)return;called=true;speechDone=true;if(onDone)onDone()};
+  u.onend=done;u.onerror=done;
+  speechSynthesis.speak(u);
+  setTimeout(done,12000);
+}
+function syncSettings(){
+  $$(".setbtn").forEach(b=>{
+    const k=b.dataset.set;let v=b.dataset.val;
+    if(k==="auto"||k==="sound")v=Number(v);
+    b.classList.toggle("sel",settings[k]===v);
+  });
+  ["#soundBtn","#qSoundBtn"].forEach(s=>{
+    const b=$(s);b.textContent=settings.sound?"🔊":"🔇";b.classList.toggle("off",!settings.sound);
+  });
+}
+$$(".setbtn").forEach(b=>b.onclick=()=>{
+  const k=b.dataset.set;let v=b.dataset.val;
+  if(k==="auto"||k==="sound")v=Number(v);
+  settings[k]=v;saveSettings();syncSettings();
+});
+$$("[data-home]").forEach(b=>b.onclick=()=>{stopAuto();stopSpeech();show("scrHome")});
+$("#toSettingsBtn").onclick=()=>{syncSettings();show("scrSettings")};
+function toggleSound(){
+  settings.sound=settings.sound?0:1;saveSettings();syncSettings();
+  if(!settings.sound){stopSpeech();scheduleAuto()}
+}
+$("#soundBtn").onclick=toggleSound;
+$("#qSoundBtn").onclick=toggleSound;
+/* おぼえる */
+function buildLearn(){
+  const chips=$("#mnemoChips");chips.innerHTML="";
+  DATA.forEach(d=>{
+    const b=document.createElement("button");b.className="chip";
+    b.innerHTML='<div class="k">'+d.kana+'</div><div class="m">'+d.n+'月</div>';
+    b.onclick=()=>openDetail(d);
+    chips.appendChild(b);
+  });
+  const grid=$("#monthGrid");grid.innerHTML="";
+  DATA.forEach(d=>{
+    const b=document.createElement("button");b.className="monthcard";
+    b.innerHTML='<img src="'+img(d)+'" alt="'+d.name+'の情景"><div class="num">'+d.n+'月</div><div class="name">'+d.name+'</div><div class="read">'+d.read+'</div>';
+    b.onclick=()=>openDetail(d);
+    grid.appendChild(b);
+  });
+}
+$("#toLearnBtn").onclick=()=>{buildLearn();show("scrLearn")};
+$("#readAllBtn").onclick=()=>{
+  speak("むきやうさみふはながしし。"+DATA.map(d=>d.n+"月、"+d.name+"、"+d.read).join("。")+"。");
+};
+function openDetail(d){
+  $("#dName").textContent=d.n+"月 "+d.name;
+  $("#dRead").textContent=d.read;
+  $("#dOrigin").textContent=d.origin;
+  $("#dScene").textContent=d.scene;
+  $("#dOld").textContent="旧暦の"+d.n+"月は、"+d.old;
+  $("#detailPanel").classList.add("on");
+}
+$("#detailClose").onclick=()=>$("#detailPanel").classList.remove("on");
+$("#detailPanel").onclick=e=>{if(e.target.id==="detailPanel")$("#detailPanel").classList.remove("on")};
+/* フラッシュカード */
+function scheduleAuto(){
+  stopAuto();
+  if(!settings.auto||!$("#scrCard").classList.contains("on"))return;
+  if(stage===2&&!speechDone)return;
+  timer=setTimeout(advance,settings.auto*1000+(stage===2?350:0));
+}
+function cur(){return deck[idx]}
+function render(){
+  stopAuto();stopSpeech();stage=0;
+  const d=cur();
+  $("#sceneImg").src=img(d);
+  $("#sceneImg").alt=d.name+"の情景";
+  $("#progress").textContent=(idx+1)+" / "+deck.length;
+  $("#barfill").style.width=(idx/deck.length*100)+"%";
+  $("#prevBtn").disabled=idx===0;
+  renderStage();
+}
+function renderStage(){
+  const d=cur();
+  const hintOn=settings.flow==="step";
+  const showHint=hintOn&&stage===1;
+  const showAnswer=stage===2;
+  $("#stageLabel").textContent=showAnswer?"答え":(showHint?"ヒント":"情景の絵");
+  $("#hintBig").textContent=(showHint&&(settings.hint==="month"||settings.hint==="both"))?(d.n+"月"):"";
+  $("#hintSmall").textContent=(showHint&&(settings.hint==="kana"||settings.hint==="both"))?("最初の音は「"+d.kana+"」"):"";
+  $("#question").classList.toggle("hidden",showAnswer);
+  $("#answerMonth").textContent=showAnswer?(d.n+"月"):"";
+  const a=$("#answerName");
+  a.textContent=showAnswer?d.name:"";
+  a.classList.remove("pop");if(showAnswer){void a.offsetWidth;a.classList.add("pop")}
+  $("#answerRead").textContent=showAnswer?d.read:"";
+  $("#detailBtn").disabled=!showAnswer;
+  $("#mainBtn").textContent=showAnswer?(idx>=deck.length-1?"おわりへ →":"次へ →"):(hintOn&&stage===0?"ヒントを見る":"答えを見る");
+  if(showAnswer){
+    speak(d.n+"月、"+d.name+"、"+d.read+"。",scheduleAuto);
+  }else{
+    scheduleAuto();
+  }
+}
+function advance(){
+  stopAuto();
+  const hintOn=settings.flow==="step";
+  if(stage===0&&hintOn){stage=1;renderStage()}
+  else if(stage<2){stage=2;renderStage()}
+  else next();
+}
+function next(){
+  stopAuto();stopSpeech();
+  if(idx>=deck.length-1){
+    $("#barfill").style.width="100%";
+    $("#endTitle").textContent="おわり 🌙";
+    $("#endScore").innerHTML="12か月の和風月名を見ました。<br>むきやうさみふはながしし、言えるかな？";
+    show("scrEnd");return;
+  }
+  idx++;render();
+}
+function startFlash(){
+  lastMode="flash";
+  deck=[...DATA];
+  if(settings.order==="shuffle"){
+    for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
+  }
+  idx=0;show("scrCard");render();
+}
+$("#toFlashBtn").onclick=startFlash;
+$("#mainBtn").onclick=advance;
+$("#sceneImg").onclick=advance;
+$("#prevBtn").onclick=()=>{if(idx>0){idx--;render()}};
+$("#detailBtn").onclick=()=>openDetail(cur());
+/* 三択クイズ */
+let qDeck=[],qIdx=0,qScore=0,qAnswered=false;
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function startQuiz(){
+  lastMode="quiz";
+  qDeck=shuffle([...DATA]);qIdx=0;qScore=0;
+  show("scrQuiz");renderQuiz();
+}
+function renderQuiz(){
+  stopSpeech();qAnswered=false;
+  const d=qDeck[qIdx];
+  const type=qIdx%3; /* 0:絵→名前 1:何月→名前 2:名前→何月 */
+  $("#qImg").src=img(d);
+  $("#qImg").alt=d.name+"の情景";
+  $("#qProgress").textContent=(qIdx+1)+" / "+qDeck.length+"問";
+  $("#qBarfill").style.width=(qIdx/qDeck.length*100)+"%";
+  $("#qText").textContent=
+    type===0?"この情景は、何月の和風月名でしょう？":
+    type===1?d.n+"月の和風月名は、どれでしょう？":
+    "「"+d.name+"（"+d.read+"）」は、何月でしょう？";
+  const others=shuffle(DATA.filter(x=>x.n!==d.n)).slice(0,2);
+  const choices=shuffle([d,...others]);
+  const box=$("#qChoices");box.innerHTML="";
+  choices.forEach(c=>{
+    const b=document.createElement("button");b.className="choice";
+    b.textContent=type===2?(c.n+"月"):(c.name+"（"+c.read+"）");
+    b.onclick=()=>answerQuiz(b,c,d);
+    box.appendChild(b);
+  });
+  $("#qFeedback").textContent="";
+  $("#qNextBtn").disabled=true;
+  $("#qNextBtn").textContent=qIdx>=qDeck.length-1?"結果へ →":"次へ →";
+}
+function answerQuiz(btn,choice,d){
+  if(qAnswered)return;
+  qAnswered=true;
+  const ok=choice.n===d.n;
+  if(ok)qScore++;
+  $$("#qChoices .choice").forEach(b=>{
+    b.disabled=true;
+    const isAnswer=(qIdx%3===2)?b.textContent===d.n+"月":b.textContent.startsWith(d.name);
+    if(isAnswer)b.classList.add("correct");
+    else if(b===btn)b.classList.add("wrong");
+  });
+  $("#qFeedback").textContent=(ok?"⭕ 正解！ ":"❌ 残念。")+d.n+"月は「"+d.name+"（"+d.read+"）」。"+d.scene;
+  $("#qNextBtn").disabled=false;
+  speak((ok?"正解。":"残念。")+d.n+"月、"+d.name+"、"+d.read+"。");
+}
+$("#qNextBtn").onclick=()=>{
+  stopSpeech();
+  if(qIdx>=qDeck.length-1){
+    $("#qBarfill").style.width="100%";
+    $("#endTitle").textContent="クイズおわり 🌙";
+    $("#endScore").innerHTML=qDeck.length+"問中 <b>"+qScore+"問</b> 正解！<br>むきやうさみふはながしし";
+    show("scrEnd");return;
+  }
+  qIdx++;renderQuiz();
+};
+$("#toQuizBtn").onclick=startQuiz;
+$("#againBtn").onclick=()=>{lastMode==="quiz"?startQuiz():startFlash()};
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"){$("#detailPanel").classList.remove("on");return}
+  if($("#detailPanel").classList.contains("on"))return;
+  if($("#scrCard").classList.contains("on")){
+    if(e.key===" "||e.key==="Enter"){e.preventDefault();advance()}
+    else if(e.key==="ArrowRight")advance();
+    else if(e.key==="ArrowLeft"&&idx>0){idx--;render()}
+  }
+});
+function fit(){
+  const vv=window.visualViewport;
+  const w=vv?vv.width:innerWidth,h=vv?vv.height:innerHeight;
+  const s=Math.min(w/1280,h/720);
+  $("#stage").style.transform="translate(-50%,-50%) scale("+s+")";
+}
+addEventListener("resize",fit);
+if(window.visualViewport)visualViewport.addEventListener("resize",fit);
+fit();syncSettings();
+window.__test={DATA,startFlash,startQuiz,advance,renderQuiz,
+  get deck(){return deck},get idx(){return idx},get stage(){return stage},
+  get qIdx(){return qIdx},get qScore(){return qScore},get settings(){return settings},
+  setSettings:v=>{Object.assign(settings,v);saveSettings();syncSettings()}};
+</script>
+</body>
+</html>
