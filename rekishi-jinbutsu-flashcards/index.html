@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>歴史人物フラッシュカード ― 情景ヒントから人物を当てよう</title>
+<!-- UI契約（教育アプリUI/UX共通基盤v1.0適用）
+対象: 小6年〜大人 / Chromebook 1280x720固定ステージ・スマホ同倍率縮小 / 自走フラッシュカード
+状態: 表紙(主役=題名と人数,主操作=はじめる,常時補助=人物選択・設定入口)
+人物選択(主役=時代別人物リスト,主操作=この選択ではじめる,補助=プリセット,帰路=もどる)
+設定(低頻度管理=表示のしかた・順番・自動送り・読み上げ,帰路=もどる)
+出題(主役=情景絵,主操作=段階を進める(ヒントを見る/答えを見る),常時補助=目次・進捗・時代表示)
+答え(主役=人物名+読み,主操作=次へ,補助=前へ・詳細) / 詳細(右ドロワー、主操作位置固定、閉じれば元の人物) / 終了(主操作=もう一度,帰路=表紙へ)
+自動送りは読み上げ終了+余韻350msを待つ。読み上げは答え表示時のみ。シェイクなし。 -->
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#1d1a16;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;color:#2b2118}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#stage{width:1280px;height:720px;flex:0 0 auto;position:relative;overflow:hidden;background:linear-gradient(160deg,#fdf6e3,#f7ead0 55%,#f1ddba);transform-origin:center}
+.screen{position:absolute;inset:0;display:none;flex-direction:column;padding:16px 44px}
+.screen.on{display:flex}
+h1{font-size:40px;letter-spacing:.06em;color:#3a2a18}
+h1 .sub{font-size:21px;font-weight:600;color:#8a6d3b;margin-left:18px;letter-spacing:.12em}
+.mainbtn{background:#c0392b;color:#fff;border:none;border-radius:20px;padding:16px 64px;font-size:32px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 8px 20px rgba(150,40,25,.35)}
+.mainbtn:disabled{opacity:.4;cursor:default;box-shadow:none}
+.topbtn{background:#fffdf6;border:3px solid #e3cf9f;border-radius:14px;padding:9px 18px;font-size:20px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630}
+.topbtn.off{opacity:.45;filter:grayscale(1)}
+.topbtn:disabled{opacity:.4;cursor:default}
+#homeMain{flex:1;display:flex;gap:36px;align-items:center;min-height:0}
+#coverArt{flex:0 0 430px}
+#coverArt img{width:430px;height:430px;object-fit:cover;border-radius:26px;border:4px solid #e3cf9f;box-shadow:0 10px 28px rgba(90,60,20,.25)}
+#coverCap{margin-top:10px;font-size:18px;color:#8a6d3b;font-weight:700;text-align:center}
+#homeInfo{flex:1}
+#homeInfo .lead{font-size:26px;line-height:1.75;color:#4a3823;font-weight:700}
+#homeInfo .stats{margin-top:18px;font-size:21px;color:#6b543a;line-height:1.8}
+#homeInfo .stats b{color:#c0392b;font-size:26px}
+.startrow{display:flex;gap:16px;margin-top:20px;align-items:center}
+.note{margin-top:16px;font-size:18px;line-height:1.7;color:#6b543a}
+.topbar{display:flex;align-items:center;gap:14px}
+#progress{font-size:23px;font-weight:800;color:#6b543a}
+#eraLabel{font-size:23px;font-weight:800;margin-left:auto;color:#6b543a}
+#bar{height:10px;background:#e8d9b8;border-radius:5px;margin-top:12px;overflow:hidden}
+#barfill{height:100%;background:linear-gradient(90deg,#e67e22,#c0392b);transition:width .3s;width:0}
+#card{flex:1;margin-top:12px;background:#fffdf6;border:3px solid #e3cf9f;border-radius:30px;position:relative;overflow:hidden;display:flex;align-items:center;gap:34px;padding:22px 40px;min-height:0}
+#artWrap{flex:0 0 452px;width:452px;height:452px;position:relative;border-radius:22px;overflow:hidden;background:#f3e7cb;border:3px solid #e3cf9f}
+#sceneImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .25s;user-select:none;-webkit-user-drag:none}
+#sceneImg.hidden{opacity:0;visibility:hidden}
+#scenePlaceholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#a0865c;background:repeating-linear-gradient(45deg,#f7ecd2 0 26px,#f3e4c4 26px 52px)}
+#scenePlaceholder .q{font-size:110px;font-weight:800;color:#d8bd85;line-height:1}
+#scenePlaceholder .t{font-size:23px;font-weight:800;letter-spacing:.1em}
+#scenePlaceholder.off{display:none}
+#verse{flex:1;text-align:center;min-width:0}
+#hintBox{min-height:150px;display:flex;align-items:center;justify-content:center}
+#hintText{font-size:30px;line-height:1.65;font-weight:700;color:#4a3823}
+#hintHidden{font-size:26px;color:#cbb27e;font-weight:800;letter-spacing:.1em}
+#answerBox{min-height:170px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#answerHidden{font-size:54px;letter-spacing:.18em;color:#cbb27e;font-weight:800}
+#answerName{display:none;font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:76px;font-weight:700;color:#c0392b;line-height:1.2}
+#answerName.pop{animation:pop .35s ease}
+@keyframes pop{0%{transform:scale(.94)}55%{transform:scale(1.04)}100%{transform:scale(1)}}
+#answerMeta{height:42px;font-size:24px;font-weight:800;color:#6b543a}
+#answerMeta .bc{display:inline-block;background:#2e6f8e;color:#fff;border-radius:9px;padding:2px 14px;font-size:20px;font-weight:800;margin-right:12px;vertical-align:2px}
+#navrow{display:flex;gap:16px;margin-top:14px;align-items:center;justify-content:center}
+.navbtn{background:#fffdf6;border:3px solid #e3cf9f;border-radius:18px;padding:14px 36px;font-size:26px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630;min-width:170px}
+.navbtn:disabled{opacity:.4;cursor:default}
+#mainAction{background:#c0392b;color:#fff;border:none;border-radius:18px;padding:16px 56px;font-size:30px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 8px 20px rgba(150,40,25,.35);min-width:340px}
+#detailBtn{min-width:170px}
+/* 選択・設定 */
+.scrollarea{flex:1;overflow-y:auto;margin-top:14px;padding-right:8px;min-height:0}
+.presetrow{display:flex;gap:12px;margin-top:14px;align-items:center;flex-wrap:wrap}
+.presetbtn{background:#fffdf6;border:3px solid #e3cf9f;border-radius:16px;padding:12px 26px;font-size:22px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630}
+.presetbtn.sel{border-color:#2e6f8e;background:#e8f4f9;color:#1d4e63}
+.eragroup{margin-bottom:18px}
+.eragroup h2{font-size:24px;color:#3a2a18;margin-bottom:8px}
+.eragroup h2 button{margin-left:14px;font-size:16px;padding:4px 14px;border-radius:10px;border:2px solid #e3cf9f;background:#fffdf6;font-family:inherit;font-weight:800;cursor:pointer;color:#5a4630}
+.checkgrid{display:flex;flex-wrap:wrap;gap:10px}
+.checkitem{display:flex;align-items:center;gap:8px;background:#fffdf6;border:3px solid #e3cf9f;border-radius:14px;padding:10px 16px;font-size:21px;font-weight:700;cursor:pointer;color:#5a4630}
+.checkitem input{width:24px;height:24px;accent-color:#c0392b;cursor:pointer}
+.checkitem .hard{font-size:15px;background:#8a6d3b;color:#fff;border-radius:8px;padding:1px 8px;font-weight:800}
+.setrow{display:flex;gap:12px;margin-top:22px;align-items:center}
+.setrow .mlabel{font-size:22px;font-weight:800;color:#6b543a;flex:0 0 auto;width:190px}
+.setbtn{flex:1;background:#fffdf6;border:3px solid #e3cf9f;border-radius:16px;padding:14px 8px;font-size:22px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630}
+.setbtn.sel{border-color:#2e6f8e;background:#e8f4f9;color:#1d4e63;box-shadow:0 0 0 4px rgba(46,111,142,.2)}
+/* 詳細ドロワー */
+#drawer{position:absolute;top:0;right:0;width:520px;height:100%;background:#fffdf6;border-left:4px solid #e3cf9f;box-shadow:-12px 0 32px rgba(90,60,20,.25);transform:translateX(105%);transition:transform .3s;padding:28px 34px;overflow-y:auto;z-index:20}
+#drawer.on{transform:translateX(0)}
+#drawer h2{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:44px;color:#c0392b}
+#drawer .reading{font-size:24px;font-weight:800;color:#6b543a;margin-top:4px}
+#drawer .meta{font-size:21px;font-weight:700;color:#2e6f8e;margin-top:12px}
+#drawer h3{font-size:22px;color:#3a2a18;margin:22px 0 6px}
+#drawer p{font-size:21px;line-height:1.75;color:#4a3823}
+#drawerClose{margin-top:28px;width:100%}
+#finishMain{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px}
+#finishMain .big{font-size:56px;font-weight:800;color:#3a2a18}
+#finishMain .sub2{font-size:26px;color:#6b543a;font-weight:700}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+
+<section class="screen on" id="scr-home">
+  <h1>歴史人物フラッシュカード<span class="sub">情景ヒントから人物を当てよう</span></h1>
+  <div id="homeMain">
+    <div id="coverArt"><img src="images/nobunaga.webp" alt="情景絵の例"><div id="coverCap">情景絵 → ヒント文 → 答え の順に進みます</div></div>
+    <div id="homeInfo">
+      <div class="lead">情景の絵とヒント文を見て、<br>どの歴史人物か当ててみよう。</div>
+      <div class="stats">全 <b id="statTotal"></b> 人（一般的 <b id="statCommon"></b> 人）<br>いまの選択：<b id="statSel"></b> 人</div>
+      <div class="startrow">
+        <button class="mainbtn" id="btnStart">はじめる</button>
+        <button class="topbtn" id="btnSelect">人物を選ぶ</button>
+        <button class="topbtn" id="btnSettings">⚙ 設定</button>
+      </div>
+      <div class="note">一般的＝小学校6年生の社会で習う42人。難しい人物も加えられます。</div>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="scr-select">
+  <div class="topbar"><button class="topbtn" data-back>← もどる</button><h1 style="font-size:34px">人物を選ぶ</h1><span id="selCount" style="margin-left:auto;font-size:23px;font-weight:800;color:#6b543a"></span></div>
+  <div class="presetrow">
+    <button class="presetbtn" id="presetCommon">一般的（42人）</button>
+    <button class="presetbtn" id="presetAll">全部（54人）</button>
+    <button class="presetbtn" id="presetNone">全部はずす</button>
+  </div>
+  <div class="scrollarea" id="checkArea"></div>
+  <div class="startrow" style="justify-content:center"><button class="mainbtn" id="btnStartSel">この選択ではじめる</button></div>
+</section>
+
+<section class="screen" id="scr-settings">
+  <div class="topbar"><button class="topbtn" data-back>← もどる</button><h1 style="font-size:34px">設定</h1></div>
+  <div class="setrow"><span class="mlabel">表示のしかた</span>
+    <button class="setbtn" data-set="mode" data-val="pic-hint">絵 → ヒント → 答え</button>
+    <button class="setbtn" data-set="mode" data-val="hint-pic">ヒント → 絵 → 答え</button>
+    <button class="setbtn" data-set="mode" data-val="pic">絵 → 答え</button>
+  </div>
+  <div class="setrow"><span class="mlabel">順番</span>
+    <button class="setbtn" data-set="order" data-val="era">時代順</button>
+    <button class="setbtn" data-set="order" data-val="shuffle">シャッフル</button>
+  </div>
+  <div class="setrow"><span class="mlabel">自動送り</span>
+    <button class="setbtn" data-set="auto" data-val="0">しない</button>
+    <button class="setbtn" data-set="auto" data-val="3">3秒</button>
+    <button class="setbtn" data-set="auto" data-val="5">5秒</button>
+    <button class="setbtn" data-set="auto" data-val="8">8秒</button>
+  </div>
+  <div class="setrow"><span class="mlabel">読み上げ（答え）</span>
+    <button class="setbtn" data-set="speech" data-val="1">🔊 する</button>
+    <button class="setbtn" data-set="speech" data-val="0">しない</button>
+  </div>
+  <div class="note">自動送りは、読み上げが終わってから少し待って次へ進みます。読み上げは答えが出たときだけ流れます。</div>
+</section>
+
+<section class="screen" id="scr-card">
+  <div class="topbar">
+    <button class="topbtn" id="btnHome">目次へ</button>
+    <span id="progress"></span>
+    <button class="topbtn" id="btnSpeech" title="読み上げ">🔊</button>
+    <span id="eraLabel"></span>
+  </div>
+  <div id="bar"><div id="barfill"></div></div>
+  <div id="card">
+    <div id="artWrap">
+      <img id="sceneImg" alt="情景ヒントの絵">
+      <div id="scenePlaceholder"><div class="q">？</div><div class="t">情景の絵</div></div>
+    </div>
+    <div id="verse">
+      <div id="hintBox"><div id="hintHidden">ヒント文は まだ かくれています</div><div id="hintText" style="display:none"></div></div>
+      <div id="answerBox">
+        <div id="answerHidden">？ ？ ？</div>
+        <div id="answerName"></div>
+        <div id="answerMeta"></div>
+      </div>
+    </div>
+  </div>
+  <div id="navrow">
+    <button class="navbtn" id="btnPrev">← 前へ</button>
+    <button id="mainAction">ヒントを見る</button>
+    <button class="navbtn" id="detailBtn" disabled>くわしく</button>
+    <button class="navbtn" id="btnNext" disabled>次へ →</button>
+  </div>
+</section>
+
+<section class="screen" id="scr-finish">
+  <div id="finishMain">
+    <div class="big">おわり！</div>
+    <div class="sub2" id="finishSub"></div>
+    <div class="startrow">
+      <button class="mainbtn" id="btnAgain">もう一度</button>
+      <button class="topbtn" data-back>表紙へ</button>
+    </div>
+  </div>
+</section>
+
+<aside id="drawer" aria-label="人物の詳細">
+  <h2 id="dName"></h2>
+  <div class="reading" id="dReading"></div>
+  <div class="meta" id="dMeta"></div>
+  <h3>したこと（業績）</h3><p id="dAch"></p>
+  <h3>背景・エピソード</h3><p id="dBg"></p>
+  <button class="mainbtn" id="drawerClose" style="font-size:26px;padding:14px 40px">閉じる</button>
+</aside>
+
+</div></div>
+<script>
+const DATA=[{"id": "himiko", "name": "卑弥呼", "reading": "ひみこ", "years": "3世紀ごろ（？〜248年ごろ）", "era": "弥生時代", "common": 1, "achievement": "邪馬台国の女王として、まじないの力で国々を治めたと伝えられる。中国の魏へ使者を送り、皇帝から金印などを贈られた。", "background": "中国の歴史書『魏志倭人伝』に記されている。倭の国々が争った末、共に立てた女王とされる。", "hint": "中国の皇帝から贈られた金印と、銅鏡をかかげる女王の後ろ姿。"}, {"id": "shotoku", "name": "聖徳太子", "reading": "しょうとくたいし", "years": "574年〜622年", "era": "飛鳥時代", "common": 1, "achievement": "推古天皇の摂政として政治を行い、冠位十二階と十七条の憲法を定めた。隋へ遣隋使を送り、法隆寺を建てた。", "background": "能力のある人を役人に登用する仕組みを作り、天皇中心の国づくりを進めた。", "hint": "五重塔の前で、役人の冠の色分けをながめる後ろ姿。"}, {"id": "ono", "name": "小野妹子", "reading": "おののいもこ", "years": "生没年不詳（607年ごろ活躍）", "era": "飛鳥時代", "common": 1, "achievement": "遣隋使として隋（中国）へ渡り、対等な外交を目指した手紙を届けた。", "background": "「日出づる処の天子…」で始まる手紙を隋の皇帝に渡したと伝えられる。", "hint": "大きな船で海を渡り、手紙の巻物を大切に抱える使者の後ろ姿。"}, {"id": "nakanooe", "name": "中大兄皇子", "reading": "なかのおおえのおうじ", "years": "626年〜672年", "era": "飛鳥時代", "common": 1, "achievement": "中臣鎌足と協力して蘇我氏を倒し、大化の改新を行った。後に天智天皇となった。", "background": "土地と人を国のものとする改革を進め、天皇中心の政治を目指した。", "hint": "宮殿の庭で、改革の詔を読み上げる若い皇子の後ろ姿。"}, {"id": "kamatari", "name": "中臣鎌足", "reading": "なかとみのかまたり", "years": "614年〜669年", "era": "飛鳥時代", "common": 1, "achievement": "中大兄皇子と協力して蘇我氏を倒し、大化の改新を進めた。藤原氏の祖とされる。", "background": "蹴鞠の場で皇子と知り合ったという話が伝わる。", "hint": "蹴鞠のまりを蹴る貴族の後ろ姿と、宮殿の庭。"}, {"id": "shomu", "name": "聖武天皇", "reading": "しょうむてんのう", "years": "701年〜756年", "era": "奈良時代", "common": 1, "achievement": "仏教の力で国を守ろうと、東大寺の大仏を作らせ、国ごとに国分寺を建てた。", "background": "疫病や災害が続く中、仏教に国の平安を願った。", "hint": "巨大な大仏を見上げる人々と、建設中の大仏殿。"}, {"id": "gyoki", "name": "行基", "reading": "ぎょうき", "years": "668年〜749年", "era": "奈良時代", "common": 1, "achievement": "各地を巡って仏教を広め、橋やため池を作って人々を助けた僧。東大寺の大仏づくりにも協力した。", "background": "民衆に慕われ、朝廷からも認められて大僧正となった。", "hint": "橋を架ける工事を見守る僧の後ろ姿と、集まる人々。"}, {"id": "ganjin", "name": "鑑真", "reading": "がんじん", "years": "688年〜763年", "era": "奈良時代", "common": 1, "achievement": "唐から日本へ渡り、正しい戒律を伝え、唐招提寺を建てた僧。", "background": "何度も航海に失敗し、目が見えなくなっても渡航をあきらめなかった。", "hint": "荒れる海の船の上で、合掌する僧の後ろ姿。"}, {"id": "michinaga", "name": "藤原道長", "reading": "ふじわらのみちなが", "years": "966年〜1028年", "era": "平安時代", "common": 1, "achievement": "娘たちを天皇のきさきにして、摂関政治の全盛期を築いた。「この世をば…」の歌で知られる。", "background": "藤原氏が政治の実権を握る仕組みを完成させた。", "hint": "満月を見上げて歌を詠む貴族の後ろ姿と、立派な屋敷。"}, {"id": "murasaki", "name": "紫式部", "reading": "むらさきしきぶ", "years": "973年ごろ〜1014年ごろ", "era": "平安時代", "common": 1, "achievement": "世界最古の長編小説の一つ『源氏物語』を書いた。", "background": "宮廷に仕えながら、貴族社会を細やかに描いた。", "hint": "すだれの向こうで、筆をとって物語を書く女性の後ろ姿。"}, {"id": "seishonagon", "name": "清少納言", "reading": "せいしょうなごん", "years": "966年ごろ〜1025年ごろ", "era": "平安時代", "common": 1, "achievement": "随筆『枕草子』を書いた。「春はあけぼの」で始まる。", "background": "宮廷での出来事や季節の美しさを、鋭い観察で記した。", "hint": "朝焼けの山の稜線をながめ、筆をとる女性の後ろ姿。"}, {"id": "kiyomori", "name": "平清盛", "reading": "たいらのきよもり", "years": "1118年〜1181年", "era": "平安時代", "common": 1, "achievement": "武士として初めて太政大臣となり、平氏の全盛期を築いた。日宋貿易を進めた。", "background": "港を整備して宋との貿易を盛んにした。", "hint": "港に並ぶ貿易船と、朱色の神社の大鳥居。"}, {"id": "yoritomo", "name": "源頼朝", "reading": "みなもとのよりとも", "years": "1147年〜1199年", "era": "鎌倉時代", "common": 1, "achievement": "鎌倉に幕府を開き、征夷大将軍となった。武士による政治の始まり。", "background": "源平の戦いの後、全国の武士を従える仕組みを作った。", "hint": "鶴岡八幡宮の参道と、武士たちを率いる後ろ姿。"}, {"id": "yoshitsune", "name": "源義経", "reading": "みなもとのよしつね", "years": "1159年〜1189年", "era": "鎌倉時代", "common": 1, "achievement": "壇ノ浦の戦いで平氏を滅ぼした武将。奇襲戦法で知られる。", "background": "兄・頼朝と対立し、奥州で亡くなった。", "hint": "急な崖を馬で駆け下りる武士の後ろ姿と、海辺の戦い。"}, {"id": "tokimune", "name": "北条時宗", "reading": "ほうじょうときむね", "years": "1251年〜1284年", "era": "鎌倉時代", "common": 1, "achievement": "執権として、モンゴル帝国（元）の二度の襲来（元寇）を退けた。", "background": "使者を追い返し、九州の武士たちに防衛を命じた。", "hint": "海辺の石の防塁と、沖に並ぶ大きな敵船。"}, {"id": "yoshimitsu", "name": "足利義満", "reading": "あしかがよしみつ", "years": "1358年〜1408年", "era": "室町時代", "common": 1, "achievement": "室町幕府3代将軍。南北朝を統一し、金閣を建て、明と貿易を行った。", "background": "金閣（鹿苑寺）を中心に、華やかな北山文化が栄えた。", "hint": "池のほとりに輝く金色の三層の建物。"}, {"id": "yoshimasa", "name": "足利義政", "reading": "あしかがよしまさ", "years": "1436年〜1490年", "era": "室町時代", "common": 1, "achievement": "室町幕府8代将軍。銀閣を建て、東山文化（茶の湯・生け花・枯山水）を育てた。", "background": "応仁の乱の時代に、静かな文化を好んだ。", "hint": "砂紋の美しい枯山水の庭と、東山の静かな建物。"}, {"id": "sesshu", "name": "雪舟", "reading": "せっしゅう", "years": "1420年〜1506年ごろ", "era": "室町時代", "common": 1, "achievement": "水墨画の大成者。明に渡って絵を学び、『秋冬山水図』などを描いた。", "background": "子どものころ、涙でねずみの絵を描いたという話が伝わる。", "hint": "大きな筆で山水の絵を描く僧の後ろ姿と、墨の山々。"}, {"id": "xavier", "name": "ザビエル", "reading": "ざびえる", "years": "1506年〜1552年", "era": "室町時代", "common": 1, "achievement": "ポルトガルから来た宣教師。日本にキリスト教を伝えた。", "background": "鹿児島に上陸し、各地で布教した。", "hint": "南蛮船から降り立つ宣教師の後ろ姿と、港の人々。"}, {"id": "shingen", "name": "武田信玄", "reading": "たけだしんげん", "years": "1521年〜1573年", "era": "戦国時代", "common": 0, "achievement": "甲斐の戦国大名。騎馬隊で知られ、上杉謙信と川中島で戦った。", "background": "「風林火山」の旗印で知られる。治水工事も行った。", "hint": "赤い鎧の騎馬隊と、山々に囲まれた盆地。"}, {"id": "kenshin", "name": "上杉謙信", "reading": "うえすぎけんしん", "years": "1530年〜1578年", "era": "戦国時代", "common": 0, "achievement": "越後の戦国大名。「義」の武将とされ、武田信玄と川中島で戦った。", "background": "毘沙門天を信仰し、白い頭巾姿で知られる。", "hint": "雪国の城と、白い頭巾の武将の後ろ姿。"}, {"id": "nobunaga", "name": "織田信長", "reading": "おだのぶなが", "years": "1534年〜1582年", "era": "安土桃山時代", "common": 1, "achievement": "桶狭間の戦いで今川義元を破り、長篠の戦いで鉄砲隊を活用した。天下統一を進めたが本能寺の変で亡くなった。", "background": "楽市・楽座で商売を自由にし、城下町を発展させた。", "hint": "鉄砲隊が並ぶ戦場と、五層の天守閣。"}, {"id": "hideyoshi", "name": "豊臣秀吉", "reading": "とよとみひでよし", "years": "1537年〜1598年", "era": "安土桃山時代", "common": 1, "achievement": "農民から天下人になり、全国統一を果たした。太閤検地と刀狩を行い、大坂城を築いた。", "background": "身分制度を固め、朝鮮へ出兵した。", "hint": "金色のしゃちほこの大坂城と、ひょうたんの馬印。"}, {"id": "sanada", "name": "真田信繁（幸村）", "reading": "さなだのぶしげ（ゆきむら）", "years": "1567年〜1615年", "era": "安土桃山時代", "common": 0, "achievement": "大坂の陣で徳川軍を苦しめた武将。真田丸を築いて戦った。", "background": "赤い鎧と六文銭の旗印で知られる。", "hint": "赤い鎧の武士の後ろ姿と、六つの丸の旗。"}, {"id": "ieyasu", "name": "徳川家康", "reading": "とくがわいえやす", "years": "1543年〜1616年", "era": "江戸時代", "common": 1, "achievement": "関ヶ原の戦いに勝ち、江戸幕府を開いた初代将軍。", "background": "長く耐えて天下を取ったとされ、幕府は約260年続いた。", "hint": "江戸城と、参勤交代の大名行列。"}, {"id": "iemitsu", "name": "徳川家光", "reading": "とくがわいえみつ", "years": "1604年〜1651年", "era": "江戸時代", "common": 1, "achievement": "江戸幕府3代将軍。参勤交代を制度化し、鎖国を完成させた。", "background": "外国との貿易を長崎などに限った。", "hint": "長崎の港の出島と、オランダ船。"}, {"id": "chikamatsu", "name": "近松門左衛門", "reading": "ちかまつもんざえもん", "years": "1653年〜1725年", "era": "江戸時代", "common": 1, "achievement": "人形浄瑠璃や歌舞伎の脚本を書いた劇作家。『曽根崎心中』などで知られる。", "background": "町人の暮らしや心情を描き、人気を集めた。", "hint": "文楽人形を操る人形遣いと、舞台。"}, {"id": "hiroshige", "name": "歌川広重", "reading": "うたがわひろしげ", "years": "1797年〜1858年", "era": "江戸時代", "common": 1, "achievement": "浮世絵師。『東海道五十三次』など、風景の版画で知られる。", "background": "雨や雪など、天気の表現が巧みだった。", "hint": "雨の中の橋と、旅人たち。浮世絵のような風景。"}, {"id": "norinaga", "name": "本居宣長", "reading": "もとおりのりなが", "years": "1730年〜1801年", "era": "江戸時代", "common": 1, "achievement": "国学者。『古事記伝』を書いて、日本の古典を研究した。", "background": "医者として働きながら学問を続けた。", "hint": "桜の花の下で、古い書物を読む学者の後ろ姿。"}, {"id": "genpaku", "name": "杉田玄白", "reading": "すぎたげんぱく", "years": "1733年〜1817年", "era": "江戸時代", "common": 1, "achievement": "蘭学者。人体解剖を見て『解体新書』を翻訳・出版した。", "background": "オランダ語の医学書を、仲間と苦労して訳した。", "hint": "人体の図版を広げて話し合う医者たちの後ろ姿。"}, {"id": "tadataka", "name": "伊能忠敬", "reading": "いのうただたか", "years": "1745年〜1818年", "era": "江戸時代", "common": 1, "achievement": "全国を測量して歩き、正確な日本地図を作った。", "background": "50歳を過ぎてから天文学を学び、測量を始めた。", "hint": "測量の道具と、大きな日本地図の巻物。"}, {"id": "perry", "name": "ペリー", "reading": "ぺりー", "years": "1794年〜1858年", "era": "江戸時代", "common": 1, "achievement": "アメリカの提督。黒船で浦賀に来航し、日本の開国を求めた。", "background": "翌年、日米和親条約が結ばれた。", "hint": "煙を上げる黒い蒸気船が港に入ってくる場面。"}, {"id": "kaishu", "name": "勝海舟", "reading": "かつかいしゅう", "years": "1823年〜1899年", "era": "江戸時代", "common": 1, "achievement": "幕臣。咸臨丸でアメリカへ渡り、江戸城の無血開城を実現した。", "background": "西郷隆盛と話し合い、江戸の町を戦火から守った。", "hint": "帆船・咸臨丸が太平洋を渡る場面。"}, {"id": "shoin", "name": "吉田松陰", "reading": "よしだしょういん", "years": "1830年〜1859年", "era": "江戸時代", "common": 0, "achievement": "松下村塾で多くの若者を育てた思想家。明治維新の志士たちに影響を与えた。", "background": "海外へ渡ろうとして捕らえられ、29歳で処刑された。", "hint": "小さな塾で若者たちに教える先生の後ろ姿。"}, {"id": "ryoma", "name": "坂本龍馬", "reading": "さかもとりょうま", "years": "1836年〜1867年", "era": "江戸時代", "common": 0, "achievement": "薩長同盟の仲立ちをし、大政奉還を後押しした土佐の志士。", "background": "海援隊を組織し、貿易や航海に取り組んだ。", "hint": "港の船の甲板から、海を見つめる後ろ姿。"}, {"id": "saigo", "name": "西郷隆盛", "reading": "さいごうたかもり", "years": "1828年〜1877年", "era": "明治時代", "common": 1, "achievement": "薩摩藩出身で、明治維新の中心人物の一人。江戸城無血開城を実現した。", "background": "後に西南戦争で亡くなった。", "hint": "大きな体格の武士の後ろ姿と、桜島。"}, {"id": "okubo", "name": "大久保利通", "reading": "おおくぼとしみち", "years": "1830年〜1878年", "era": "明治時代", "common": 1, "achievement": "薩摩藩出身で、明治政府の中心として殖産興業を進めた。", "background": "岩倉使節団に参加し、欧米の産業を視察した。", "hint": "工場の煙突と、汽車が走る明治の町。"}, {"id": "kido", "name": "木戸孝允", "reading": "きどたかよし", "years": "1833年〜1877年", "era": "明治時代", "common": 1, "achievement": "長州藩出身で、明治維新の中心人物の一人。廃藩置県などを進めた。", "background": "五箇条の御誓文の作成にも関わった。", "hint": "明治の会議室で、地図を広げて話し合う人々の後ろ姿。"}, {"id": "meiji", "name": "明治天皇", "reading": "めいじてんのう", "years": "1852年〜1912年", "era": "明治時代", "common": 1, "achievement": "明治時代の天皇。五箇条の御誓文を出し、近代化が進んだ。", "background": "京都から東京へ移り、全国を巡幸した。", "hint": "馬車に乗る天皇と、明治の東京の町並み。"}, {"id": "fukuzawa", "name": "福沢諭吉", "reading": "ふくざわゆきち", "years": "1835年〜1901年", "era": "明治時代", "common": 1, "achievement": "『学問のすゝめ』を書き、慶應義塾を創設した思想家・教育者。", "background": "「天は人の上に人を造らず」で知られる。", "hint": "洋学の本を読む学生たちと、校舎。"}, {"id": "okuma", "name": "大隈重信", "reading": "おおくましげのぶ", "years": "1838年〜1922年", "era": "明治時代", "common": 1, "achievement": "早稲田大学を創設し、総理大臣も務めた政治家。", "background": "鉄道の敷設など、近代化政策を進めた。", "hint": "大学の講堂と、学生たち。"}, {"id": "itagaki", "name": "板垣退助", "reading": "いたがきたいすけ", "years": "1837年〜1919年", "era": "明治時代", "common": 1, "achievement": "自由民権運動を率い、自由党を結成した政治家。", "background": "国会開設を求める運動の中心だった。", "hint": "演説する政治家の後ろ姿と、集まる人々。"}, {"id": "ito", "name": "伊藤博文", "reading": "いとうひろぶみ", "years": "1841年〜1909年", "era": "明治時代", "common": 1, "achievement": "初代内閣総理大臣。大日本帝国憲法の制定を主導した。", "background": "憲法を学ぶためヨーロッパへ渡った。", "hint": "国会議事堂のような建物と、憲法の書物。"}, {"id": "mutsu", "name": "陸奥宗光", "reading": "むつむねみつ", "years": "1844年〜1897年", "era": "明治時代", "common": 1, "achievement": "外務大臣として、治外法権の撤廃（条約改正）に成功した。", "background": "日清戦争の外交も担当した。", "hint": "条約書に署名する外交官たちの後ろ姿。"}, {"id": "togo", "name": "東郷平八郎", "reading": "とうごうへいはちろう", "years": "1848年〜1934年", "era": "明治時代", "common": 1, "achievement": "海軍の司令長官として、日本海海戦でロシア艦隊を破った。", "background": "「東郷ターン」と呼ばれる戦法で知られる。", "hint": "戦艦が一斉に方向を変える海戦の場面。"}, {"id": "komura", "name": "小村寿太郎", "reading": "こむらじゅたろう", "years": "1855年〜1911年", "era": "明治時代", "common": 1, "achievement": "外務大臣として関税自主権の回復に成功し、ポーツマス条約を結んだ。", "background": "条約改正の完成に尽力した。", "hint": "港の税関と、貿易船。"}, {"id": "shibusawa", "name": "渋沢栄一", "reading": "しぶさわえいいち", "years": "1840年〜1931年", "era": "明治時代", "common": 0, "achievement": "第一国立銀行など、多くの会社や銀行の設立に関わった実業家。「日本資本主義の父」と呼ばれる。", "background": "道徳と経済の両立を説いた。", "hint": "銀行の建物と、そろばん。"}, {"id": "kitasato", "name": "北里柴三郎", "reading": "きたざとしばさぶろう", "years": "1853年〜1931年", "era": "明治時代", "common": 0, "achievement": "破傷風菌の培養に成功し、血清療法を確立した細菌学者。", "background": "ドイツでコッホに学び、研究所を設立した。", "hint": "顕微鏡をのぞく研究者の後ろ姿と、試験管。"}, {"id": "tsuda", "name": "津田梅子", "reading": "つだうめこ", "years": "1864年〜1929年", "era": "明治時代", "common": 0, "achievement": "女子英学塾（現在の津田塾大学）を創設し、女子教育に尽力した。", "background": "6歳で岩倉使節団とともにアメリカへ留学した。", "hint": "英語の本を読む女子学生たちと、校舎。"}, {"id": "noguchi", "name": "野口英世", "reading": "のぐちひでよ", "years": "1876年〜1928年", "era": "大正時代", "common": 1, "achievement": "細菌学者。黄熱病の研究のためアフリカへ渡り、現地で亡くなった。", "background": "子どものころ手に大やけどを負いながら、勉強を続けた。", "hint": "顕微鏡と、熱帯の研究所。"}, {"id": "hiratsuka", "name": "平塚らいてう", "reading": "ひらつからいてう", "years": "1886年〜1971年", "era": "大正時代", "common": 0, "achievement": "女性の権利を求める運動を率い、雑誌『青鞜』を創刊した。", "background": "「元始、女性は太陽であった」で知られる。", "hint": "朝日と、雑誌を作る女性たちの後ろ姿。"}, {"id": "soseki", "name": "夏目漱石", "reading": "なつめそうせき", "years": "1867年〜1916年", "era": "大正時代", "common": 0, "achievement": "『吾輩は猫である』『坊っちゃん』などを書いた小説家。", "background": "英語教師から作家に転身した。", "hint": "縁側で猫と一緒に原稿を書く作家の後ろ姿。"}, {"id": "kenji", "name": "宮沢賢治", "reading": "みやざわけんじ", "years": "1896年〜1933年", "era": "大正時代", "common": 0, "achievement": "『銀河鉄道の夜』『注文の多い料理店』などを書いた作家・詩人。", "background": "農業学校の教師として、農民のために働いた。", "hint": "銀河を走る小さな列車と、星空。"}, {"id": "sugihara", "name": "杉原千畝", "reading": "すぎはらちうね", "years": "1900年〜1986年", "era": "昭和時代", "common": 0, "achievement": "外交官として、第二次世界大戦中に多くのユダヤ人にビザを発給し、命を救った。", "background": "本国の許可なくビザを書き続けたと伝えられる。", "hint": "ビザに判を押す外交官の後ろ姿と、列車。"}];
+const $=id=>document.getElementById(id);
+const settings={mode:'pic-hint',order:'era',auto:0,speech:1};
+let selected=new Set(DATA.filter(d=>d.common).map(d=>d.id));
+let deck=[],pos=0,stage=0,stages=[],autoTimer=null,speaking=false,speechDoneAt=0;
+// ステージ固定・同倍率縮小（visualViewport基準）
+function fit(){const vv=window.visualViewport;const w=vv?vv.width:innerWidth,h=vv?vv.height:innerHeight;
+  const s=Math.min(w/1280,h/720);$('stage').style.transform=`scale(${s})`;}
+addEventListener('resize',fit);if(window.visualViewport)visualViewport.addEventListener('resize',fit);fit();
+function show(id){document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('on',e.id===id));}
+function updateStats(){$('statTotal').textContent=DATA.length;$('statCommon').textContent=DATA.filter(d=>d.common).length;
+  $('statSel').textContent=selected.size;$('btnStart').disabled=selected.size===0;
+  $('selCount').textContent=`選択中 ${selected.size} 人`;$('btnStartSel').disabled=selected.size===0;
+  $('presetCommon').classList.toggle('sel',selected.size===42&&DATA.every(d=>selected.has(d.id)===!!d.common));
+  $('presetAll').classList.toggle('sel',selected.size===DATA.length);}
+// 選択画面
+(function buildChecks(){const eras=[...new Set(DATA.map(d=>d.era))];const area=$('checkArea');
+  eras.forEach(era=>{const g=document.createElement('div');g.className='eragroup';
+    const h=document.createElement('h2');h.textContent=era;
+    const b=document.createElement('button');b.textContent='この時代を全部';b.onclick=()=>{DATA.filter(d=>d.era===era).forEach(d=>selected.add(d.id));syncChecks();};
+    h.appendChild(b);g.appendChild(h);
+    const grid=document.createElement('div');grid.className='checkgrid';
+    DATA.filter(d=>d.era===era).forEach(d=>{const l=document.createElement('label');l.className='checkitem';
+      l.innerHTML=`<input type="checkbox" data-id="${d.id}">${d.name}${d.common?'':'<span class="hard">難しい</span>'}`;
+      l.querySelector('input').onchange=e=>{e.target.checked?selected.add(d.id):selected.delete(d.id);updateStats();};
+      grid.appendChild(l);});
+    g.appendChild(grid);area.appendChild(g);});})();
+function syncChecks(){document.querySelectorAll('#checkArea input').forEach(c=>c.checked=selected.has(c.dataset.id));updateStats();}
+$('presetCommon').onclick=()=>{selected=new Set(DATA.filter(d=>d.common).map(d=>d.id));syncChecks();};
+$('presetAll').onclick=()=>{selected=new Set(DATA.map(d=>d.id));syncChecks();};
+$('presetNone').onclick=()=>{selected.clear();syncChecks();};
+$('btnSelect').onclick=()=>{syncChecks();show('scr-select');};
+$('btnSettings').onclick=()=>show('scr-settings');
+document.querySelectorAll('[data-back]').forEach(b=>b.onclick=()=>{stopAuto();speechSynthesis&&speechSynthesis.cancel();updateStats();show('scr-home');});
+document.querySelectorAll('.setbtn').forEach(b=>{const k=b.dataset.set;
+  const paint=()=>document.querySelectorAll(`.setbtn[data-set="${k}"]`).forEach(x=>x.classList.toggle('sel',String(settings[k])===x.dataset.val));
+  b.onclick=()=>{settings[k]=(k==='auto'||k==='speech')?+b.dataset.val:b.dataset.val;paint();syncSpeechBtn();};paint();});
+function syncSpeechBtn(){$('btnSpeech').classList.toggle('off',!settings.speech);}
+$('btnSpeech').onclick=()=>{settings.speech=settings.speech?0:1;
+  document.querySelectorAll('.setbtn[data-set="speech"]').forEach(x=>x.classList.toggle('sel',+x.dataset.val===settings.speech));
+  syncSpeechBtn();if(!settings.speech)speechSynthesis&&speechSynthesis.cancel();};
+// 出題
+function start(){deck=DATA.filter(d=>selected.has(d.id));
+  if(settings.order==='shuffle')for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]];}
+  pos=0;show('scr-card');render();}
+$('btnStart').onclick=start;$('btnStartSel').onclick=start;$('btnAgain').onclick=start;
+$('btnHome').onclick=()=>{stopAuto();speechSynthesis&&speechSynthesis.cancel();closeDrawer();updateStats();show('scr-home');};
+function stopAuto(){if(autoTimer){clearTimeout(autoTimer);autoTimer=null;}}
+function speak(text){return new Promise(res=>{if(!settings.speech||!window.speechSynthesis){res();return;}
+  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='ja-JP';u.rate=0.95;
+  speaking=true;let done=false;const fin=()=>{if(!done){done=true;speaking=false;speechDoneAt=Date.now();res();}};
+  u.onend=fin;u.onerror=fin;speechSynthesis.speak(u);setTimeout(fin,15000);});}
+function scheduleAuto(){stopAuto();if(!settings.auto)return;
+  const wait=async()=>{ // 読み上げ終了+余韻350msを待つ
+    while(speaking)await new Promise(r=>setTimeout(r,120));
+    const since=Date.now()-speechDoneAt;const extra=speechDoneAt?Math.max(0,350-since):0;
+    autoTimer=setTimeout(()=>{if(!$('scr-card').classList.contains('on')||$('drawer').classList.contains('on')){scheduleAuto();return;}advance();},extra);};
+  autoTimer=setTimeout(wait,settings.auto*1000);}
+function render(){const d=deck[pos];stage=0;
+  stages=settings.mode==='pic-hint'?['pic','hint','answer']:settings.mode==='hint-pic'?['hint','pic','answer']:['pic','answer'];
+  $('progress').textContent=`${pos+1} / ${deck.length}`;
+  $('barfill').style.width=((pos+1)/deck.length*100)+'%';
+  $('eraLabel').textContent=d.era;
+  $('sceneImg').src=`images/${d.id}.webp`;
+  $('hintText').textContent=d.hint;
+  $('answerName').textContent=d.name;$('answerName').classList.remove('pop');
+  $('answerMeta').innerHTML='';
+  $('btnPrev').disabled=pos===0;$('btnNext').disabled=true;$('detailBtn').disabled=true;
+  closeDrawer();applyStage();}
+function applyStage(){const cur=stages[stage];const shown=s=>stages.indexOf(s)<=stage;
+  const picShown=shown('pic'),hintShown=stages.includes('hint')&&shown('hint'),ansShown=cur==='answer';
+  $('sceneImg').classList.toggle('hidden',!picShown);
+  $('scenePlaceholder').classList.toggle('off',picShown);
+  $('hintText').style.display=hintShown?'block':'none';
+  $('hintHidden').style.display=hintShown?'none':'block';
+  $('hintHidden').textContent=stages.includes('hint')?'ヒント文は まだ かくれています':'絵を見て考えよう';
+  $('answerHidden').style.display=ansShown?'none':'block';
+  $('answerName').style.display=ansShown?'block':'none';
+  if(ansShown){const d=deck[pos];$('answerName').classList.add('pop');
+    $('answerMeta').innerHTML=`<span class="bc">${d.era}</span>${d.reading}　${d.years}`;
+    $('detailBtn').disabled=false;$('btnNext').disabled=false;
+    speak(d.name);}
+  $('mainAction').textContent=ansShown?(pos===deck.length-1?'おわりへ':'次の人物へ'):
+    (stages[stage+1]==='hint'?'ヒントを見る':stages[stage+1]==='pic'?'絵を見る':'答えを見る');
+  scheduleAuto();}
+function advance(){if(stage<stages.length-1){stage++;applyStage();}
+  else if(pos<deck.length-1){pos++;render();}
+  else{stopAuto();$('finishSub').textContent=`${deck.length} 人ぜんぶ見ました`;show('scr-finish');}}
+$('mainAction').onclick=advance;
+$('btnNext').onclick=()=>{if(pos<deck.length-1){pos++;render();}else advance();};
+$('btnPrev').onclick=()=>{if(pos>0){pos--;render();}};
+$('card').onclick=e=>{if(e.target.closest('button'))return;advance();};
+// 詳細
+function closeDrawer(){$('drawer').classList.remove('on');}
+$('detailBtn').onclick=()=>{const d=deck[pos];
+  $('dName').textContent=d.name;$('dReading').textContent=d.reading;
+  $('dMeta').textContent=`${d.era}　${d.years}${d.common?'':'　（難しい）'}`;
+  $('dAch').textContent=d.achievement;$('dBg').textContent=d.background;
+  $('drawer').classList.add('on');};
+$('drawerClose').onclick=()=>{closeDrawer();scheduleAuto();};
+addEventListener('keydown',e=>{if(!$('scr-card').classList.contains('on'))return;
+  if(e.key==='Escape')closeDrawer();
+  else if(e.key===' '||e.key==='Enter'||e.key==='ArrowRight'){e.preventDefault();advance();}
+  else if(e.key==='ArrowLeft'&&pos>0){pos--;render();}});
+syncSpeechBtn();updateStats();
+</script>
+</body>
+</html>
