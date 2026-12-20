@@ -63,3 +63,11 @@ test("speech-aware planning still covers all samples between the selected endpoi
   `, context);
   assert.deepEqual(JSON.parse(gaps), [true, 4]);
 });
+
+test("WAV rejects a damaged data length before attempting to read PCM", () => {
+  assert.throws(() => vm.runInContext(`
+    const damaged = canonicalWave(8, 16000, () => 0);
+    damaged.view.setUint32(40, damaged.view.getUint32(40, true) + 2, true);
+    parseWave(damaged.view.buffer);
+  `, context), /正しい PCM WAV/);
+});

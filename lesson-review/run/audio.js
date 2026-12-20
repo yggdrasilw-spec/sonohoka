@@ -160,10 +160,33 @@ async function parseMp3(buffer, current) {
   }
 }
 
+// G.711 mu-law companding at the recording's existing 16 kHz sample rate.
+function encodeCompactSample(sample) {
+  const magnitude = Math.min(32635, Math.abs(sample)) + 132;
+  const exponent = Math.max(0, 31 - Math.clz32(magnitude) - 7);
+  const mantissa = (magnitude >> (exponent + 3)) & 15;
+  const sign = sample < 0 ? 128 : 0;
+  return (sign | (exponent << 4) | mantissa) ^ 255;
+}
+
+const COMPACT_SAMPLES = Int16Array.from({ length: 256 }, (_, code) => {
+  const bits = code ^ 255;
+  const magnitude = ((((bits & 15) << 3) + 132) << ((bits >> 4) & 7)) - 132;
+  return bits & 128 ? -magnitude : magnitude;
+});
+
+function pcm16At(wave, index) {
+  if (wave.blocks) {
+    const sample = wave.blocks[Math.floor(index / LESSON_BLOCK_SAMPLES)][index % LESSON_BLOCK_SAMPLES];
+    return wave.compact ? COMPACT_SAMPLES[sample] : sample;
+  }
+  return wave.view.getInt16(wave.start + 2 * index, true);
+}
+
 function extractPcm(wave, from, to) {
   const samples = new Float32Array(to - from);
   for (let i = 0; i < samples.length; i += 1) {
-    samples[i] = wave.view.getInt16(wave.start + 2 * (from + i), true) / 32768;
+    samples[i] = pcm16At(wave, from + i) / 32768;
   }
   return samples;
 }
@@ -245,7 +268,7 @@ function speechSpans(wave, start, finish) {
   for (let from = start; from + frameSize <= finish; from += frameSize) {
     let power = 0;
     for (let i = from; i < from + frameSize; i += 2) {
-      const sample = wave.view.getInt16(wave.start + i * 2, true) / 32768;
+      const sample = pcm16At(wave, i) / 32768;
       power += sample * sample;
     }
     const rms = Math.sqrt(power / (frameSize / 2));

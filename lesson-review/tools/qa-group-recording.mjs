@@ -48,7 +48,8 @@ const url = live ? new URL("lesson-review/run/", portfolio).href :
 let browser;
 async function test() {
   browser = await chromium.launch({
-    channel: "chrome", headless: true,
+    ...(process.env.LESSON_CHROMIUM ? { executablePath: process.env.LESSON_CHROMIUM } : { channel: "chrome" }),
+    headless: true,
     args: ["--disable-background-networking",
       ...(live ? [] : ["--proxy-server=http://127.0.0.1:9", "--ignore-certificate-errors-spki-list=" + pin]),
       "--use-fake-device-for-media-stream",
@@ -107,7 +108,7 @@ async function test() {
       });
   }
   const ready = async () => {
-    await text("package-status", "日本語モデルを確認");
+    await text("package-status", "文字起こしを始めると日本語モデルを読み込みます");
     await page.waitForFunction(() => !document.getElementById("recording").disabled);
   };
   const noTracks = () => page.waitForFunction(() => qa.tracks.every(track => track.readyState === "ended"));
@@ -180,14 +181,14 @@ async function test() {
   assert.equal(await page.evaluate(() => qa.calls), 1);
   assert(await $("mic-handoff-hint").isVisible());
   await $("mic-start").click();
-  await page.waitForFunction(() => qa.activeSources === 1);
+  await page.waitForFunction(() => qa.activeSources > 0);
   await $("mic-handoff").click();
   await page.waitForFunction(() => qa.activeSources === 0);
   const player = page.getByRole("region", { name: "この端末で録音した原音" });
   assert(await $("recorded-handoff-hint").isVisible());
   if (navigationOnly) {
     await $("recorded-play").click();
-    await page.waitForFunction(() => qa.activeSources === 1);
+    await page.waitForFunction(() => qa.activeSources > 0);
     assert.deepEqual(requests.slice(requestStart), []);
     const playbackProbe = "qa-playback-navigation";
     await page.evaluate(key => {
@@ -232,7 +233,7 @@ async function test() {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   await $("recorded-play").focus();
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => qa.activeSources === 1 && recordedPlayer.currentTime > 0.2);
+  await page.waitForFunction(() => qa.activeSources > 0 && recordedPlayer.currentTime > 0.2);
   await $("recorded-stop").focus();
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => qa.activeSources === 0);
@@ -241,7 +242,7 @@ async function test() {
   assert.equal(await slider.inputValue(), pausedAt);
   await slider.fill("9");
   await $("recorded-back").click();
-  await page.waitForFunction(() => qa.activeSources === 1 && recordedPlayer.currentTime >= 4);
+  await page.waitForFunction(() => qa.activeSources > 0 && recordedPlayer.currentTime >= 4);
   assert((await page.evaluate(() => recordedPlayer.currentTime)) < 7);
   await $("start-here").click();
   assert(Number(await $("start").inputValue()) >= 4);
@@ -285,7 +286,7 @@ async function test() {
   assert.deepEqual(await storageSnapshot(), storage);
   assert.equal(await page.evaluate(() => qa.audioUrls), 0);
   await $("recorded-play").click();
-  await page.waitForFunction(() => qa.activeSources === 1);
+  await page.waitForFunction(() => qa.activeSources > 0);
   await $("end").click();
   await ready();
   assert.equal(await $("mic-group").inputValue(), "");

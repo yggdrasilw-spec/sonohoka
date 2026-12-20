@@ -3,6 +3,8 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
   const start = $("mic-start");
   const consent = $("mic-consent");
   const group = $("mic-group");
+  const mode = $("mic-mode");
+  const compact = $("mic-compact");
   const cancel = $("mic-cancel");
   const redoButton = $("mic-redo");
   const redoDialog = $("mic-redo-dialog");
@@ -13,6 +15,8 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
   const available = location.protocol === "https:";
   const supported = available && navigator.mediaDevices?.getUserMedia &&
     globalThis.MediaRecorder?.isTypeSupported(format) && globalThis.OfflineAudioContext && globalThis.AudioContext;
+  const lessonSupported = supported && globalThis.MediaStreamTrackProcessor && globalThis.AudioData;
+  mode.options[1].disabled = !lessonSupported;
   let eligible = false;
   let job = null;
   let duration = null;
@@ -26,6 +30,7 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
     setup: ["じゅんび まち", "先生に じゅんびを おねがいしよう。", "ろくおんする"],
     ready: ["ろくおん できます", "ボタンを おしてから はなそう。", "ろくおんする"],
     permission: ["マイクを まっています", "こまったら 先生を よぼう。", "ろくおんする"],
+    input: ["おとを まっています", "「ろくおんちゅう」が でてから はなそう。", "ろくおんする"],
     recording: ["ろくおんちゅう", "はなしおわったら とめよう。", "とめる"],
     decoding: ["ろくおんを かくにんちゅう", "そのまま まとう。", "とめる"],
     done: ["ろくおん できました", "ろくおんの はじめを きいてみよう。", "きく"],
@@ -35,10 +40,17 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
   function update(canStart) {
     eligible = canStart;
     display("mic-approval", available);
+    mode.disabled = !lessonSupported || !eligible || Boolean(job);
+    const lesson = mode.value === "lesson";
+    display("mic-compact-option", lesson && lessonSupported);
+    compact.disabled = mode.disabled || !lesson;
+    const max = lesson ? LESSON_SECONDS : limitMs / 1000;
+    status("mic-limit", " / " + clock(max));
+    status("mic-length", max / 60 + "ふんまで ろくおんできます。");
     consent.disabled = !supported || !eligible || !group.validity.valid || Boolean(job);
     group.disabled = !supported || !eligible || Boolean(job);
     status("mic-approval-status", !supported ? "このブラウザーではマイク録音を使えません。" + fallback :
-      !eligible ? "ネットを切り、日本語モデルの準備ができると録音を許可できます。" :
+      !eligible ? "ネットを切ると録音を許可できます。" :
         !group.validity.valid ? "班番号は1〜99の整数で入力してください。" :
           consent.checked ? "許可済み。「はんで ろくおん」から始められます。" : "");
     const phase = job?.phase ?? (duration !== null ? "done" : permitted() ? "ready" : "setup");
@@ -63,6 +75,7 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
     clearInterval(active.timer);
     for (const track of active.stream?.getTracks() ?? []) track.stop();
     active.stream = null;
+    active.lesson?.cancel();
   }
 
   function discard(message = "", childMessage = "") {
@@ -77,6 +90,8 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
     status("mic-status", message || (!supported && available ?
       "このブラウザーではマイク録音を使えません。" + fallback : ""));
     status("mic-message", childMessage);
+    status("mic-gap-notice", "");
+    display("mic-gap-notice", false);
     update(eligible);
   }
 
@@ -94,8 +109,11 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
     const restoreFocus = document.activeElement === start;
     active.capped = capped;
     active.phase = "decoding";
-    if (active.recorder.state !== "inactive") active.recorder.stop();
-    release(active);
+    if (active.lesson) active.lesson.stop();
+    else {
+      if (active.recorder.state !== "inactive") active.recorder.stop();
+      release(active);
+    }
     update(eligible);
     if (restoreFocus) cancel.focus();
   }
@@ -124,7 +142,7 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
       const restoreFocus = document.activeElement === cancel;
       job = null;
       duration = Math.ceil(wave.duration);
-      accept(wave, active.capped);
+      accept(wave, active.capped ? "limit" : "stopped");
       if (active.capped) status("mic-message", "5ふんで ろくおんを とめました。");
       if (restoreFocus) start.focus();
     } catch {
@@ -150,7 +168,10 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
     if (job?.phase === "recording") return stopRecording(job);
     if (duration !== null) return preview();
     if (!supported || !permitted() || job) return;
+    const lesson = mode.value === "lesson";
+    if (lesson && !lessonSupported) return;
     const active = { phase: "permission", chunks: [], bytes: 0 };
+    const compactTake = lesson && compact.checked;
     job = active;
     status("mic-status", "");
     status("mic-message", "");
@@ -165,6 +186,45 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
       if (job !== active || !permitted()) {
         release(active);
         if (job === active) abort("録音開始を中止しました。");
+        return;
+      }
+      if (lesson) {
+        active.lesson = captureLesson({
+          stream,
+          compact: compactTake,
+          tick: elapsed => { if (job === active) status("mic-time", clock(elapsed)); },
+          receiving() {
+            if (job !== active || active.phase !== "input") return;
+            active.phase = "recording";
+            changed();
+            if (document.activeElement === cancel) start.focus();
+          },
+          missing() {
+            if (job !== active) return;
+            display("mic-gap-notice", true);
+            status("mic-gap-notice", "音が とぎれた かもしれません。先生に しらせよう。");
+          },
+          stopped(wave, reason) {
+            if (job !== active) return;
+            if (navigator.onLine || !eligible || !consent.checked) return abort("録音を中止しました。");
+            if (!wave) return abort("録音を確認できませんでした。" + fallback);
+            const restoreFocus = document.activeElement === cancel;
+            job = null;
+            duration = Math.ceil(wave.duration);
+            accept(wave, reason);
+            if (reason === "limit") status("mic-message", wave.duration < LESSON_SECONDS - 1.5 ?
+              "上限で とめました。とれた じかんを 先生と たしかめよう。" : "45ふんの 上限で とめました。");
+            if (reason === "interrupted") status("mic-message", "ろくおんが とまりました。ここまでを きけます。先生を よぼう。");
+            if (reason === "interrupted" && wave.gaps.at(-1)?.stopped) {
+              display("mic-gap-notice", true);
+              status("mic-gap-notice", "音が とぎれたため とめました。先生に しらせよう。");
+            }
+            if (restoreFocus && $("teacher-view").hidden) start.focus();
+          }
+        });
+        active.phase = "input";
+        status("mic-time", "00:00");
+        begin();
         return;
       }
       const recorder = new MediaRecorder(stream, { mimeType: format, audioBitsPerSecond: 96_000 });
@@ -207,6 +267,16 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
     }
   });
 
+  mode.addEventListener("change", () => {
+    if (job) return;
+    if (mode.value !== "lesson") compact.checked = false;
+    consent.checked = false;
+    changed();
+  });
+  compact.addEventListener("change", () => {
+    consent.checked = false;
+    changed();
+  });
   consent.addEventListener("change", changed);
   group.addEventListener("input", changed);
   cancel.addEventListener("click", () => abort("録音を中止しました。"));
@@ -219,7 +289,10 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
     redo();
     (start.disabled ? $("mic-title") : start).focus();
   });
-  const leave = () => { if (job) abort("録音画面を離れたため、録音を中止しました。"); };
+  const leave = () => {
+    if (job?.lesson && !navigator.onLine) job.lesson.stop("interrupted");
+    else if (job) abort("録音画面を離れたため、録音を中止しました。");
+  };
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") update(eligible);
     else leave();
@@ -237,6 +310,8 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
     reset() {
       duration = null;
       consent.checked = false;
+      mode.value = "short";
+      compact.checked = false;
       discard();
       group.value = "";
     }

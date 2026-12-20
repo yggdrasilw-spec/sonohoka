@@ -10,6 +10,7 @@
 <title>授業の一場面を振り返る</title>
 <script defer src="release.js"></script>
 <script defer src="audio.js"></script>
+<script defer src="lesson-capture.js"></script>
 <script defer src="group-recorder.js"></script>
 <script defer src="recorded-player.js"></script>
 <script defer src="app.js"></script>
@@ -30,8 +31,9 @@
     <div id="group-recorder" class="panel recorder" data-phase="setup">
       <p class="mic-state"><span class="mic-shape" aria-hidden="true"></span><strong id="mic-phase" role="status">じゅんび まち</strong></p>
       <p id="mic-instruction" class="mic-instruction">先生に じゅんびを おねがいしよう。</p>
-      <p class="mic-clock"><span id="mic-time" role="timer" aria-label="ろくおんした じかん">00:00</span><span class="mic-limit"> / 05:00</span></p>
-      <button id="mic-start" type="button" aria-describedby="mic-instruction" disabled><span class="mic-action-shape" aria-hidden="true"></span><span id="mic-action">ろくおんする</span></button>
+      <p class="mic-clock"><span id="mic-time" role="timer" aria-label="ろくおんした じかん">00:00</span><span id="mic-limit" class="mic-limit"> / 05:00</span></p>
+      <p id="mic-length">5ふんまで ろくおんできます。</p>
+      <button id="mic-start" type="button" aria-describedby="mic-instruction mic-length" disabled><span class="mic-action-shape" aria-hidden="true"></span><span id="mic-action">ろくおんする</span></button>
       <div class="mic-options">
         <button id="mic-cancel" type="button" class="quiet" hidden>やめて けす</button>
         <button id="mic-redo" type="button" class="quiet" aria-haspopup="dialog" hidden>とりなおす</button>
@@ -47,12 +49,14 @@
         </div>
       </dialog>
       <p id="mic-message" class="mic-message" role="status"></p>
+      <p id="mic-gap-notice" class="mic-message" role="status" hidden></p>
     </div>
   </section>
   <div id="teacher-view" hidden>
   <div class="intro">
     <h1 id="teacher-title" tabindex="-1">先生の ふりかえり</h1>
     <p>発問、応答、その拾い方を聞き直して、次の授業で試す問いを一つ決めます。</p>
+    <p id="lesson-trial-notice">45分録音は試用です。学校管理のChromebook実機では未確認です。文字起こしは必要な場面だけ行ってください。録音と字幕はこのタブに一時保持し、アプリから保存・送信しません。</p>
     <button id="end" type="button" class="quiet" disabled>終了して消す</button>
     <p id="session-status" role="status"></p>
   </div>
@@ -73,6 +77,16 @@
     <div id="mic-approval" hidden>
       <h3>このセッションで班の録音を許可する</h3>
       <p id="mic-notice">学校・教育委員会の承認、児童・保護者への事前説明と所定の同意、録音中の周知、削除期限を確認してください。録り直すと前の録音と振り返りは消えます。画面の切り替えは本人確認やアクセス制限を行いません。</p>
+      <label for="mic-mode">録音できる時間</label>
+      <select id="mic-mode" aria-describedby="mic-mode-hint" disabled>
+        <option value="short">短時間（5分）</option>
+        <option value="lesson">授業（45分・試用）</option>
+      </select>
+      <p id="mic-mode-hint">授業モードでは録音中にこのタブを開いたままにしてください。文字起こしは選んだ場面ごとに最大5分です。</p>
+      <div id="mic-compact-option" hidden>
+        <label class="check"><input id="mic-compact" type="checkbox" aria-describedby="mic-compact-hint" autocomplete="off" disabled> 録音を軽く保持する（試用）</label>
+        <p id="mic-compact-hint">45分ぶんの録音は約41 MiB（通常は約82 MiB）。圧縮により聞こえ方や認識結果が変わることがあります。文字起こしには引き続き大きな空きメモリが必要です。</p>
+      </div>
       <label for="mic-group">班番号（任意）</label>
       <input id="mic-group" type="number" min="1" max="99" step="1" inputmode="numeric">
       <label class="check"><input id="mic-consent" type="checkbox" aria-describedby="mic-notice" disabled> 確認しました。このセッションで班の録音を許可します</label>
@@ -94,7 +108,7 @@
         <h3 id="recorded-title" tabindex="-1">この端末で録音した原音</h3>
         <p id="recorded-handoff-hint" hidden>音声は送信されません。同じ端末のこのページで一時的に聞けます。タブを閉じる前に確認してください。</p>
         <label for="recorded-position">再生位置</label>
-        <input id="recorded-position" type="range" min="0" max="0" step="0.01" value="0">
+        <input id="recorded-position" type="range" min="0" max="0" step="any" value="0">
         <p id="recorded-time">00:00 / 00:00</p>
         <div class="actions">
           <button id="recorded-play" type="button">原音を再生</button>
@@ -102,15 +116,34 @@
           <button id="recorded-back" type="button" class="quiet">5秒戻って再生</button>
         </div>
         <p id="recorded-status" role="status"></p>
+        <details id="recording-gaps" hidden>
+          <summary id="recording-gaps-summary"></summary>
+          <p>録音の先頭からの時刻です。前後の原音を聞いて確かめてください。</p>
+          <ul id="recording-gaps-list"></ul>
+        </details>
       </section>
+      <div id="lesson-range" hidden>
+        <p>文字起こしは1回につき最大5分です。初めは30秒ぶんを選んでいます。</p>
+        <label class="check"><input id="brief-scene" type="checkbox" aria-describedby="brief-scene-help"> 短い場面だけ文字にする（最大8秒）</label>
+        <p id="brief-scene-help">短い場面でも日本語モデルを読み込むため、必要なメモリは端末によって異なります。文字起こしを使わずに録音や聞き直しもできます。</p>
+        <div class="actions">
+          <button id="half-minute-here" type="button" class="quiet">ここから30秒</button>
+          <button id="first-five" type="button" class="quiet">はじめの5分</button>
+          <button id="five-here" type="button" class="quiet">いまの位置から</button>
+          <button id="select-range" type="button" class="quiet">範囲を選ぶ</button>
+        </div>
+      </div>
       <div class="cols">
         <div><label for="start">開始（秒）</label><input id="start" type="number" min="0" step="any"><button id="start-here" class="quiet">再生位置を開始に</button></div>
         <div><label for="finish">終了（秒）</label><input id="finish" type="number" min="0" step="any"><button id="finish-here" class="quiet">再生位置を終了に</button></div>
       </div>
-      <button id="transcribe" type="button">文字にする</button>
+      <p id="selection-time" role="status"></p>
+      <button id="transcribe" aria-describedby="selection-time" type="button">文字にする</button>
     </div>
     <div id="processing" hidden>
       <p id="progress" role="status"></p>
+      <p id="elapsed-time"></p>
+      <p id="remaining-time" role="status"></p>
       <p id="slow" hidden>最後の進展から60秒経ちました。続行するか、中止して範囲を短くできます。</p>
       <button id="continue" class="quiet" hidden>続ける</button>
       <button id="cancel" class="quiet">中止して範囲を調整</button>

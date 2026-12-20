@@ -9,7 +9,7 @@ const packageBytes = RELEASE.files.reduce((sum, file) => sum + file.bytes, 0);
 const packageSize = (packageBytes / 1048576).toFixed(1) + " MiB";
 const state = {
   assets: [], worker: null, source: null, wave: null, busy: false,
-  ready: false, checking: false, packageReady: false, hadCompleteMarker: false, active: 0, take: 0, segments: [], clip: null,
+  audioReady: false, checking: false, packageReady: false, hadCompleteMarker: false, active: 0, take: 0, segments: [], clip: null,
   pending: null
 };
 
@@ -33,14 +33,16 @@ function controls() {
   const offline = !navigator.onLine;
   const working = state.checking || state.busy;
   const capturing = groupRecorder.busy;
-  groupRecorder.update(state.ready && offline && !working);
-  $("recording").disabled = !state.ready || !offline || working || capturing;
+  groupRecorder.update(state.audioReady && offline && !working);
+  $("recording").disabled = !state.audioReady || !offline || working || capturing;
   $("end").disabled = !state.wave && !working && !capturing && !$("mic-consent").checked;
   $("show-recorder").disabled = state.busy;
   $("prepare").disabled = embedded || offline || working || state.packageReady || !activeWorker();
   $("purge").hidden = embedded || !state.packageReady;
   $("purge").disabled = working || capturing || Boolean(state.wave);
-  for (const id of ["start", "finish", "start-here", "finish-here", "transcribe"]) $(id).disabled = working || capturing;
+  for (const id of ["start", "finish", "start-here", "finish-here", "first-five", "five-here", "half-minute-here", "brief-scene", "select-range", "transcribe"]) $(id).disabled = working || capturing;
+  $("first-five").disabled ||= briefScene();
+  $("five-here").disabled ||= briefScene();
   display("network", true);
   status("network", offline ? "オフライン" : "録音を開くにはネットを切断してください。");
 }
@@ -91,9 +93,15 @@ function forgetWorker() {
 
 function workerReply(worker, message, transfer = []) {
   return new Promise((resolve, reject) => {
-    const fail = error => { state.pending = null; reject(error); };
+    const fail = error => {
+      if (state.pending === fail) state.pending = null;
+      reject(error);
+    };
     state.pending = fail;
-    worker.onmessage = event => { state.pending = null; resolve(event.data); };
+    worker.onmessage = event => {
+      if (state.pending === fail) state.pending = null;
+      resolve(event.data);
+    };
     worker.onerror = event => { event.preventDefault(); fail(new Error("Worker")); };
     worker.onmessageerror = () => fail(new Error("Worker reply"));
     worker.postMessage(message, transfer);
@@ -101,6 +109,8 @@ function workerReply(worker, message, transfer = []) {
 }
 
 async function createRecognizer(ticket) {
+  if (embedded && !await staticAssets()) throw new Error("Missing bundled assets");
+  if (!state.source || ticket !== state.active) throw new Error("Offline assets unavailable");
   const makeUrl = async name => {
     const blob = await assetBlob(name);
     if (!blob || ticket !== state.active) throw new Error("Cancelled");
@@ -125,39 +135,37 @@ async function checkPackage(prepareOnFirstOpen = false) {
   if (state.checking || state.wave) return;
   const ticket = ++state.active;
   state.checking = true;
-  state.ready = false;
+  state.audioReady = false;
   controls();
   let startPreparation = false;
   try {
     if (embedded && !(state.source instanceof Map)) state.source = new Map();
-    const source = await staticAssets();
+    const source = embedded ? RELEASE.files.filter(file => file.runtime)
+      .every(file => $("binary-" + file.name)) : await staticAssets();
     if (ticket !== state.active) return;
     state.packageReady = Boolean(source);
-    state.source = source;
+    if (!embedded) state.source = source;
     if (!source) {
       status("package-status", embedded ? "同梱資材を確認できません。配布ファイルを取り直してください。" :
         navigator.onLine ? "未準備、または資材の一部が不足しています。" :
-          "未準備、または資材の一部が不足しています。ネットにつないで、この画面から準備してください。");
+          "文字起こし用の資材が不足しています。録音と聞き直しは使えます。");
       startPreparation = prepareOnFirstOpen && !embedded && !state.hadCompleteMarker && navigator.onLine;
       return;
     }
     if (navigator.onLine) {
-      status("package-status", "準備済み。ネットを切るとモデルを読み込みます。");
+      status("package-status", "準備済み。ネットを切ると録音や文字起こしを使えます。");
       return;
     }
-    status("package-status", "端末内のモデルを読み込んでいます。");
-    await createRecognizer(ticket);
-    if (ticket !== state.active) return;
-    state.ready = true;
-    status("package-status", "準備済み。日本語モデルを確認しました。");
-    display("scene", true);
+    status("package-status", "準備済み。文字起こしを始めると日本語モデルを読み込みます。");
   } catch {
     if (ticket !== state.active) return;
-    forgetWorker();
-    status("package-status", "この端末でオフライン資材を読み込めませんでした。" + (embedded ? "" : managerHelp()));
+    state.packageReady = false;
+    status("package-status", "文字起こし用のオフライン資材を確認できませんでした。" + (embedded ? "" : managerHelp()));
   } finally {
     if (ticket === state.active) {
       state.checking = false;
+      state.audioReady = !navigator.onLine;
+      display("scene", state.audioReady);
       controls();
       if (startPreparation) preparePackage();
     }
@@ -251,7 +259,9 @@ async function boot() {
     }
     await checkPackage(true);
   } catch {
-    status("package-status", "このブラウザーでオフライン準備を開始できません。" + managerHelp());
+    status("package-status", "このブラウザーで文字起こし用の資材を準備できません。" + managerHelp());
+    state.audioReady = !navigator.onLine;
+    display("scene", state.audioReady);
     controls();
   }
 }
@@ -265,8 +275,12 @@ function discardRecording() {
   $("recording").value = "";
   $("start").value = "";
   $("finish").value = "";
+  $("brief-scene").checked = false;
+  status("half-minute-here", "ここから30秒");
+  clearTimeout(selectionTimer);
+  status("selection-time", "");
+  clearProgress();
   display("clip", false);
-  display("processing", false);
   display("context", false);
   display("review", false);
   resetReview();
@@ -276,15 +290,14 @@ function resetSession() {
   status("session-status", "");
   groupRecorder.reset();
   state.active += 1;
-  clearInterval(inferenceTimer);
+  clearProgress();
   state.busy = false;
-  state.ready = false;
+  state.audioReady = false;
   state.checking = false;
   forgetWorker();
   discardRecording();
   resetContext();
   status("file-status", "");
-  status("progress", "");
   controls();
 }
 
@@ -311,7 +324,7 @@ $("recording").addEventListener("change", async () => {
   groupRecorder.clearTake();
   discardRecording();
   resetContext();
-  if (!selected || navigator.onLine || !state.ready) return;
+  if (!selected || navigator.onLine || !state.audioReady) return;
   const take = state.take;
   status("file-status", "形式と長さを確認しています。");
   try {
@@ -333,12 +346,119 @@ $("recording").addEventListener("change", async () => {
   }
 });
 for (const id of ["start", "finish"]) {
-  $(id + "-here").addEventListener("click", () => { $(id).value = seconds(recordedPlayer.currentTime); });
+  $(id).addEventListener("input", selectionChanged);
+  $(id + "-here").addEventListener("click", () => {
+    $(id).value = Math.round(recordedPlayer.currentTime * SAMPLE_RATE) / SAMPLE_RATE;
+    selectionChanged();
+  });
 }
 
+const QUICK_SCENE_SAMPLES = 30 * SAMPLE_RATE;
+const BRIEF_SCENE_SAMPLES = 8 * SAMPLE_RATE;
+
+function briefScene() {
+  return Boolean(state.wave?.blocks && $("brief-scene").checked);
+}
+
+function sceneFrom(position, samples = SCENE_SAMPLES) {
+  const start = Math.min(state.wave.samples - 1, Math.round(position * SAMPLE_RATE));
+  $("start").value = start / SAMPLE_RATE;
+  $("finish").value = Math.min(state.wave.samples, start + samples) / SAMPLE_RATE;
+  selectionChanged();
+}
+
+function sceneHere(samples) {
+  if (recordedPlayer.currentTime >= state.wave.duration) {
+    status("file-status", "再生位置を録音の終わりより手前に移してください。");
+    $("recorded-position").focus();
+    return;
+  }
+  sceneFrom(recordedPlayer.currentTime, samples);
+}
+
+$("first-five").addEventListener("click", () => sceneFrom(0));
+$("five-here").addEventListener("click", () => sceneHere(SCENE_SAMPLES));
+$("half-minute-here").addEventListener("click", () => sceneHere(briefScene() ? BRIEF_SCENE_SAMPLES : QUICK_SCENE_SAMPLES));
+$("brief-scene").addEventListener("change", () => {
+  if (!state.wave?.blocks) return;
+  status("half-minute-here", briefScene() ? "ここから8秒" : "ここから30秒");
+  if (briefScene()) sceneFrom(Math.max(0, Number($("start").value) || 0), BRIEF_SCENE_SAMPLES);
+  else selectionChanged();
+  controls();
+});
+$("select-range").addEventListener("click", () => $("start").focus());
+
 let inferenceTimer;
+let selectionTimer;
+let timingHistory;
+
+function clearProgress() {
+  clearInterval(inferenceTimer);
+  status("progress", "");
+  status("elapsed-time", "");
+  status("remaining-time", "");
+  display("processing", false);
+  display("slow", false);
+  display("continue", false);
+}
 function playRange(start, end) {
   return recordedPlayer.play(Math.max(0, start - 1), Math.min(state.wave.duration, end + 1));
+}
+
+function selectedRange() {
+  const start = Math.round($("start").valueAsNumber * SAMPLE_RATE);
+  const finish = Math.round($("finish").valueAsNumber * SAMPLE_RATE);
+  if (!state.wave || !Number.isFinite(start) || !Number.isFinite(finish) ||
+      start < 0 || finish <= start || finish > state.wave.samples) return null;
+  return { start, finish };
+}
+
+function recognitionWindows({ start, finish }) {
+  return windowPlan(state.wave, start, finish).filter(window => {
+    // Match the worker's silence gate without allocating a second PCM buffer.
+    for (let i = window.from; i < window.to; i++) {
+      if (Math.abs(pcm16At(state.wave, i)) > 0.0005 * 32768) return true;
+    }
+    return false;
+  });
+}
+
+function roundedSeconds(ms) {
+  // Round upward to five seconds rather than implying single-second accuracy.
+  return Math.max(5, Math.ceil(ms / 5000) * 5);
+}
+
+function approximateTime(seconds) {
+  return "約" + (seconds >= 60 ? Math.floor(seconds / 60) + "分" : "") +
+    (seconds % 60 ? seconds % 60 + "秒" : "");
+}
+
+function selectionChanged() {
+  clearTimeout(selectionTimer);
+  status("selection-time", "");
+  if (!state.wave || state.busy) return;
+  const range = selectedRange();
+  if (!range) return;
+  const length = "選択区間 " + ((range.finish - range.start) / SAMPLE_RATE).toFixed(1) + "秒";
+  const brief = briefScene();
+  if (range.finish - range.start > (brief ? BRIEF_SCENE_SAMPLES : SCENE_SAMPLES)) {
+    status("selection-time", length + (brief ? " ／ 短い場面は最大8秒です。" : " ／ 文字起こしは最大5分です。"));
+    return;
+  }
+  if (!state.packageReady) {
+    status("selection-time", length + " ／ 文字起こし用の資材がありません。");
+    return;
+  }
+  status("selection-time", length);
+  selectionTimer = setTimeout(() => {
+    const work = recognitionWindows(range).reduce((total, window) => total + window.to - window.from, 0);
+    let hint = "このページでの処理実績がまだありません。";
+    if (!work) hint = "処理対象の音がありません。";
+    else if (timingHistory) hint = "所要時間の目安 " +
+      approximateTime(roundedSeconds(timingHistory.setupMs + work * timingHistory.msPerSample)) +
+      "（このページの実績。モデル準備を含む）";
+    status("selection-time", length + " ／ " + hint);
+  }, 120);
 }
 
 function stopInference(message) {
@@ -347,9 +467,9 @@ function stopInference(message) {
   state.busy = false;
   forgetWorker();
   state.segments = [];
-  clearInterval(inferenceTimer);
-  display("processing", false);
+  clearProgress();
   status("file-status", message);
+  selectionChanged();
   controls();
 }
 
@@ -360,57 +480,107 @@ $("cancel").addEventListener("click", () => {
 
 $("transcribe").addEventListener("click", async () => {
   if (!state.wave || state.busy || groupRecorder.busy || navigator.onLine) return;
-  const start = Math.round($("start").valueAsNumber * SAMPLE_RATE);
-  const finish = Math.round($("finish").valueAsNumber * SAMPLE_RATE);
-  if (!Number.isFinite(start) || !Number.isFinite(finish) || start < 0 || finish <= start || finish > state.wave.samples) {
+  const range = selectedRange();
+  if (!range) {
     status("file-status", "開始と終了を録音の範囲内で指定してください。");
     return;
   }
-  const windows = windowPlan(state.wave, start, finish);
+  const { start, finish } = range;
+  const brief = briefScene();
+  if (finish - start > (brief ? BRIEF_SCENE_SAMPLES : SCENE_SAMPLES)) {
+    status("file-status", brief ? "短い場面の文字起こしは8秒以内にしてください。" : "文字起こしする範囲を5分以内にしてください。");
+    return;
+  }
+  const windows = recognitionWindows(range);
+  if (state.wave.blocks) recordedPlayer.releaseOutput();
+  else recordedPlayer.pause();
+  resetReview();
+  display("review", false);
+  state.segments = [];
+  state.clip = null;
+  clearProgress();
+  if (!windows.length) {
+    status("file-status", "選んだ区間に処理対象の音がありません。");
+    selectionChanged();
+    return;
+  }
+  if (!state.packageReady) {
+    status("file-status", "文字起こし用の資材がありません。録音はこのページで聞き直せます。");
+    selectionChanged();
+    return;
+  }
+
+  const totalSamples = windows.reduce((total, window) => total + window.to - window.from, 0);
   const ticket = ++state.active;
   state.busy = true;
+  selectionChanged();
   let completed = 0;
+  let processedSamples = 0;
+  let processingMs = 0;
+  let preparing = true;
   const started = performance.now();
   let latest = started;
+  let estimateUntil = Infinity;
   const update = () => {
-    status("progress", "WASM・1スレッド ／ " + completed + " / " + windows.length + " 区間 ／ " + clock((performance.now() - started) / 1000));
-    const slow = performance.now() - latest >= 60000;
+    const now = performance.now();
+    const progress = preparing ? "日本語モデルを準備中" :
+      "文字起こし中 ／ " + completed + " / " + windows.length + " 区間完了";
+    if ($("progress").textContent !== progress) status("progress", progress);
+    status("elapsed-time", "経過 " + clock((now - started) / 1000));
+    const slow = now - latest >= 60000;
+    if (slow || now >= estimateUntil) status("remaining-time", "");
     display("slow", slow);
     display("continue", slow);
   };
   $("continue").onclick = () => { latest = performance.now(); update(); };
-  resetReview();
-  display("review", false);
-  state.segments = [];
   display("processing", true);
   status("file-status", "");
   controls();
   update();
   inferenceTimer = setInterval(update, 1000);
   try {
-    const worker = state.worker ?? await createRecognizer(ticket);
+    const worker = await createRecognizer(ticket);
+    if (ticket !== state.active || navigator.onLine) return;
+    const setupMs = performance.now() - started;
+    preparing = false;
+    latest = performance.now();
+    update();
     for (const window of windows) {
       if (ticket !== state.active || navigator.onLine) return;
+      const windowStart = performance.now();
       const pcm = extractPcm(state.wave, window.from, window.to);
       const reply = await workerReply(worker, { type: "window", pcm }, [pcm.buffer]);
-      if (ticket !== state.active) return;
+      if (ticket !== state.active || navigator.onLine) return;
       if (reply.type !== "result") throw new Error("Recognition");
+      processingMs += performance.now() - windowStart;
+      processedSamples += window.to - window.from;
       mergeWindow(state.segments, reply.chunks, window);
       completed += 1;
       latest = performance.now();
+      if (completed < windows.length) {
+        const remaining = roundedSeconds((totalSamples - processedSamples) * processingMs / processedSamples);
+        estimateUntil = latest + remaining * 1000;
+        status("remaining-time", "残りの目安 " + approximateTime(remaining) + "（完了した区間の実績から）");
+      }
       update();
     }
+    timingHistory = { setupMs, msPerSample: processingMs / processedSamples };
     state.clip = { start: start / SAMPLE_RATE, end: finish / SAMPLE_RATE };
     state.segments.sort((a, b) => a.start - b.start);
     openReview();
-    status("file-status", "文字起こし完了。原音で確かめてください。");
+    status("file-status", state.wave.blocks ?
+      clock(state.clip.start) + "〜" + clock(Math.ceil(state.clip.end)) + " の文字起こし完了。原音で確かめてください。" :
+      "文字起こし完了。原音で確かめてください。");
   } catch {
-    if (ticket === state.active) stopInference("文字起こしが止まりました。範囲を短くするか、ページを開き直してください。");
+    if (ticket === state.active) stopInference(preparing ?
+      "日本語モデルを準備できませんでした。録音はこのページで聞き直せます。" :
+      "文字起こしが止まりました。範囲を短くしてやり直せます。");
   } finally {
     if (ticket === state.active) {
-      clearInterval(inferenceTimer);
+      clearProgress();
+      forgetWorker();
       state.busy = false;
-      display("processing", false);
+      selectionChanged();
       controls();
     }
   }
@@ -419,8 +589,8 @@ $("transcribe").addEventListener("click", async () => {
 function useWave(wave, message, recordedHere = false) {
   state.wave = wave;
   recordedPlayer.load(wave, recordedHere);
-  $("start").value = 0;
-  $("finish").value = wave.duration;
+  sceneFrom(0, wave.blocks ? QUICK_SCENE_SAMPLES : SCENE_SAMPLES);
+  display("lesson-range", Boolean(wave.blocks));
   for (const id of ["start", "finish"]) $(id).max = wave.duration;
   status("file-status", message);
   display("clip", true);
@@ -462,9 +632,17 @@ const groupRecorder = setupGroupRecorder({
     status("file-status", "");
     controls();
   },
-  accept(wave, capped) {
-    const message = capped ? "5分の上限で録音を停止しました。" : "録音を停止しました。";
-    useWave(wave, message + " 原音を聞いて確かめてください。", true);
+  accept(wave, reason) {
+    const message = {
+      limit: (wave.blocks ? "45" : "5") + "分の上限で録音を停止しました。",
+      stopped: "録音を停止しました。",
+      interrupted: "録音が途中で停止しました。録れたところまで、このページで聞けます。"
+    }[reason];
+    const length = reason === "limit" && wave.blocks && wave.duration < LESSON_SECONDS - 1.5 ?
+      " 収録できた長さは " + clock(Math.ceil(wave.duration)) + " です。末尾を確認してください。" : "";
+    const gap = wave.gapCount ?
+      " 一部で音が途切れた可能性があります。音声を聞いて確かめてください。" : " 原音を聞いて確かめてください。";
+    useWave(wave, message + length + gap, true);
   },
   preview() {
     if (navigator.onLine || !$("teacher-view").hidden || !recordedPlayer.loaded) return;

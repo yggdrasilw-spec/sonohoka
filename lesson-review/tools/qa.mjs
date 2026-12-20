@@ -98,7 +98,7 @@ async function audit(context, title) {
   });
   const start = Date.now();
   function ready() {
-    return page.waitForFunction(() => document.querySelector("#package-status").textContent.includes("日本語モデルを確認"),
+    return page.waitForFunction(() => /日本語モデルを確認|文字起こしを始めると日本語モデルを読み込みます/.test(document.querySelector("#package-status").textContent),
       undefined, { timeout: 20000 }).catch(async error => {
         throw new Error(title + ": " + await page.locator("#package-status").textContent(), { cause: error });
       });
@@ -387,8 +387,10 @@ try {
       for (const entry of files) await cache.delete(entry);
     });
     await app.page.reload();
-    await app.text("#package-status", "資材の一部が不足");
-    assert(await app.page.locator("#recording").isDisabled());
+    const missing = await app.page.locator("#package-status")
+      .filter({ hasText: /文字起こし用の資材が不足|資材の一部が不足/ }).textContent({ timeout: 20000 });
+    assert.equal(await app.page.locator("#recording").isEnabled(), missing.includes("録音と聞き直しは使えます"));
+    assert.equal(app.page.workers().length, 0);
     const cutoffRequests = log.slice(onlineRequests);
     const contextExternal = app.open.slice(initialContextRequests).filter(([, url]) => /^https?:/.test(url) && !url.startsWith(base));
     const uncachedResponses = app.networkResponses.slice(initialNetworkResponses);
