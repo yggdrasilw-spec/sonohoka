@@ -9170,6 +9170,46 @@ body.modal-open{overflow:hidden;}
     };
   })();
   window.AppAudio=AppAudio;
+
+  const lessonRecordingIds=new Set([
+    'back-01-answer', 'back-01-question', 'back-02-answer', 'back-02-question',
+    'back-03-answer', 'back-03-question', 'back-04-answer', 'back-04-question',
+    'back-05-answer', 'back-05-question',
+    'calc-duration-add-step-1', 'calc-duration-add-step-2', 'calc-duration-add-step-3', 'calc-duration-add-step-4',
+    'calc-duration-sub-step-1', 'calc-duration-sub-step-2', 'calc-duration-sub-step-3', 'calc-duration-sub-step-4',
+    'calc-time-add-step-1', 'calc-time-add-step-2',
+    'capture-01-answer', 'capture-01-question', 'capture-02-answer', 'capture-02-question',
+    'capture-03-answer', 'capture-03-question', 'capture-04-answer', 'capture-04-question',
+    'capture-05-answer', 'capture-05-question', 'capture-06-answer', 'capture-06-question',
+    'capture-instructions',
+    'convert-m90', 'convert-s80',
+    'mission-01-answer', 'mission-01-question', 'mission-02-answer', 'mission-02-question',
+    'mission-03-answer', 'mission-03-question', 'mission-04-answer', 'mission-04-question',
+    'mission-05-answer', 'mission-05-question',
+    'plan-01-answer', 'plan-01-question', 'plan-02-answer', 'plan-02-question',
+    'plan-03-answer', 'plan-03-question', 'plan-04-answer', 'plan-04-question',
+    'plan-05-question', 'plan-06-answer', 'plan-06-question',
+    'split-after', 'split-before', 'split-between',
+    'test-01-answer', 'test-01-question', 'test-02-answer', 'test-02-question',
+    'test-03-answer', 'test-03-question', 'test-04-answer', 'test-04-question',
+    'test-05-answer', 'test-05-question', 'test-06-answer', 'test-06-choices',
+    'test-06-question',
+  ]);
+  function lessonRecording(key){
+    return lessonRecordingIds.has(key) ? 'tokei-lessons/'+key : null;
+  }
+  function markLessonNarration(element,key){
+    if(lessonRecordingIds.has(key))element.dataset.lessonRecording=key;
+    else delete element.dataset.lessonRecording;
+  }
+  function markScheduleNarration(prefix,index,prompt,answer){
+    const item=prefix+'-'+String(index+1).padStart(2,'0');
+    markLessonNarration(prompt,item+'-question');
+    if(answer){
+      answer.dataset.lessonAnswer='true';
+      markLessonNarration(answer,item+'-answer');
+    }
+  }
   AppAudio.runSpeechNormalizationTests();
 
   document.addEventListener('click',event=>{
@@ -9216,9 +9256,9 @@ body.modal-open{overflow:hidden;}
       '#g3Question','#g3Feedback','#g3PracticeClockBase','#g3PracticeClockSteps',
       '#schUnitPrompt','#schUnitFeedback','#schUnitExplain',
       '#schTestQuestion','#schTestFeedback','#schTestExplain',
-      '#schPlanQuestion','#schPlanFeedback',
-      '#schCaptureFeedback','#schCaptureExplain',
-      '#schMissionQuestion','#schMissionFeedback',
+      '#schPlanQuestion','#schPlanFeedback','#schPlanSolution',
+      '#schCaptureStory','#schCaptureFeedback','#schCaptureExplain',
+      '#schMissionQuestion','#schMissionFeedback','#schMissionSolution',
       '#schBackQuestion','#schBackFeedback'
     ];
 
@@ -9279,6 +9319,25 @@ body.modal-open{overflow:hidden;}
       AppAudio.speak(text,{recordings,rate:.94,delay:35});
       return true;
     }
+    function speakLesson(changed){
+      const answer=changed.find(({el})=>el.dataset.lessonAnswer || el.dataset.lessonRecording?.endsWith('-answer'));
+      const lesson=answer || changed.find(({el})=>el.dataset.lessonRecording);
+      if(!lesson)return false;
+      const key=lesson.el.dataset.lessonRecording;
+      const recordings=[lessonRecording(key)];
+      const choices=optionTextFor(lesson.el);
+      const numericChoices=choices
+        ? choices.replace(/^。えらぶものは、|。$/g,'').split('、').map(value=>AppAudio.timeParts(value))
+        : [];
+      if(key==='capture-01-question')recordings.push(lessonRecording('capture-instructions'));
+      if(key==='test-06-question')recordings.push(lessonRecording('test-06-choices'));
+      else if(numericChoices.length && numericChoices.every(Boolean))recordings.push('tokei-parts/options',...numericChoices.flat());
+      const canPlay=recordings.every(Boolean) && (key==='test-06-question' || numericChoices.every(Boolean));
+      const fallback=changed.filter(item=>!answer || item===answer || item.el.id.endsWith('Feedback'))
+        .map(({el,text})=>text+optionTextFor(el)).join('。');
+      AppAudio.speak(fallback,{recordings:canPlay?recordings:null,rate:.94,delay:35});
+      return true;
+    }
     function queue(el){
       if(!AppAudio.isEnabled() || !isVisible(el))return;
       pending.add(el);
@@ -9293,7 +9352,7 @@ body.modal-open{overflow:hidden;}
         if(!isVisible(el))continue;
         const t=getText(el);
         if(el.id==='readingPracticeQuestion' || el.id==='readingPracticeFeedback' || el.id==='ampmPracticeQuestion' ||
-           el.id==='baQuestionText' || el.id==='baFeedback')lastText.delete(el);
+           el.id==='baQuestionText' || el.id==='baFeedback' || el.dataset.lessonRecording)lastText.delete(el);
         if(!t || (t===lastText.get(el) && el.id!=='quizSentence' && el.id!=='quizFeedback'))continue;
         lastText.set(el,t);
         changed.push({el,text:t});
@@ -9340,6 +9399,7 @@ body.modal-open{overflow:hidden;}
         AppAudio.speak(text,{recordings:baPractice.el.dataset.recordings.split(' '),rate:.94,delay:35});
         return;
       }
+      if(speakLesson(changed))return;
       // 一度の描画で「問題文」と「こたえをえらぼう」などが同時更新された時は
       // 1つの発話にまとめ、後発の発話が先発をキャンセルしないようにする。
       const parts=[];
@@ -10385,6 +10445,7 @@ const SCHEDULE_TEST_SCENES=[
 ];
 function renderScheduleTest(){
   const p=SCHEDULE_TEST_PROBLEMS[testIndex];
+  markScheduleNarration('test',testIndex,testQuestionEl,testExplainEl);
   testLevelEl.textContent=p.level;testStoryEl.textContent=p.story;renderProblemSceneStrip(testScenesEl,SCHEDULE_TEST_SCENES[testIndex],'🖼️ この問題の場面');testFactsEl.innerHTML=p.facts.map(x=>`<span class="sch-back-chip">${x}</span>`).join('');testQuestionEl.textContent=p.question;
   testChoicesEl.innerHTML=p.choices.map((x,i)=>`<button class="sch-back-choice" data-i="${i}">${x}</button>`).join('');
   testFeedbackEl.textContent='必要な情報だけを見つけて考えよう。';testSolutionEl.classList.add('hidden');testExplainEl.textContent=p.explain;testHintBtn.disabled=false;
@@ -10396,7 +10457,7 @@ function renderScheduleTest(){
     testFeedbackEl.textContent=ok?'正解。':'ちがいます。どの数字が「時刻」で、どの数字が「時間」か整理しよう。';testSolutionEl.classList.remove('hidden');
   }));
 }
-testOpenBtn?.addEventListener('click',()=>{testIndex=0;renderScheduleTest();testOverlay.classList.remove('hidden');});testCloseBtn?.addEventListener('click',()=>testOverlay.classList.add('hidden'));testOverlay?.addEventListener('click',e=>{if(e.target===testOverlay)testOverlay.classList.add('hidden');});
+testOpenBtn?.addEventListener('click',()=>{testIndex=0;renderScheduleTest();testOverlay.classList.remove('hidden');});testCloseBtn?.addEventListener('click',()=>{testOverlay.classList.add('hidden');AppAudio.stopSpeech();});testOverlay?.addEventListener('click',e=>{if(e.target===testOverlay){testOverlay.classList.add('hidden');AppAudio.stopSpeech();}});
 testHintBtn?.addEventListener('click',()=>{const p=SCHEDULE_TEST_PROBLEMS[testIndex];testFeedbackEl.textContent=`ヒント：${p.hint}`;testHintBtn.disabled=true;});
 testNextBtn?.addEventListener('click',()=>{testIndex=(testIndex+1)%SCHEDULE_TEST_PROBLEMS.length;renderScheduleTest();});
 
@@ -10418,6 +10479,7 @@ document.body.appendChild(capQuizOverlay);
 function renderCapChoiceWrap(root, opts, selected, onPick){root.innerHTML=opts.map(o=>`<button class="sch-capquiz-choice ${selected===o.value?'selected':''}" data-v="${o.value}">${o.label}</button>`).join('');root.querySelectorAll('.sch-capquiz-choice').forEach(btn=>btn.addEventListener('click',()=>onPick(btn.dataset.v)));}
 function renderCaptureQuiz(){
   const q=CAPTURE_CHALLENGES[capQuizIndex]; capQuizSelectedKind=''; capQuizSelectedConcept=''; capQuizAnswered=false;
+  markScheduleNarration('capture',capQuizIndex,capQuizStoryEl,capQuizExplainEl);
   const card=capQuizOverlay.querySelector('.sch-capquiz-card'); if(card) card.scrollTop=0;
   capQuizProgressEl.textContent=`${capQuizIndex+1} / ${CAPTURE_CHALLENGES.length}`;
   capQuizStoryEl.innerHTML=`<strong>${q.label}</strong><br>${q.story}`;
@@ -10442,7 +10504,7 @@ capQuizCheckBtn?.addEventListener('click',()=>{
 });
 capQuizHintBtn?.addEventListener('click',()=>{ const q=CAPTURE_CHALLENGES[capQuizIndex]; capQuizFeedbackEl.textContent=`ヒント：${q.hint}`; capQuizHintBtn.disabled=true; capQuizHintBtn.textContent='ヒント表示中';});
 capQuizOpenBtn?.addEventListener('click',()=>{ capQuizIndex=0; renderCaptureQuiz(); capQuizOverlay.classList.remove('hidden'); });
-capQuizCloseBtn?.addEventListener('click',()=>capQuizOverlay.classList.add('hidden')); capQuizOverlay?.addEventListener('click',e=>{ if(e.target===capQuizOverlay) capQuizOverlay.classList.add('hidden');});
+capQuizCloseBtn?.addEventListener('click',()=>{capQuizOverlay.classList.add('hidden');AppAudio.stopSpeech();}); capQuizOverlay?.addEventListener('click',e=>{ if(e.target===capQuizOverlay){capQuizOverlay.classList.add('hidden');AppAudio.stopSpeech();}});
 capQuizNextBtn?.addEventListener('click',()=>{ capQuizIndex=(capQuizIndex+1)%CAPTURE_CHALLENGES.length; renderCaptureQuiz(); });
 
 
@@ -10530,6 +10592,7 @@ function renderMission(){
   const p=MISSION_PROBLEMS[missionIndex]; missionSelected=new Set(); missionHintStage=0;
   const card=missionOverlay.querySelector('.sch-mission-card'); if(card) card.scrollTop=0;
   missionLevelEl.textContent=p.level;missionKindEl.textContent=p.kind;missionKindEl.classList.toggle('advanced',!!p.advanced);
+  markScheduleNarration('mission',missionIndex,missionQuestionEl,missionSolutionEl);
   missionStoryEl.textContent=p.story;renderProblemSceneStrip(missionScenesEl,MISSION_SCENES[missionIndex],'🖼️ 予定を思いうかべよう');missionQuestionEl.textContent=p.question;
   missionSourcesEl.innerHTML=p.docs.map((doc,di)=>`<section class="sch-mission-doc"><div class="sch-mission-doc-title">${doc.title}</div>${doc.rows.map(r=>`<button class="sch-mission-row" data-id="${r.id}" data-doc="${di}">${r.text}</button>`).join('')}</section>`).join('');
   missionSourcesEl.querySelectorAll('.sch-mission-row').forEach(btn=>btn.addEventListener('click',()=>{const id=btn.dataset.id;if(missionSelected.has(id)){missionSelected.delete(id);btn.classList.remove('selected');}else{missionSelected.add(id);btn.classList.add('selected');}missionFeedbackEl.textContent='選んだ情報を見ながら考えてみよう。';}));
@@ -10557,7 +10620,7 @@ missionHintBtn?.addEventListener('click',()=>{
   if(missionHintStage>=3){missionAnswerArea.classList.remove('hidden');missionHintBtn.disabled=true;missionHintBtn.textContent='ヒントはここまで';}
 });
 missionOpenBtn?.addEventListener('click',()=>{missionIndex=0;renderMission();missionOverlay.classList.remove('hidden');});
-missionCloseBtn?.addEventListener('click',()=>missionOverlay.classList.add('hidden'));missionOverlay?.addEventListener('click',e=>{if(e.target===missionOverlay)missionOverlay.classList.add('hidden');});
+missionCloseBtn?.addEventListener('click',()=>{missionOverlay.classList.add('hidden');AppAudio.stopSpeech();});missionOverlay?.addEventListener('click',e=>{if(e.target===missionOverlay){missionOverlay.classList.add('hidden');AppAudio.stopSpeech();}});
 missionNextBtn?.addEventListener('click',()=>{missionIndex=(missionIndex+1)%MISSION_PROBLEMS.length;renderMission();});
 
 
@@ -10659,6 +10722,7 @@ function planSlotHtml(p,plan){
 }
 function renderPlanPuzzle(){
   const p=PLAN_PUZZLES[planIndex];planSelected=null;planHintUsed=false;planAnswered=false;
+  markScheduleNarration('plan',planIndex,planQuestionEl,planSolutionEl);
   const card=planOverlay.querySelector('.sch-plan-card');if(card)card.scrollTop=0;
   const gap=p.end-p.start;
   planProgressEl.textContent=`${planIndex+1} / ${PLAN_PUZZLES.length}`;planLevelEl.textContent=p.level;planLevelEl.classList.toggle('advanced',!!p.advanced);
@@ -10686,7 +10750,7 @@ planCheckBtn?.addEventListener('click',()=>{
 });
 planHintBtn?.addEventListener('click',()=>{const p=PLAN_PUZZLES[planIndex];planFeedbackEl.textContent=`ヒント：${p.hint}`;planHintUsed=true;planHintBtn.disabled=true;planHintBtn.textContent='ヒント表示中';});
 planOpenBtn?.addEventListener('click',()=>{planIndex=0;renderPlanPuzzle();planOverlay.classList.remove('hidden');});
-planCloseBtn?.addEventListener('click',()=>planOverlay.classList.add('hidden'));planOverlay?.addEventListener('click',e=>{if(e.target===planOverlay)planOverlay.classList.add('hidden');});
+planCloseBtn?.addEventListener('click',()=>{planOverlay.classList.add('hidden');AppAudio.stopSpeech();});planOverlay?.addEventListener('click',e=>{if(e.target===planOverlay){planOverlay.classList.add('hidden');AppAudio.stopSpeech();}});
 planNextBtn?.addEventListener('click',()=>{planIndex=(planIndex+1)%PLAN_PUZZLES.length;renderPlanPuzzle();});
 
 // ---- 逆算チャレンジ：目的の時刻から必要時間を1つずつ戻す ----
@@ -10762,6 +10826,8 @@ function buildBackRail(prob){
 }
 function renderBackProblem(){
   const p=BACK_PROBLEMS[backIndex];backHintUsed=false;
+  markScheduleNarration('back',backIndex,backQuestionEl);
+  delete backFeedbackEl.dataset.lessonRecording;
   backLevelEl.textContent=p.level;
   backStoryEl.innerHTML=`<strong>${p.title}</strong><br>${p.story}`;
   renderProblemSceneStrip(backScenesEl,BACK_SCENES[backIndex],'🖼️ ゴールの場面');
@@ -10778,15 +10844,17 @@ function renderBackProblem(){
     AppAudio.playSound(ok?'correct':'wrong');
     backChoicesEl.querySelectorAll('.sch-back-choice').forEach(b=>{b.disabled=true;if(Number(b.dataset.time)===p.answer)b.classList.add('correct');});
     if(!ok)btn.classList.add('wrong');
+    markLessonNarration(backFeedbackEl,'back-'+String(backIndex+1).padStart(2,'0')+'-answer');
     backFeedbackEl.textContent=ok?'正解。ゴールの時刻から、必要な時間の分だけ後ろへ戻せています。':`答えは ${fmtBackTime(p.answer)}。どの時間を引き忘れたか、図で確かめよう。`;
     backSolutionEl.classList.remove('hidden');
   }));
 }
 backOpenBtn?.addEventListener('click',()=>{backIndex=0;renderBackProblem();backOverlay.classList.remove('hidden');});
-backCloseBtn?.addEventListener('click',()=>backOverlay.classList.add('hidden'));
-backOverlay?.addEventListener('click',e=>{if(e.target===backOverlay)backOverlay.classList.add('hidden');});
+backCloseBtn?.addEventListener('click',()=>{backOverlay.classList.add('hidden');AppAudio.stopSpeech();});
+backOverlay?.addEventListener('click',e=>{if(e.target===backOverlay){backOverlay.classList.add('hidden');AppAudio.stopSpeech();}});
 backHintBtn?.addEventListener('click',()=>{
   const p=BACK_PROBLEMS[backIndex];
+  delete backFeedbackEl.dataset.lessonRecording;
   if(backHintUsed){backSolutionEl.classList.remove('hidden');return;}
   const first=p.steps[0];
   backFeedbackEl.textContent=`ヒント：まず ${fmtBackTime(p.target)} から「${first.label}」の ${first.minutes}分をもどそう。`;
@@ -11859,6 +11927,7 @@ secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
       clearSplitMotion();
       AppAudio.playSound('start');
       const ex=splitExamples[splitKey],play=document.getElementById('g3PlaySplit'),label=document.getElementById('g3ClockRightLabel');
+      AppAudio.speak(ex.steps.join('。'),{recordings:[lessonRecording('split-'+splitKey)],rate:.94,delay:35});
       if(play)play.disabled=true;document.querySelectorAll('#g3Numberline .g3-nl-move').forEach(el=>el.classList.remove('active','done'));
       ex.steps.forEach((_,i)=>{if(i===0)markSplitStage(i,'done');else markSplitStage(i,'');});
       let pos={...ex.motionStart},idx=0;
@@ -11890,6 +11959,7 @@ secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
     };
     function renderSixty(){
       const ex=sixtyExamples[sixtyKey],card=document.getElementById('g3SixtyCard');card.classList.remove('converted');
+      markLessonNarration(document.getElementById('g3SixtyEq'),'convert-'+sixtyKey);
       document.getElementById('g3SixtyEq').innerHTML=`<div class="g3-eq-chain">${ex.chain.map((expr,i)=>`<div class="g3-eq-stage">${i?'<span class="g3-eq-sign">＝</span>':''}<span class="g3-eq-expr">${expr}</span></div>`).join('')}</div>`;
       document.getElementById('g3SixtyRule').textContent=ex.rule;
       const tens=Math.floor(ex.total/10),rem=ex.total%10;let chips='';for(let i=0;i<tens;i++)chips+=`<span class="g3-ten-chip ${i<6?'group60':''} ${i===0?'first':''}">10${ex.unit}</span>`;if(rem)chips+=`<span class="g3-ten-chip">${rem}${ex.unit}</span>`;
@@ -11918,7 +11988,10 @@ secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
         `「${c.a.h}」に斜線を引いて、上に「${c.a.h-1}」を書く。くり下げた1時間は60分なので、分のれつの上に「60」と書く。${c.a.m}分と合わせて${borrowedM}分として計算するよ。`,
         `${borrowedM}分－${c.b.m}分＝${c.result.m}分。書きかえた時のれつを使って、答えは ${answerText}。`
       ];
-      document.getElementById('g3CalcStepTitle').textContent=titles[calcStep];document.getElementById('g3CalcStepText').textContent=texts[calcStep];
+      const calcText=document.getElementById('g3CalcStepText');
+      const narrationCases={timeAdd:'time-add',timeSub:'time-sub',durationAdd:'duration-add',durationSub:'duration-sub'};
+      markLessonNarration(calcText,'calc-'+narrationCases[calcKey]+'-step-'+(calcStep+1));
+      document.getElementById('g3CalcStepTitle').textContent=titles[calcStep];calcText.textContent=texts[calcStep];
       const strip=document.getElementById('g3Base60Strip');
       if(add&&calcStep>=1){
         strip.innerHTML=calcKey==='durationAdd'
@@ -12192,11 +12265,11 @@ secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
       document.getElementById('g3Score').textContent=`せいかい ${practiceCorrect} / ${practiceAnswered}`;document.getElementById('g3PracticeNext').classList.remove('hidden');
     }
 
-    function showTab(key){if(activeTab==='split'&&key!=='split')clearSplitMotion();activeTab=key; tabs.forEach(b=>b.classList.toggle('active',b.dataset.g3Tab===key)); Object.entries(panels).forEach(([k,p])=>p.classList.toggle('hidden',k!==key)); if(key==='split')renderSplit(); if(key==='sixty')renderSixty(); if(key==='calc')renderCalc(); if(key==='practice'&&!practiceCurrent)newPractice();}
+    function showTab(key){if(key!==activeTab)AppAudio.stopSpeech();if(activeTab==='split'&&key!=='split')clearSplitMotion();activeTab=key; tabs.forEach(b=>b.classList.toggle('active',b.dataset.g3Tab===key)); Object.entries(panels).forEach(([k,p])=>p.classList.toggle('hidden',k!==key)); if(key==='split')renderSplit(); if(key==='sixty')renderSixty(); if(key==='calc')renderCalc(); if(key==='practice'&&!practiceCurrent)newPractice();}
     function bind(){
       tabs.forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.g3Tab)));
-      document.querySelectorAll('[data-g3-example]').forEach(b=>b.addEventListener('click',()=>{splitKey=b.dataset.g3Example;document.querySelectorAll('[data-g3-example]').forEach(x=>x.classList.toggle('active',x===b));renderSplit();}));
-      document.getElementById('g3PlaySplit')?.addEventListener('click',playSplit);document.getElementById('g3ResetSplit')?.addEventListener('click',()=>renderSplit());
+      document.querySelectorAll('[data-g3-example]').forEach(b=>b.addEventListener('click',()=>{AppAudio.stopSpeech();splitKey=b.dataset.g3Example;document.querySelectorAll('[data-g3-example]').forEach(x=>x.classList.toggle('active',x===b));renderSplit();}));
+      document.getElementById('g3PlaySplit')?.addEventListener('click',playSplit);document.getElementById('g3ResetSplit')?.addEventListener('click',()=>{AppAudio.stopSpeech();renderSplit();});
       document.querySelectorAll('[data-g3-sixty]').forEach(b=>b.addEventListener('click',()=>{sixtyKey=b.dataset.g3Sixty;document.querySelectorAll('[data-g3-sixty]').forEach(x=>x.classList.toggle('active',x===b));renderSixty();}));
       document.getElementById('g3MakeSixty')?.addEventListener('click',()=>document.getElementById('g3SixtyCard')?.classList.add('converted'));
       document.querySelectorAll('[data-g3-case]').forEach(b=>b.addEventListener('click',()=>{calcKey=b.dataset.g3Case;calcStep=0;document.querySelectorAll('[data-g3-case]').forEach(x=>x.classList.toggle('active',x===b));renderCalc();}));
@@ -12211,7 +12284,7 @@ secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
       document.getElementById('g3OpenSeconds')?.addEventListener('click',()=>{document.querySelector('.mode-tab[data-mode="schedule"]')?.click();setTimeout(()=>document.getElementById('schBonusSecBtn')?.click(),120);});
     }
     function init(){if(!initialized){initialized=true;bind();}showTab(activeTab);}
-    function deactivate(){clearSplitMotion();clearPracticeClockFeedback();}
+    function deactivate(){AppAudio.stopSpeech();clearSplitMotion();clearPracticeClockFeedback();}
     return {init,deactivate,showTab};
   })();
 
