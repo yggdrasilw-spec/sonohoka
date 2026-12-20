@@ -8121,8 +8121,51 @@ body.modal-open{overflow:hidden;}
         minuteHand.style.transform=`rotate(${baseM*6 + delta*6}deg)`;
         if (!animate){ void clockSvg.offsetWidth; hourHand.style.transition=''; minuteHand.style.transition=''; }
       }
+      const baClip=id=>'tokei-before-after/'+id;
+      function clockRecordings(label){
+        const period=/^(午前|午後)/.exec(label);
+        const time=AppAudio.timeParts(period ? label.slice(period[0].length) : label);
+        if(!time)return null;
+        return period ? [period[0]==='午前'?'tokei-parts/am':'tokei-ampm/pm-answer',...time] : time;
+      }
+      function questionRecordings(){
+        // 分の前後は「5分前」などのまとまった録音が揃うまで設問全体を従来どおり読む。
+        if(current.unit!=='hour')return null;
+        const base=clockRecordings(fmtCurrent(current.baseH,current.baseM,true));
+        const choices=current.choices.map(clockRecordings);
+        if(!base || choices.some(parts=>!parts))return null;
+        return [baClip('base'),...base,baClip(current.dir==='before'?'hour-before':'hour-after'),baClip('ask-period'),
+          'tokei-parts/options',...choices.flat()];
+      }
+      function feedbackRecordings(kind){
+        const before=current.dir==='before', hour=current.unit==='hour';
+        const move=baClip(hour
+          ? (before?'hint-hour-back':'hint-hour-forward')
+          : (before?'hint-minute-back':'hint-minute-forward'));
+        const base=clockRecordings(fmtCurrent(current.baseH,current.baseM,current.useAmPm));
+        if(!base)return null;
+        if(kind==='hint'){
+          const crossing=LEVELS[level].mode==='cross' || current.baseM+current.signedDelta<0 || current.baseM+current.signedDelta>=60;
+          const extra=hour ? (current.crossesAmPm?[baClip('hint-noon'),baClip('period-swap')]:[])
+            : (crossing?[baClip('hint-wrap')]:[]);
+          return [baClip('hint-base'),...base,
+            ...(hour?[baClip(before?'hour-before':'hour-after')]:[baClip(before?'reason-before':'reason-after')]),
+            move,...extra,baClip('try-again')];
+        }
+        const answer=clockRecordings(current.correctLabel);
+        if(!answer)return null;
+        const offset=hour ? [baClip(before?'hour-before':'hour-after')]
+          : AppAudio.timeParts(current.delta+'分');
+        const lead=kind==='correct'?'tokei-quiz/correct':baClip(kind==='retry'?'hint-solved':'review-move');
+        return [lead,baClip('base'),...base,...offset,baClip(before?'move-back':'move-forward'),
+          'tokei-parts/answer',...answer,baClip(before?'reason-before':'reason-after'),
+          baClip(before?'reason-back':'reason-forward'),
+          ...(hour?[move,baClip(current.crossesAmPm?'period-swap':'period-same')]:[])];
+      }
       function renderQuestion(){
         genQuestion(); mistakeCount=0; pendingLevelUp=false;
+        questionText.dataset.recordings=(questionRecordings() || []).join(' ');
+        delete feedbackEl.dataset.recordings;
         const dirTag=`<span class="ba-q-tag ${current.dir==='before'?'before':'after'}">${deltaLabel(current)}</span>`;
         questionText.innerHTML=`<div class="ba-q-base-row"><span class="ba-q-base">もと</span><span class="ba-q-now">${fmtCurrent(current.baseH,current.baseM,current.useAmPm)}</span></div><div class="ba-q-task">${dirTag}<span class="ba-q-task-text">は ${current.useAmPm?'午前・午後もつけて、':''}何時何分かな？</span></div>`;
         resetPracticeArc();
@@ -8193,6 +8236,7 @@ body.modal-open{overflow:hidden;}
         if (firstTry && isCorrect) firstTryStreak++; else firstTryStreak=0;
         if (level<5 && firstTryStreak>=MASTER_N){ pendingLevelUp=true; nextQBtn.textContent=`Lv${level+1}へ →`; }
         else if(level===5 && finalMastered){ nextQBtn.textContent='🎉 マスター！'; }
+        feedbackEl.dataset.recordings=(feedbackRecordings(isCorrect?(firstTry?'correct':'retry'):'resolved') || []).join(' ');
         feedbackEl.className='quiz-feedback '+(isCorrect?'correct':'wrong');
         setResolvedFeedback(isCorrect, firstTry);
         nextQBtn.classList.remove('hidden'); updateLevelUI();
@@ -8207,6 +8251,7 @@ body.modal-open{overflow:hidden;}
         firstTryStreak=0; updateLevelUI();
         feedbackEl.className='quiz-feedback wrong';
         if (mistakeCount===1){
+          feedbackEl.dataset.recordings=(feedbackRecordings('hint') || []).join(' ');
           if(current.unit==='hour'){
             feedbackEl.textContent = `ヒント：もとは ${fmtCurrent(current.baseH,current.baseM,true)}。${current.dir==='before'?'1時間前だから、長いはりを左回りに1しゅう もどす':'1時間後だから、長いはりを右回りに1しゅう すすめる'}よ。${current.crossesAmPm?' 正午をまたぐから、午前・午後も変わるよ。':''} もう1回考えてみよう。`;
           }else{
@@ -8218,6 +8263,8 @@ body.modal-open{overflow:hidden;}
         }
       }
       function showMaster(){
+        delete questionText.dataset.recordings;
+        delete feedbackEl.dataset.recordings;
         questionText.innerHTML='🎉 <strong>時間の「前・後」マスター！</strong><br><span style="font-size:.78em;">分の問題も、1時間の問題も、午前・午後をまたぐ問題もできたね。</span>';
         choiceGrid.innerHTML='';
         resetPracticeArc();
@@ -9115,7 +9162,7 @@ body.modal-open{overflow:hidden;}
 
     return {
       speak,stopSpeech,warmup,playSound,createClockTicks,playControlSound,setEnabled,isEnabled,isSpeaking,
-      normalizeTextForSpeech,runSpeechNormalizationTests,
+      normalizeTextForSpeech,runSpeechNormalizationTests,timeParts,
       intToHira,clockHourToHira,durationHourToHira,minuteToHira,secondToHira,yearToHira
     };
   })();
@@ -9215,18 +9262,16 @@ body.modal-open{overflow:hidden;}
       if(!opts.length)return '';
       return '。えらぶものは、'+opts.join('、')+'。';
     }
-    const ampmRecordedQuestions=new Set(["01", "02", "03", "07", "08", "09", "10", "11", "12"]);
+    const beforeAfterRecordedSteps=new Set([1,2,3,4,5,6,7,8,9,10,11,12,13,15]);
     function ampmNarration(prompt,feedback){
       const resolved=feedback?.el.dataset.recording;
       const id=resolved || prompt?.el.dataset.recording;
       if(!id)return false;
       const prefix='tokei-ampm/';
-      const recordings=ampmRecordedQuestions.has(id)
-        ? resolved
-          ? [feedback.el.classList.contains('correct')?'tokei-quiz/correct':prefix+'review',
-              prefix+feedback.el.dataset.answer,prefix+'why'+id,prefix+'rule']
-          : [prefix+'q'+id,prefix+'choices',prefix+'think']
-        : null;
+      const recordings=resolved
+        ? [feedback.el.classList.contains('correct')?'tokei-quiz/correct':prefix+'review',
+            prefix+feedback.el.dataset.answer,prefix+'why'+id,prefix+'rule']
+        : [prefix+'q'+id,prefix+'choices',prefix+'think'];
       const text=resolved ? feedback.text :
         [prompt.text+optionTextFor(prompt.el),feedback?.text].filter(Boolean).join('。');
       AppAudio.speak(text,{recordings,rate:.94,delay:35});
@@ -9245,7 +9290,8 @@ body.modal-open{overflow:hidden;}
       for(const el of pending){
         if(!isVisible(el))continue;
         const t=getText(el);
-        if(el.id==='readingPracticeQuestion' || el.id==='readingPracticeFeedback' || el.id==='ampmPracticeQuestion')lastText.delete(el);
+        if(el.id==='readingPracticeQuestion' || el.id==='readingPracticeFeedback' || el.id==='ampmPracticeQuestion' ||
+           el.id==='baQuestionText' || el.id==='baFeedback')lastText.delete(el);
         if(!t || (t===lastText.get(el) && el.id!=='quizSentence' && el.id!=='quizFeedback'))continue;
         lastText.set(el,t);
         changed.push({el,text:t});
@@ -9278,10 +9324,18 @@ body.modal-open{overflow:hidden;}
       const beforeAfter=changed.find(item=>item.el.id==='baNarrationText');
       if(beforeAfter){
         const {recording,recordedText}=beforeAfter.el.dataset;
-        if(+recording>=1 && +recording<=12 && beforeAfter.el.textContent===recordedText){
+        if(beforeAfterRecordedSteps.has(+recording) && beforeAfter.el.textContent===recordedText){
           AppAudio.speak(beforeAfter.text,{recordings:['tokei-before-after/step-'+recording],rate:.94,delay:35});
           return;
         }
+      }
+      const baFeedback=changed.find(item=>item.el.id==='baFeedback' && item.el.dataset.recordings);
+      const baQuestion=changed.find(item=>item.el.id==='baQuestionText' && item.el.dataset.recordings);
+      const baPractice=baFeedback || baQuestion;
+      if(baPractice){
+        const text=baFeedback ? baFeedback.text : baQuestion.text+optionTextFor(baQuestion.el);
+        AppAudio.speak(text,{recordings:baPractice.el.dataset.recordings.split(' '),rate:.94,delay:35});
+        return;
       }
       // 一度の描画で「問題文」と「こたえをえらぼう」などが同時更新された時は
       // 1つの発話にまとめ、後発の発話が先発をキャンセルしないようにする。
