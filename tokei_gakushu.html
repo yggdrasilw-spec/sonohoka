@@ -6860,6 +6860,8 @@ body.modal-open{overflow:hidden;}
     }
     function renderPracticeQuestion(){
       const p=currentPracticeProblem();
+      practiceQuestionEl.dataset.recording=String(AMPM_PRACTICE_PROBLEMS.indexOf(p)+1).padStart(2,'0');
+      delete practiceFeedback.dataset.recording;
       practiceLocked=false;
       practiceQuestionEl.textContent=p.q;
       setPracticeImage(p);
@@ -6885,6 +6887,8 @@ body.modal-open{overflow:hidden;}
       [practiceChoiceAm,practiceChoicePm].forEach(b=>b.disabled=true);
       const word=p.answer==='am'?'午前':'午後';
       const cls=p.answer==='am'?'am-answer':'pm-answer';
+      practiceFeedback.dataset.recording=practiceQuestionEl.dataset.recording;
+      practiceFeedback.dataset.answer=cls;
       practiceFeedback.className='ampm-practice-feedback '+(ok?'correct':'wrong');
       practiceFeedback.innerHTML=`${ok?'⭕ せいかい！':'もう一度、正午をもとに見よう。'} <span class="ampm-answer-word ${cls}">${word}</span>。<br>${p.explain}<br><strong>お昼の12時（正午）より前か、後かで考えるよ！</strong>`;
       practiceNext.classList.remove('hidden');
@@ -7856,6 +7860,8 @@ body.modal-open{overflow:hidden;}
       stageEl.innerHTML = step.stage();
       if(step.rich) narrationText.innerHTML = step.rich();
       else narrationText.textContent = step.text;
+      narrationText.dataset.recording=String(stepIndex+1).padStart(2,'0');
+      narrationText.dataset.recordedText=narrationText.textContent;
       learnPanel.classList.toggle('ba-direction-step', step.interactive==='direction-explorer');
       renderDots();
       backBtn.disabled = (stepIndex===0);
@@ -8968,12 +8974,12 @@ body.modal-open{overflow:hidden;}
       let ids=reading?.every(line=>readingClips.has(line))
         ? reading.map(line=>'tokei-reading/'+readingClips.get(line))
         : quizRecordings.get(raw)?.map(id=>'tokei-quiz/'+id);
-      let parts=null;
+      let parts=opts.recordings || null;
       if(reading && opts.tail){
         const options=choiceParts(opts.tail);
         if(ids && options)parts=[...ids,...options];
         ids=null;
-      }else if(!ids && !opts.raw)parts=explanationParts(opts.solution) || scheduleParts(String(raw)) || timeParts(String(raw??'').replace(/。$/,''));
+      }else if(!parts && !ids && !opts.raw)parts=explanationParts(opts.solution) || scheduleParts(String(raw)) || timeParts(String(raw??'').replace(/。$/,''));
       if(!parts && !ids && !('speechSynthesis' in window)) return false;
       const text=opts.raw?String(raw??''):normalizeTextForSpeech(raw);
       if(!text) return false;
@@ -9209,6 +9215,23 @@ body.modal-open{overflow:hidden;}
       if(!opts.length)return '';
       return '。えらぶものは、'+opts.join('、')+'。';
     }
+    const ampmRecordedQuestions=new Set(["01", "02", "03", "07", "08", "09", "10", "11", "12"]);
+    function ampmNarration(prompt,feedback){
+      const resolved=feedback?.el.dataset.recording;
+      const id=resolved || prompt?.el.dataset.recording;
+      if(!id)return false;
+      const prefix='tokei-ampm/';
+      const recordings=ampmRecordedQuestions.has(id)
+        ? resolved
+          ? [feedback.el.classList.contains('correct')?'tokei-quiz/correct':prefix+'review',
+              prefix+feedback.el.dataset.answer,prefix+'why'+id,prefix+'rule']
+          : [prefix+'q'+id,prefix+'choices',prefix+'think']
+        : null;
+      const text=resolved ? feedback.text :
+        [prompt.text+optionTextFor(prompt.el),feedback?.text].filter(Boolean).join('。');
+      AppAudio.speak(text,{recordings,rate:.94,delay:35});
+      return true;
+    }
     function queue(el){
       if(!AppAudio.isEnabled() || !isVisible(el))return;
       pending.add(el);
@@ -9222,7 +9245,7 @@ body.modal-open{overflow:hidden;}
       for(const el of pending){
         if(!isVisible(el))continue;
         const t=getText(el);
-        if(el.id==='readingPracticeQuestion' || el.id==='readingPracticeFeedback')lastText.delete(el);
+        if(el.id==='readingPracticeQuestion' || el.id==='readingPracticeFeedback' || el.id==='ampmPracticeQuestion')lastText.delete(el);
         if(!t || (t===lastText.get(el) && el.id!=='quizSentence' && el.id!=='quizFeedback'))continue;
         lastText.set(el,t);
         changed.push({el,text:t});
@@ -9249,6 +9272,17 @@ body.modal-open{overflow:hidden;}
         return;
       }
 
+      const ampmPrompt=changed.find(item=>item.el.id==='ampmPracticeQuestion');
+      const ampmFeedback=changed.find(item=>item.el.id==='ampmPracticeFeedback');
+      if(ampmNarration(ampmPrompt,ampmFeedback))return;
+      const beforeAfter=changed.find(item=>item.el.id==='baNarrationText');
+      if(beforeAfter){
+        const {recording,recordedText}=beforeAfter.el.dataset;
+        if(+recording>=1 && +recording<=12 && beforeAfter.el.textContent===recordedText){
+          AppAudio.speak(beforeAfter.text,{recordings:['tokei-before-after/step-'+recording],rate:.94,delay:35});
+          return;
+        }
+      }
       // 一度の描画で「問題文」と「こたえをえらぼう」などが同時更新された時は
       // 1つの発話にまとめ、後発の発話が先発をキャンセルしないようにする。
       const parts=[];
