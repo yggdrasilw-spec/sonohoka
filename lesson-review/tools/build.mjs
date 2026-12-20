@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../run/", import.meta.url));
 const hash = (bytes, encoding = "hex") => createHash("sha256").update(bytes).digest(encoding);
-const scripts = ["audio.js", "lesson-capture.js", "group-recorder.js", "recorded-player.js", "app.js", "review.js"];
+const scripts = ["audio.js", "lesson-capture.js", "group-recorder.js", "recorded-player.js", "lesson-cues.js", "app.js", "review.js"];
 const shell = ["index.html", "style.css", ...scripts, "worker.js"];
 const mime = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -34,7 +34,7 @@ const files = [...Array.from(items, ([name, bytes]) => ({
   runtime: name === "worker.js" || /^assets\/(model|runtime)\//.test(name)
 })), ...(prior?.files.filter(file => file.name.startsWith("assets/")) ?? [])];
 const id = hash(JSON.stringify(files)).slice(0, 16);
-const release = "const RELEASE = " + JSON.stringify({ version: "0.1.8", id, files }, null, 2) + ";\n";
+const release = "const RELEASE = " + JSON.stringify({ version: "0.1.9", id, files }, null, 2) + ";\n";
 await writeFile(resolve(root, "release.js"), release);
 const sw = await readFile(resolve(root, "sw-source.js"), "utf8");
 const bootstrap = Object.fromEntries(["index.html", "style.css", ...scripts, "release.js"].map(name =>

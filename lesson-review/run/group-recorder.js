@@ -1,4 +1,4 @@
-function setupGroupRecorder({ begin, accept, changed, preview, redo, confirmReplacement }) {
+function setupGroupRecorder({ begin, accept, changed, preview, redo, confirmReplacement, tick }) {
   const section = $("group-recorder");
   const start = $("mic-start");
   const consent = $("mic-consent");
@@ -12,7 +12,8 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo, confirmRepl
   const fallback = " 下の「録音ファイル」から選べます。";
   const limitMs = 300_000;
   const byteLimit = 8 * 1048576;
-  const available = location.protocol === "https:";
+  const available = location.protocol === "https:" ||
+    (window.isSecureContext && ["localhost", "127.0.0.1"].includes(location.hostname));
   const supported = available && navigator.mediaDevices?.getUserMedia &&
     globalThis.MediaRecorder?.isTypeSupported(format) && globalThis.OfflineAudioContext && globalThis.AudioContext;
   const lessonSupported = supported && globalThis.MediaStreamTrackProcessor && globalThis.AudioData;
@@ -195,7 +196,11 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo, confirmRepl
         active.lesson = captureLesson({
           stream,
           compact: compactTake,
-          tick: elapsed => { if (job === active) status("mic-time", clock(elapsed)); },
+          tick: elapsed => {
+            if (job !== active) return;
+            status("mic-time", clock(elapsed));
+            tick(elapsed);
+          },
           receiving() {
             if (job !== active || active.phase !== "input") return;
             active.phase = "recording";
@@ -256,9 +261,11 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo, confirmRepl
       });
       recorder.start(1000);
       active.phase = "recording";
-      const started = performance.now();
+      active.started = performance.now();
       active.timer = setInterval(() => {
-        status("mic-time", clock(Math.min(performance.now() - started, limitMs) / 1000));
+        const elapsed = Math.min(performance.now() - active.started, limitMs) / 1000;
+        status("mic-time", clock(elapsed));
+        tick(elapsed);
       }, 250);
       active.timeout = setTimeout(() => stopRecording(active, true), limitMs);
       status("mic-time", "00:00");
@@ -305,6 +312,12 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo, confirmRepl
 
   return {
     get busy() { return Boolean(job); },
+    get recording() { return job?.phase === "recording"; },
+    get elapsed() {
+      return job?.lesson?.elapsed ?? (job?.started !== undefined
+        ? Math.min(performance.now() - job.started, limitMs) / 1000 : 0);
+    },
+    stop() { if (job?.phase === "recording") stopRecording(job); },
     update,
     leave,
     clearTake() {

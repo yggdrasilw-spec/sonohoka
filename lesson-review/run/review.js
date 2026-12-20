@@ -4,6 +4,7 @@ const gradeValues = new Map();
 let candidates = [];
 let candidateIndex = 0;
 let turns = [];
+let transcriptEdit = 0;
 let confirmed = false;
 let decided = false;
 let noteUrl;
@@ -242,12 +243,14 @@ function splitSource(index, caret) {
   }
   const middle = seconds((turn.start + turn.end) / 2);
   if (middle <= turn.start || middle >= turn.end) return;
-  const first = { text: turn.text.slice(0, caret).trim(), start: turn.start, end: middle, boundary: true, precision: "range" };
-  const second = { text: turn.text.slice(caret).trim(), start: middle, end: turn.end, boundary: true, precision: "range" };
+  const source = state.segments[turn.source];
+  const first = { id: source.id, sourceIds: source.sourceIds, text: turn.text.slice(0, caret).trim(), start: turn.start, end: middle, boundary: true, precision: "range" };
+  const second = { id: source.id + "-split-" + ++transcriptEdit, sourceIds: source.sourceIds, text: turn.text.slice(caret).trim(), start: middle, end: turn.end, boundary: true, precision: "range" };
   if (!first.text || !second.text) return;
   // Replacement goes at the end to preserve the other displayed source indices.
   state.segments.splice(turn.source, 1, first);
   state.segments.push(second);
+  cueBoard.render();
   replaceTurn(index, turn.source);
   status("result-status", "字幕を分割しました。もう一方も字幕区間から選べます。");
 }
@@ -259,7 +262,11 @@ function mergeSource(index) {
     status("result-status", "後ろに結合できる字幕がありません。");
     return;
   }
-  state.segments[turn.source] = { text: turn.text.trim() + " " + next.text, start: turn.start, end: next.end, boundary: true, precision: "range" };
+  const source = state.segments[turn.source];
+  state.segments[turn.source] = { ...source, text: turn.text.trim() + " " + next.text,
+    start: turn.start, end: next.end, boundary: true, precision: "range",
+    sourceIds: [...new Set([...(source.sourceIds ?? [source.id]), ...(next.sourceIds ?? [next.id])])] };
+  cueBoard.render();
   replaceTurn(index, turn.source);
   status("result-status", "字幕を結合しました。他の欄では元の区間も選べます。");
 }

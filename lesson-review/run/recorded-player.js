@@ -1,4 +1,4 @@
-function setupRecordedPlayer(playbackChanged) {
+function setupRecordedPlayer(playbackChanged, positionChanged) {
   const seek = $("recorded-position");
   const sources = new Set();
   const blockSamples = 2 * SAMPLE_RATE;
@@ -23,6 +23,7 @@ function setupRecordedPlayer(playbackChanged) {
     seek.value = time;
     seek.setAttribute("aria-valuetext", time.toFixed(1) + "秒 / " + Math.ceil(total) + "秒");
     status("recorded-time", clock(time) + " / " + clock(Math.ceil(total)));
+    positionChanged(time);
     if (playback) frame = requestAnimationFrame(render);
   }
 

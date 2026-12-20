@@ -10,7 +10,7 @@ const packageSize = (packageBytes / 1048576).toFixed(1) + " MiB";
 const state = {
   assets: [], worker: null, source: null, wave: null, busy: false,
   reading: false, checking: false, packageReady: false, hadCompleteMarker: false, active: 0, take: 0, segments: [], clip: null,
-  pending: null
+  pending: null, originalSegments: [], transcriptRevision: 0
 };
 
 for (const element of document.querySelectorAll("input, select, textarea")) {
@@ -46,6 +46,8 @@ function controls() {
   for (const id of ["start", "finish", "start-here", "finish-here", "first-five", "five-here", "half-minute-here", "brief-scene", "select-range", "transcribe"]) $(id).disabled = working || capturing;
   $("first-five").disabled ||= briefScene();
   $("five-here").disabled ||= briefScene();
+  $("cue-review").inert = working || capturing;
+  cueBoard.updateLive();
 }
 
 async function staticAssets() {
@@ -265,7 +267,9 @@ function discardRecording() {
   recordedPlayer.clear();
   state.wave = null;
   state.clip = null;
+  state.originalSegments = [];
   state.segments = [];
+  cueBoard.clearTake();
   $("recording").value = "";
   $("start").value = "";
   $("finish").value = "";
@@ -290,13 +294,14 @@ function resetSession() {
   timingHistory = undefined;
   forgetWorker();
   discardRecording();
+  cueBoard.reset();
   resetContext();
   status("file-status", "");
   controls();
 }
 
 $("end").addEventListener("click", () => {
-  if (!window.confirm("このタブの録音・字幕・改善メモ・入力・録音許可をすべて消しますか？")) return;
+  if (!window.confirm("このタブの録音・字幕・改善メモ・カンペ・録音マーカー・入力・録音許可をすべて消しますか？")) return;
   resetSession();
   status("session-status", "セッションを消去しました。");
   $("teacher-title").focus();
@@ -309,7 +314,7 @@ window.addEventListener("pageshow", event => { if (event.persisted) void checkPa
 
 function confirmReplacement() {
   return !state.wave || window.confirm(
-    "新しい録音に入れ替えると、今の録音・字幕・改善メモが消えます。授業の状況入力は残ります。続けますか？"
+    "新しい録音に入れ替えると、今の録音・字幕・改善メモ・録音マーカーが消えます。カンペと授業の状況入力は残ります。続けますか？"
   );
 }
 
@@ -566,8 +571,11 @@ $("transcribe").addEventListener("click", async () => {
     timingHistory = { setupMs, msPerSample: processingMs / processedSamples };
     state.clip = { start: start / SAMPLE_RATE, end: finish / SAMPLE_RATE };
     resetReview();
-    state.segments = segments.sort((a, b) => a.start - b.start);
+    const transcript = transcriptSnapshots(segments.sort((a, b) => a.start - b.start), ++state.transcriptRevision);
+    state.originalSegments = transcript.original;
+    state.segments = transcript.review;
     openReview();
+    cueBoard.render();
     status("file-status", state.wave.blocks ?
       clock(state.clip.start) + "〜" + clock(Math.ceil(state.clip.end)) + " の文字起こし完了。原音で確かめてください。" :
       "文字起こし完了。原音で確かめてください。");
@@ -589,6 +597,7 @@ $("transcribe").addEventListener("click", async () => {
 function useWave(wave, message, recordedHere = false) {
   state.wave = wave;
   recordedPlayer.load(wave, recordedHere);
+  cueBoard.useTake(wave, recordedHere);
   sceneFrom(0, wave.blocks ? QUICK_SCENE_SAMPLES : SCENE_SAMPLES);
   display("lesson-range", Boolean(wave.blocks));
   for (const id of ["start", "finish"]) $(id).max = wave.duration;
@@ -606,10 +615,10 @@ function switchView(teacher, focus = true) {
     display("recorder-view", !teacher);
     $("show-recorder").setAttribute("aria-pressed", String(!teacher));
     $("show-teacher").setAttribute("aria-pressed", String(teacher));
-    if (teacher) groupRecorder.leave(true);
+    if (teacher && !cueBoard.hasLive) groupRecorder.leave(true);
     controls();
   }
-  if (focus) $(teacher ? "teacher-title" : "mic-title").focus();
+  if (focus) $(teacher ? (cueBoard.hasLive ? "cue-live-title" : "teacher-title") : "mic-title").focus();
 }
 
 function navigateView(teacher, focus = true) {
@@ -626,15 +635,20 @@ $("mic-handoff").addEventListener("click", () => {
 });
 window.addEventListener("popstate", () => { if (!embedded) switchView(location.hash === "#teacher"); });
 
-const recordedPlayer = setupRecordedPlayer(controls);
+const recordedPlayer = setupRecordedPlayer(controls, time => cueBoard.positionChanged(time));
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") recordedPlayer.pause();
 });
 
 const groupRecorder = setupGroupRecorder({
   confirmReplacement,
-  begin: controls,
+  begin() {
+    cueBoard.begin();
+    controls();
+  },
+  tick: time => cueBoard.tick(time),
   accept(wave, reason) {
+    const wasShowingCues = !$("teacher-view").hidden && !$("cue-live").hidden;
     discardRecording();
     const message = {
       limit: (wave.blocks ? "45" : "5") + "分の上限で録音を停止しました。",
@@ -646,6 +660,7 @@ const groupRecorder = setupGroupRecorder({
     const gap = wave.gapCount ?
       " 一部で音が途切れた可能性があります。音声を聞いて確かめてください。" : " 原音を聞いて確かめてください。";
     useWave(wave, message + length + gap, true);
+    if (wasShowingCues) $("recorded-title").focus();
   },
   preview() {
     if (state.busy || !$("teacher-view").hidden || !recordedPlayer.loaded) return;
@@ -669,8 +684,11 @@ const groupRecorder = setupGroupRecorder({
   },
   changed() {
     if (groupRecorder.busy) recordedPlayer.pause();
+    else cueBoard.abortDraft();
     controls();
   }
 });
+
+const cueBoard = setupLessonCues();
 
 document.addEventListener("DOMContentLoaded", () => { void boot(); });

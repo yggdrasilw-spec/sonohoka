@@ -1,18 +1,18 @@
 const RELEASE = {
-  "version": "0.1.8",
-  "id": "6bd22254e678c862",
+  "version": "0.1.9",
+  "id": "5c4543cf8bed32c9",
   "files": [
     {
       "name": "index.html",
-      "bytes": 15287,
-      "sha256": "4e2ba165083b7577fe0b10220ad6d732e87ae27dd0c4d5946cf52081c1426383",
+      "bytes": 16890,
+      "sha256": "3c48a4b07f89e2e94a1d5e211eaf5815806f4b47e96772ec67bb8359a2719abb",
       "type": "text/html; charset=utf-8",
       "runtime": false
     },
     {
       "name": "style.css",
-      "bytes": 5632,
-      "sha256": "8e2d896dcb625adaeea9a0c6e03d17bc7fc9c5c16ca0c4ccaa76b63427746943",
+      "bytes": 6467,
+      "sha256": "a47b5e352f05911d4497ec62ebe9f690f435d56c35cf266cf93e984f0a746664",
       "type": "text/css; charset=utf-8",
       "runtime": false
     },
@@ -25,36 +25,43 @@ const RELEASE = {
     },
     {
       "name": "lesson-capture.js",
-      "bytes": 6257,
-      "sha256": "9ee16a5f464f2ebc10b52453e79b987e1739cf40e5998d8d36f4898157c8b395",
+      "bytes": 6310,
+      "sha256": "e47457a5dd248f39cd1cb46ba1cb45d367be55cec9c35460a06ddefa67492049",
       "type": "text/javascript",
       "runtime": false
     },
     {
       "name": "group-recorder.js",
-      "bytes": 14390,
-      "sha256": "57b3fee045dac2c240a40e076047460f0692db631289584f591c16dd080f2bba",
+      "bytes": 14913,
+      "sha256": "da899507728546e8daa5c8d1527ce0320cb70e3ff9e57f29ad050704319ddebd",
       "type": "text/javascript",
       "runtime": false
     },
     {
       "name": "recorded-player.js",
-      "bytes": 6895,
-      "sha256": "ae6e72cd83ba0346a4da3f983033fa945c59452b8dfe7dcc4353132f5b490495",
+      "bytes": 6939,
+      "sha256": "ff64bab588173cdb0f81ee3f7436eefa4cec40ef158e1054375915dca08f59a3",
+      "type": "text/javascript",
+      "runtime": false
+    },
+    {
+      "name": "lesson-cues.js",
+      "bytes": 9354,
+      "sha256": "457391de282e583a4798ea71539b2d78cfd7cc7bdff89b8fddfb12e266bdcce1",
       "type": "text/javascript",
       "runtime": false
     },
     {
       "name": "app.js",
-      "bytes": 26736,
-      "sha256": "d7f369b6d8481d5e04b2064694ef255b761a4642006da2ba20912b3f98b4c681",
+      "bytes": 27574,
+      "sha256": "8e07889dd39a6f35ff6b3fd3923fd9c31c07dfe583ead4028a382e2dffe224d7",
       "type": "text/javascript",
       "runtime": false
     },
     {
       "name": "review.js",
-      "bytes": 14155,
-      "sha256": "4f9d25c21ddaadff47d0cc585a02f5968b7d1612503a699e3162278ff5d9a0cc",
+      "bytes": 14550,
+      "sha256": "cd02db90ee42aa337202f7c8994fd091639f6662d4def547eac342d92c1db356",
       "type": "text/javascript",
       "runtime": false
     },

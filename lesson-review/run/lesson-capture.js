@@ -164,5 +164,5 @@ function captureLesson({ stream, compact = false, tick, receiving, missing, stop
       stop("interrupted");
     }
   })();
-  return { stop, cancel };
+  return { stop, cancel, get elapsed() { return pcm.samples / SAMPLE_RATE; } };
 }

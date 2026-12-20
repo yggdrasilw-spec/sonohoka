@@ -98,7 +98,9 @@ try {
     await page.waitForURL(origin+routes);
   } else await page.goto(origin+routes);
   await status("package-status","\u6e96\u5099\u6e08\u307f",150000);
-  assert.equal(await page.evaluate(()=>RELEASE.version),"0.1.8");
+  const manifest = await readFile(resolve(root, "run", "release.js"), "utf8");
+  const expected = JSON.parse(manifest.trim().replace(/^const RELEASE = |;$/g, "")).version;
+  assert.equal(await page.evaluate(()=>RELEASE.version),expected);
   if (missingModel) {
     assert(await page.evaluate(async () => (await caches.open(cacheName)).delete(
       key(RELEASE.files.find(file=>file.name.includes("encoder_model_quantized.onnx")).name))));
