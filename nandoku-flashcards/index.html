@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>難読漢字フラッシュカード ― 漢字メイン・輪郭ヒント</title>
+<!-- UI契約（教育アプリUI/UX共通基盤v1.0適用）
+対象: 小5・6年〜大人 / Chromebook 1280x720固定ステージ・スマホ同倍率縮小 / 自走フラッシュカード
+状態: 表紙(主役=カテゴリ,主操作=はじめる,常時補助=設定入口) / 設定(低頻度管理=輪郭ヒント・順番・自動送り・説明,帰路=もどる)
+出題(主役=漢字+輪郭,主操作=答えを見る,常時補助=目次・輪郭ヒント切替・読み上げ・進捗,状況依存=タップ案内)
+答え(主役=読み+分類/由来,主操作=次へ,補助=前へ・答えなしで次へ) / 終了(主操作=もう一度,帰路=目次へ)
+自動送り速度は設定画面のみ（カード画面と重複させない）。既存機能・学習内容は削除しない。 -->
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{width:100%;height:100%;overflow:hidden;background:#1d1a16;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;color:#2b2118}
@@ -54,6 +60,8 @@ h1 .sub{display:inline;font-size:21px;font-weight:600;color:#8a6d3b;margin-left:
 .btnrow{display:flex;gap:14px;margin-top:16px}
 .bigbtn{flex:1;border:none;border-radius:18px;padding:16px 10px;font-size:26px;font-weight:800;font-family:inherit;cursor:pointer;transition:transform .15s}
 .bigbtn:hover{transform:scale(1.03)}
+button:focus-visible{outline:4px solid #2e6f8e;outline-offset:2px}
+.bigbtn:disabled{opacity:.4;cursor:default}
 #prevBtn{background:#fffdf6;color:#5a4630;border:3px solid #e3cf9f;flex:.7}
 #mainBtn{background:#c0392b;color:#fff;flex:1.4}
 #nextBtn{background:#2e6f8e;color:#fff;flex:.7}
@@ -88,7 +96,6 @@ h1 .sub{display:inline;font-size:21px;font-weight:600;color:#8a6d3b;margin-left:
     <button class="topbtn" id="tocBtn">☰ 目次</button><span id="progress"></span>
     <button class="topbtn" id="hintBtn">輪郭ヒント：あり</button>
     <button class="topbtn" id="soundBtn">🔊 読み上げ</button>
-    <button class="topbtn" id="autoBtn">⏩ 自動：手動</button>
     <span id="catLabel"></span>
   </div>
   <div id="bar"><div id="barfill"></div></div>
@@ -1235,7 +1242,7 @@ function start(){
 function render(){
   stopTimer();revealed=false;
   const item=deck[pos];
-  $("progress").textContent=`${pos+1} / ${deck.length} 枚`;
+  $("progress").textContent=`${pos+1} / ${deck.length} 枚`;$("prevBtn").disabled=pos===0;
   $("catLabel").textContent=item.cat;$("catLabel").style.color=item.color;
   $("barfill").style.width=(pos/deck.length*100)+"%";
   const imgH=(item.sil==="giraffe"||item.sil==="kangaroo")?"108%":item.cat==="動物"?"126%":(item.cat==="果物"||item.cat==="虫")?"116%":"108%";
@@ -1275,8 +1282,6 @@ function syncTop(){
   $("hintBtn").classList.toggle("off",!hintOn);
   $("kanjiClear").style.display=hintOn?"block":"none";
   $("soundBtn").classList.toggle("off",!soundOn);
-  $("autoBtn").textContent="⏩ 自動："+SPEEDS[speed].label;
-  $("autoBtn").classList.toggle("off",speed==="0");
 }
 function reveal(){
   if(revealed)return;revealed=true;stopTimer();
@@ -1311,12 +1316,6 @@ $("tocBtn").onclick=()=>{stopTimer();if("speechSynthesis" in window)speechSynthe
 $("endTocBtn").onclick=()=>show("homeScr");
 $("hintBtn").onclick=()=>{hintOn=!hintOn;$("silBg").classList.toggle("hidden",!hintOn);syncTop()};
 $("soundBtn").onclick=()=>{soundOn=!soundOn;if(!soundOn&&"speechSynthesis" in window)speechSynthesis.cancel();syncTop()};
-$("autoBtn").onclick=()=>{
-  const keys=Object.keys(SPEEDS);speed=keys[(keys.indexOf(speed)+1)%keys.length];syncTop();
-  if(speed==="0"){stopTimer()}
-  else if(!revealed){stopTimer();const g=gen;timer=setTimeout(()=>{if(g===gen)reveal()},SPEEDS[speed].show)}
-  else{stopTimer();const g=gen;timer=setTimeout(()=>{if(g===gen)next()},SPEEDS[speed].ans)}
-};
 document.addEventListener("keydown",e=>{
   if(!$("cardScr").classList.contains("on"))return;
   if(e.key===" "||e.key==="Enter"){e.preventDefault();revealed?next():reveal()}
