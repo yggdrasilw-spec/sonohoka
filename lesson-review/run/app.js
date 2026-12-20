@@ -1,0 +1,425 @@
+"use strict";
+
+const $ = id => document.getElementById(id);
+const embedded = location.protocol === "file:" && document.documentElement.hasAttribute("data-embedded");
+const releaseRoot = new URL("./", location.href);
+const key = name => new URL(name, releaseRoot).href;
+const cacheName = "lesson-review:" + releaseRoot.pathname + ":" + RELEASE.version + ":" + RELEASE.id;
+const packageBytes = RELEASE.files.reduce((sum, file) => sum + file.bytes, 0);
+const packageSize = (packageBytes / 1048576).toFixed(1) + " MiB";
+const state = {
+  assets: [], worker: null, source: null, wave: null, audioUrl: null, busy: false,
+  ready: false, checking: false, packageReady: false, hadCompleteMarker: false, active: 0, take: 0, segments: [], clip: null,
+  pending: null
+};
+
+for (const element of document.querySelectorAll("input, select, textarea")) element.autocomplete = "off";
+
+function status(id, message) { $(id).textContent = message; }
+function display(id, show) { $(id).hidden = !show; }
+function seconds(value) { return Math.round(value * 1000) / 1000; }
+function clock(value) {
+  const total = Math.floor(value);
+  return String(Math.floor(total / 60)).padStart(2, "0") + ":" + String(total % 60).padStart(2, "0");
+}
+
+function activeWorker() { return navigator.serviceWorker?.controller; }
+
+function managerHelp() {
+  return "学校の管理担当に、この公開URLと必要容量（資材 " + packageSize + "）を確認してください。";
+}
+
+function controls() {
+  const offline = !navigator.onLine;
+  const working = state.checking || state.busy;
+  $("recording").disabled = !state.ready || !offline || working;
+  $("end").disabled = !state.wave && !working;
+  $("prepare").disabled = embedded || offline || working || state.packageReady || !activeWorker();
+  $("purge").hidden = embedded || !state.packageReady;
+  $("purge").disabled = working || Boolean(state.wave);
+  for (const id of ["start", "finish", "start-here", "finish-here", "transcribe"]) $(id).disabled = working;
+  display("network", true);
+  status("network", offline ? "オフライン" : "録音を開くにはネットを切断してください。");
+}
+
+async function staticAssets() {
+  if (embedded) {
+    const runtime = RELEASE.files.filter(file => file.runtime);
+    if (state.source.size === runtime.length) return state.source;
+    for (const file of runtime) {
+      const entry = document.getElementById("binary-" + file.name);
+      if (!entry) return null;
+      const decoded = Uint8Array.fromBase64 ? Uint8Array.fromBase64(entry.textContent) : Uint8Array.from(atob(entry.textContent), ch => ch.charCodeAt(0));
+      const digest = await crypto.subtle.digest("SHA-256", decoded);
+      const hash = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, "0")).join("");
+      if (decoded.length !== file.bytes || hash !== file.sha256) return null;
+      state.source.set(file.name, new Blob([decoded], { type: file.type }));
+    }
+    return state.source;
+  }
+  state.hadCompleteMarker = false;
+  if (!activeWorker() || !await caches.has(cacheName)) return null;
+  const cache = await caches.open(cacheName);
+  const marker = await cache.match(key("__ready__"));
+  state.hadCompleteMarker = Boolean(marker && await marker.text() === RELEASE.id);
+  if (!state.hadCompleteMarker || !await cache.match(key("release.js"))) return null;
+  for (const file of RELEASE.files) {
+    const response = await cache.match(key(file.name));
+    if (!response || Number(response.headers.get("Content-Length")) !== file.bytes) return null;
+  }
+  return cache;
+}
+
+async function assetBlob(name) {
+  if (embedded) return state.source.get(name);
+  const response = await state.source.match(key(name));
+  if (!response) throw new Error("Missing asset");
+  return response.blob();
+}
+
+function forgetWorker() {
+  state.pending?.(new Error("Worker stopped"));
+  state.pending = null;
+  state.worker?.terminate();
+  state.worker = null;
+  for (const url of state.assets) URL.revokeObjectURL(url);
+  state.assets = [];
+}
+
+function workerReply(worker, message, transfer = []) {
+  return new Promise((resolve, reject) => {
+    const fail = error => { state.pending = null; reject(error); };
+    state.pending = fail;
+    worker.onmessage = event => { state.pending = null; resolve(event.data); };
+    worker.onerror = event => { event.preventDefault(); fail(new Error("Worker")); };
+    worker.onmessageerror = () => fail(new Error("Worker reply"));
+    worker.postMessage(message, transfer);
+  });
+}
+
+async function createRecognizer(ticket) {
+  const makeUrl = async name => {
+    const blob = await assetBlob(name);
+    if (!blob || ticket !== state.active) throw new Error("Cancelled");
+    const url = URL.createObjectURL(blob);
+    state.assets.push(url);
+    return url;
+  };
+  const assets = Object.create(null);
+  for (const file of RELEASE.files.filter(file => file.runtime && file.name !== "worker.js")) {
+    assets[file.name] = await assetBlob(file.name);
+    if (!assets[file.name] || ticket !== state.active) throw new Error("Cancelled or missing assets");
+  }
+  const worker = new Worker(await makeUrl("worker.js"), { name: "lesson-review" });
+  if (ticket !== state.active) { worker.terminate(); throw new Error("Cancelled"); }
+  state.worker = worker;
+  const reply = await workerReply(worker, { type: "load", assets });
+  if (reply.type !== "ready") throw new Error("Offline model");
+  return worker;
+}
+
+async function checkPackage(prepareOnFirstOpen = false) {
+  if (state.checking || state.wave) return;
+  const ticket = ++state.active;
+  state.checking = true;
+  state.ready = false;
+  controls();
+  let startPreparation = false;
+  try {
+    if (embedded && !(state.source instanceof Map)) state.source = new Map();
+    const source = await staticAssets();
+    if (ticket !== state.active) return;
+    state.packageReady = Boolean(source);
+    state.source = source;
+    if (!source) {
+      status("package-status", embedded ? "同梱資材を確認できません。配布ファイルを取り直してください。" :
+        navigator.onLine ? "未準備、または資材の一部が不足しています。" :
+          "未準備、または資材の一部が不足しています。ネットにつないで、この画面から準備してください。");
+      startPreparation = prepareOnFirstOpen && !embedded && !state.hadCompleteMarker && navigator.onLine;
+      return;
+    }
+    if (navigator.onLine) {
+      status("package-status", "準備済み。ネットを切るとモデルを読み込みます。");
+      return;
+    }
+    status("package-status", "端末内のモデルを読み込んでいます。");
+    await createRecognizer(ticket);
+    if (ticket !== state.active) return;
+    state.ready = true;
+    status("package-status", "準備済み。日本語モデルを確認しました。");
+    display("scene", true);
+  } catch {
+    if (ticket !== state.active) return;
+    forgetWorker();
+    status("package-status", "この端末でオフライン資材を読み込めませんでした。" + (embedded ? "" : managerHelp()));
+  } finally {
+    if (ticket === state.active) {
+      state.checking = false;
+      controls();
+      if (startPreparation) preparePackage();
+    }
+  }
+}
+
+function sendToServiceWorker(command, handler) {
+  const worker = activeWorker();
+  if (!worker) return;
+  const channel = new MessageChannel();
+  channel.port1.onmessage = event => {
+    if (event.data.type !== "progress") channel.port1.close();
+    handler(event.data);
+  };
+  worker.postMessage(command, [channel.port2]);
+}
+
+function preparePackage() {
+  if (embedded || !navigator.onLine || state.checking || state.packageReady || !activeWorker()) return;
+  state.checking = true;
+  controls();
+  status("package-status", "同じ配布元から " + packageSize + " を取得しています。");
+  sendToServiceWorker("prepare", message => {
+    if (message.type === "progress") {
+      const percent = Math.floor(message.bytes / packageBytes * 100);
+      status("package-status", "取得中 " + percent + "% ／ " + message.completed + " / " + message.total + " ファイル");
+      return;
+    }
+    state.checking = false;
+    controls();
+    if (message.type === "ready") void checkPackage();
+    else {
+      $("prepare").textContent = "準備をやり直す";
+      const reason = message.type === "busy" ? "別の画面で準備が進行中です。完了後にこの画面を開き直してください。" :
+        message.reason === "capacity" ? "保存容量が足りません。" :
+        message.reason === "policy" ? "ブラウザーの設定により資材を保存できません。" :
+        "準備が中断しました。接続を確認して準備をやり直してください。";
+      status("package-status", reason + managerHelp());
+    }
+  });
+}
+
+$("prepare").addEventListener("click", preparePackage);
+
+$("purge").addEventListener("click", () => {
+  if (!window.confirm("準備したアプリとモデルを削除しますか？")) return;
+  resetSession();
+  sendToServiceWorker("purge", () => { void checkPackage(); });
+});
+
+async function boot() {
+  status("package-info", "配布元 " + (embedded ? "同梱ファイル" : releaseRoot.href) +
+    " ／ 版 " + RELEASE.version + " ／ 資材 " + packageSize);
+  if (embedded) {
+    status("setup-instruction", "アプリと日本語モデルはこのファイルに同梱されています。ネットを切って使ってください。");
+    $("web-entry").hidden = true;
+    $("teacher-guide").hidden = true;
+    $("prepare").hidden = true;
+    await checkPackage();
+    return;
+  }
+  try {
+    if (!navigator.serviceWorker) throw new Error("Browser");
+    if (!activeWorker()) {
+      await navigator.serviceWorker.register("sw.js", { scope: "./", updateViaCache: "all" });
+      if (!activeWorker()) {
+        await new Promise((resolve, reject) => {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => {
+            controller.abort();
+            reject(new Error("Service Worker not available"));
+          }, 15000);
+          navigator.serviceWorker.addEventListener("controllerchange", () => {
+            clearTimeout(timeout);
+            resolve();
+          }, { once: true, signal: controller.signal });
+          if (activeWorker()) {
+            clearTimeout(timeout);
+            controller.abort();
+            resolve();
+          }
+        });
+      }
+    }
+    await checkPackage(true);
+  } catch {
+    status("package-status", "このブラウザーでオフライン準備を開始できません。" + managerHelp());
+    controls();
+  }
+}
+
+function stopAudio() {
+  const player = $("audio");
+  lastPlayEnd = null;
+  player.pause();
+  player.removeAttribute("src");
+  player.load();
+  if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
+  state.audioUrl = null;
+}
+
+function discardRecording() {
+  state.take += 1;
+  stopAudio();
+  state.wave = null;
+  state.clip = null;
+  state.segments = [];
+  $("recording").value = "";
+  $("start").value = "";
+  $("finish").value = "";
+  display("clip", false);
+  display("processing", false);
+  display("context", false);
+  display("review", false);
+  resetReview();
+}
+
+function resetSession() {
+  state.active += 1;
+  clearInterval(inferenceTimer);
+  state.busy = false;
+  state.ready = false;
+  state.checking = false;
+  forgetWorker();
+  discardRecording();
+  resetContext();
+  status("file-status", "");
+  status("progress", "");
+  controls();
+}
+
+$("end").addEventListener("click", () => {
+  if (state.checking && !state.wave && !state.worker) return;
+  resetSession();
+  status("file-status", "セッションを消去しました。");
+  void checkPackage();
+});
+
+window.addEventListener("online", () => {
+  resetSession();
+  display("scene", false);
+  if (state.packageReady) status("package-status", "録音を使うときはネットを切ってください。");
+});
+window.addEventListener("offline", () => { void checkPackage(); });
+window.addEventListener("pagehide", resetSession);
+window.addEventListener("pageshow", event => { if (event.persisted) void checkPackage(); });
+
+$("recording").addEventListener("change", async () => {
+  const selected = $("recording").files[0];
+  discardRecording();
+  resetContext();
+  if (!selected || navigator.onLine || !state.ready) return;
+  const take = state.take;
+  status("file-status", "形式と長さを確認しています。");
+  try {
+    if (!/\.wav$/i.test(selected.name) || selected.size > 10 * 1048576) {
+      throw new Error("最大10 MiB の WAV ファイルを選んでください。");
+    }
+    const wave = parseWave(await selected.arrayBuffer());
+    if (take !== state.take || navigator.onLine) return;
+    state.wave = wave;
+    state.audioUrl = URL.createObjectURL(selected.slice(0, selected.size, "audio/wav"));
+    $("audio").src = state.audioUrl;
+    $("start").value = 0;
+    $("finish").value = wave.duration;
+    for (const id of ["start", "finish"]) $(id).max = wave.duration;
+    status("file-status", "読み込み済み " + clock(wave.duration));
+    display("clip", true);
+    display("context", true);
+    controls();
+  } catch (error) {
+    if (take === state.take) status("file-status", error instanceof DOMException ? "ファイルを読み込めませんでした。" : error.message);
+  }
+});
+for (const id of ["start", "finish"]) {
+  $(id + "-here").addEventListener("click", () => { $(id).value = seconds($("audio").currentTime); });
+}
+
+let inferenceTimer;
+let lastPlayEnd = null;
+$("audio").addEventListener("timeupdate", () => {
+  if (lastPlayEnd !== null && $("audio").currentTime >= lastPlayEnd) {
+    $("audio").pause();
+    lastPlayEnd = null;
+  }
+});
+function playRange(start, end) {
+  const player = $("audio");
+  player.currentTime = Math.max(0, start - 1);
+  lastPlayEnd = Math.min(state.wave.duration, end + 1);
+  return player.play();
+}
+
+function stopInference(message) {
+  state.active += 1;
+  state.busy = false;
+  forgetWorker();
+  state.segments = [];
+  clearInterval(inferenceTimer);
+  display("processing", false);
+  status("file-status", message);
+  controls();
+}
+
+$("cancel").addEventListener("click", () => {
+  stopInference("文字起こしを中止しました。範囲を短くしてやり直せます。");
+  $("transcribe").focus();
+});
+
+$("transcribe").addEventListener("click", async () => {
+  if (!state.wave || state.busy || navigator.onLine) return;
+  const start = Math.round($("start").valueAsNumber * SAMPLE_RATE);
+  const finish = Math.round($("finish").valueAsNumber * SAMPLE_RATE);
+  if (!Number.isFinite(start) || !Number.isFinite(finish) || start < 0 || finish <= start || finish > state.wave.samples) {
+    status("file-status", "開始と終了を録音の範囲内で指定してください。");
+    return;
+  }
+  const windows = windowPlan(state.wave, start, finish);
+  const ticket = ++state.active;
+  state.busy = true;
+  let completed = 0;
+  const started = performance.now();
+  let latest = started;
+  const update = () => {
+    status("progress", "WASM・1スレッド ／ " + completed + " / " + windows.length + " 区間 ／ " + clock((performance.now() - started) / 1000));
+    const slow = performance.now() - latest >= 60000;
+    display("slow", slow);
+    display("continue", slow);
+  };
+  $("continue").onclick = () => { latest = performance.now(); update(); };
+  resetReview();
+  display("review", false);
+  state.segments = [];
+  display("processing", true);
+  status("file-status", "");
+  controls();
+  update();
+  inferenceTimer = setInterval(update, 1000);
+  try {
+    const worker = state.worker ?? await createRecognizer(ticket);
+    for (const window of windows) {
+      if (ticket !== state.active || navigator.onLine) return;
+      const pcm = extractPcm(state.wave, window.from, window.to);
+      const reply = await workerReply(worker, { type: "window", pcm }, [pcm.buffer]);
+      if (ticket !== state.active) return;
+      if (reply.type !== "result") throw new Error("Recognition");
+      mergeWindow(state.segments, reply.chunks, window);
+      completed += 1;
+      latest = performance.now();
+      update();
+    }
+    state.clip = { start: start / SAMPLE_RATE, end: finish / SAMPLE_RATE };
+    state.segments.sort((a, b) => a.start - b.start);
+    openReview();
+    status("file-status", "文字起こし完了。原音で確かめてください。");
+  } catch {
+    if (ticket === state.active) stopInference("文字起こしが止まりました。範囲を短くするか、ページを開き直してください。");
+  } finally {
+    if (ticket === state.active) {
+      clearInterval(inferenceTimer);
+      state.busy = false;
+      display("processing", false);
+      controls();
+    }
+  }
+});
+
+document.addEventListener("DOMContentLoaded", () => { void boot(); });

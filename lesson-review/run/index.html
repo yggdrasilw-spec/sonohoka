@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self' blob:; connect-src blob:; media-src blob:; img-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<title>授業の一場面を振り返る</title>
+<script defer src="release.js"></script>
+<script defer src="audio.js"></script>
+<script defer src="app.js"></script>
+<script defer src="review.js"></script>
+</head>
+<body>
+<header>
+  <div class="shell mast">
+    <p class="label">先生のための授業振り返り</p>
+    <button id="end" type="button" class="quiet" disabled>終了して消す</button>
+  </div>
+</header>
+<main class="shell">
+  <div class="intro">
+    <p id="web-entry" class="label">ブラウザで開く</p>
+    <h1>授業の一場面を振り返る（試用版）</h1>
+    <p>候補の拾い漏れや誤認識があります。原音を聞いて確かめ、必要に応じて修正してください。児童の成績や教員の評価には使わないでください。</p>
+    <p>発問、応答、その拾い方を聞き直して、次の授業で試す問いを一つ決めます。</p>
+  </div>
+  <section id="setup" class="panel" aria-labelledby="setup-title">
+    <h2 id="setup-title">初回の準備</h2>
+    <p id="package-info"></p>
+    <p id="setup-instruction">初めて開くと、同じ配布元からアプリと日本語モデルを自動で準備します。準備済みと表示されたら、ネットを切り、このページのURLを再読み込みしてください。</p>
+    <button id="prepare" type="button" disabled>準備をやり直す</button>
+    <button id="purge" type="button" class="quiet" hidden>準備した資材を削除</button>
+    <p id="package-status" role="status"></p>
+    <p><a id="teacher-guide" href="../guide.html">先生向けの使い方</a></p>
+  </section>
+  <p id="network" class="banner" role="status" hidden></p>
+  <section id="guidance" class="panel" aria-labelledby="guidance-title">
+    <h2 id="guidance-title">録音を扱う前に</h2>
+    <p>実授業の録音は、学校・教育委員会が承認した端末と運用でのみ扱ってください。自動同期されない場所に元録音と保存先を用意し、管理担当と削除期限を確認してください。</p>
+    <p>音声と字幕はこのセッション中だけ使います。終了操作でアプリ内のデータを消します。元録音や保存済みメモは残ります。端末上の物理的な消去は保証されません。氏名や識別できる情報は入力しないでください。</p>
+  </section>
+  <section id="scene" class="panel" hidden aria-labelledby="scene-title">
+    <h2 id="scene-title">場面を選ぶ</h2>
+    <p id="format">日本語の録音、3〜5分。WAV（PCM 16ビット・モノラル・16 kHz、最大10 MiB）。長い録音は端末上で切り出してください。</p>
+    <p id="recording-notice">録音を選ぶ前に、学校・教育委員会の承認、本人・保護者への事前説明、必要な同意手続きが済んでいることを確認してください。「終了して消す」を押しても元の録音ファイルは端末に残ります。</p>
+    <label for="recording">録音ファイル</label>
+    <input id="recording" type="file" accept=".wav,audio/wav,audio/x-wav" aria-describedby="recording-notice format" disabled>
+    <p id="file-status" role="status"></p>
+    <div id="clip" hidden>
+      <audio id="audio" controls preload="metadata" aria-label="録音の原音"></audio>
+      <div class="cols">
+        <div><label for="start">開始（秒）</label><input id="start" type="number" min="0" step="any"><button id="start-here" class="quiet">再生位置を開始に</button></div>
+        <div><label for="finish">終了（秒）</label><input id="finish" type="number" min="0" step="any"><button id="finish-here" class="quiet">再生位置を終了に</button></div>
+      </div>
+      <button id="transcribe" type="button">文字にする</button>
+    </div>
+    <div id="processing" hidden>
+      <p id="progress" role="status"></p>
+      <p id="slow" hidden>最後の進展から60秒経ちました。続行するか、中止して範囲を短くできます。</p>
+      <button id="continue" class="quiet" hidden>続ける</button>
+      <button id="cancel" class="quiet">中止して範囲を調整</button>
+    </div>
+  </section>
+  <section id="context" class="panel form" hidden aria-labelledby="context-title">
+    <h2 id="context-title">授業の目標と評価規準</h2>
+    <div class="cols">
+      <div><label for="phase">場面</label><select id="phase"><option value="">選ぶ</option><option>導入</option><option>展開</option><option>まとめ</option></select></div>
+      <div><label for="grade">対象</label><select id="grade"><option value="shared">共通・未指定</option></select></div>
+    </div>
+    <details><summary>この授業の学年を登録（最大3つ）</summary><div class="cols grade-fields">
+    <div><label for="grade-1">学年の候補 1</label><input id="grade-1" maxlength="12" placeholder="例 2年"></div>
+    <div><label for="grade-2">学年の候補 2</label><input id="grade-2" maxlength="12"></div>
+    <div><label for="grade-3">学年の候補 3</label><input id="grade-3" maxlength="12"></div>
+    </div></details>
+    <label for="goal">目標</label><input id="goal" maxlength="100">
+    <label for="criterion">評価規準</label><input id="criterion" maxlength="100">
+  </section>
+  <section id="review" class="panel form" hidden aria-labelledby="review-title">
+    <h2 id="review-title" tabindex="-1">聞いて確かめる（試用版）</h2>
+    <p>候補の拾い漏れや誤認識があります。原音を聞いて確かめ、必要に応じて修正してください。児童の成績や教員の評価には使わないでください。</p>
+    <p>図示や指さしは録音から確認できません。</p>
+    <p id="result-status" role="status"></p>
+    <div class="actions">
+      <button id="previous" class="quiet">前の候補</button>
+      <button id="next" class="quiet">次の候補</button>
+      <button id="manual" class="quiet">字幕から手動で選ぶ</button>
+    </div>
+    <div id="turns"></div>
+    <label for="question-type">発問の種類</label>
+    <select id="question-type"><option value="">選ぶ</option><option>答えの確認</option><option>方法</option><option>理由</option><option>別解・比較</option><option>その他</option></select>
+    <label for="uptake">先生の拾い方</label>
+    <select id="uptake"><option value="">選ぶ</option><option>復唱</option><option>言い換え</option><option>理由を掘る</option><option>他の考えにつなぐ</option><option>次へ進む</option><option>不明</option></select>
+    <label for="response-point">応答の要点（先生が入力）</label><input id="response-point" maxlength="100">
+    <button id="confirm" type="button" disabled>このやり取りを確認</button>
+  </section>
+  <section id="note-panel" class="panel form" hidden aria-labelledby="note-title">
+    <h2 id="note-title">次の授業で試す問い</h2>
+    <label for="note">改善メモ</label>
+    <textarea id="note" maxlength="240" rows="3"></textarea>
+    <p>ブラウザーの保存先が承認済みで、自動同期されないことを確認してください。</p>
+    <label class="check"><input id="anonymous" type="checkbox"> 氏名、学校名、個人が分かる情報、録音の引用を含んでいません</label>
+    <div class="actions"><button id="decide">決定</button><button id="save" class="quiet" disabled>匿名化したメモをダウンロード</button></div>
+    <p id="save-status" role="status"></p>
+  </section>
+  <noscript><p>このアプリの利用には JavaScript が必要です。</p></noscript>
+</main>
+</body>
+</html>
