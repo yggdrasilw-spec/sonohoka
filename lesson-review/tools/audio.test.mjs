@@ -6,6 +6,24 @@ import vm from "node:vm";
 const context = vm.createContext({});
 vm.runInContext(readFileSync(new URL("../run/audio.js", import.meta.url), "utf8"), context);
 
+test("48 kHz mixed samples arrive at the ASR sample rate", () => {
+  const result = vm.runInContext(`
+    const normalized = canonicalWave(6, 48000, index => index < 3 ? 2000 : -4000);
+    JSON.stringify([normalized.samples, normalized.view.getUint32(24, true), [...extractPcm(normalized, 0, 2)]]);
+  `, context);
+  assert.deepEqual(JSON.parse(result), [2, 16000, [2000 / 32768, -4000 / 32768]]);
+});
+
+test("MP3 frame validation rejects trailing damage and refuses excessive duration before decode", () => {
+  assert.throws(() => vm.runInContext("inspectMp3(Uint8Array.of(255, 251, 144, 0))", context), /破損/);
+  assert.throws(() => vm.runInContext(`
+    const frameSize = 417;
+    const sound = new Uint8Array(frameSize * 11500);
+    for (let i = 0; i < sound.length; i += frameSize) sound.set([255, 251, 144, 0], i);
+    inspectMp3(sound);
+  `, context), /3〜5分/);
+});
+
 test("a non-zero selected offset and a seam preserve the original recorder clock", () => {
   const parts = vm.runInContext(`
     const parts = [];

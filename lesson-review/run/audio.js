@@ -1,9 +1,41 @@
 const SAMPLE_RATE = 16000;
+const WAV_LIMIT = 56 * 1048576;
+const MP3_LIMIT = 12 * 1048576;
+
+function checkAudioLength(samples, rate) {
+  if (samples < 180 * rate || samples > 300 * rate) {
+    throw new Error("3〜5分の録音を選んでください。長い録音は端末上で切り出せます。");
+  }
+}
+
+function canonicalWave(frames, rate, sampleAt) {
+  const count = Math.ceil(frames * SAMPLE_RATE / rate);
+  const buffer = new ArrayBuffer(44 + count * 2);
+  const view = new DataView(buffer);
+  for (const [offset, word] of [[0, "RIFF"], [8, "WAVEfmt "], [36, "data"]]) {
+    [...word].forEach((ch, i) => view.setUint8(offset + i, ch.charCodeAt(0)));
+  }
+  for (const [offset, value] of [[4, buffer.byteLength - 8], [16, 16], [24, SAMPLE_RATE], [28, SAMPLE_RATE * 2], [40, count * 2]]) {
+    view.setUint32(offset, value, true);
+  }
+  for (const [offset, value] of [[20, 1], [22, 1], [32, 2], [34, 16]]) view.setUint16(offset, value, true);
+  for (let i = 0; i < count; i++) {
+    const from = i * rate / SAMPLE_RATE;
+    const to = Math.min(frames, (i + 1) * rate / SAMPLE_RATE);
+    let sum = 0;
+    for (let j = Math.floor(from); j < to; j++) {
+      sum += sampleAt(j) * (Math.min(to, j + 1) - Math.max(from, j));
+    }
+    view.setInt16(44 + i * 2, Math.round(sum / (to - from)), true);
+  }
+  return { view, start: 44, samples: count, duration: count / SAMPLE_RATE };
+}
 
 function parseWave(buffer) {
   const view = new DataView(buffer);
   const textAt = (offset, text) => [...text].every((ch, i) => view.getUint8(offset + i) === ch.charCodeAt(0));
   const invalid = "正しい PCM WAV を読み込めませんでした。";
+  if (view.byteLength > WAV_LIMIT) throw new Error("WAV は最大56 MiBです。");
   if (view.byteLength < 44 || !textAt(0, "RIFF") || !textAt(8, "WAVE") ||
       view.getUint32(4, true) + 8 !== view.byteLength) throw new Error(invalid);
   let format;
@@ -25,16 +57,107 @@ function parseWave(buffer) {
     offset = next;
   }
   if (!format || !audio || audio.length % 2) throw new Error(invalid);
-  if (view.getUint16(format, true) !== 1 || view.getUint16(format + 2, true) !== 1 ||
-      view.getUint32(format + 4, true) !== SAMPLE_RATE || view.getUint32(format + 8, true) !== SAMPLE_RATE * 2 ||
-      view.getUint16(format + 12, true) !== 2 || view.getUint16(format + 14, true) !== 16) {
-    throw new Error("WAV は PCM 16ビット、モノラル、16 kHz に変換してください。");
+  const channels = view.getUint16(format + 2, true);
+  const rate = view.getUint32(format + 4, true);
+  const stride = channels * 2;
+  if (view.getUint16(format, true) !== 1 || ![1, 2].includes(channels) ||
+      ![16000, 22050, 24000, 32000, 44100, 48000].includes(rate) ||
+      view.getUint32(format + 8, true) !== rate * stride || view.getUint16(format + 12, true) !== stride ||
+      view.getUint16(format + 14, true) !== 16 || audio.length % stride) {
+    throw new Error("この WAV は未対応です。PCM 16ビット、16〜48 kHz、モノラルまたはステレオの WAV を選んでください。");
   }
-  const samples = audio.length / 2;
-  if (samples < 180 * SAMPLE_RATE || samples > 300 * SAMPLE_RATE) {
-    throw new Error("3〜5分の録音を選んでください。長い録音は端末上で切り出せます。");
-  }
+  const samples = audio.length / stride;
+  checkAudioLength(samples, rate);
+  if (channels !== 1 || rate !== SAMPLE_RATE) return canonicalWave(samples, rate, index => {
+    const offset = audio.start + index * stride;
+    const left = view.getInt16(offset, true);
+    return channels === 1 ? left : (left + view.getInt16(offset + 2, true)) / 2;
+  });
   return { view, start: audio.start, samples, duration: samples / SAMPLE_RATE };
+}
+
+function inspectMp3(bytes) {
+  const invalid = () => new Error("未対応または破損した MP3 です。MPEG-1 Layer III の MP3 を選んでください。");
+  let offset = 0;
+  let end = bytes.length;
+  if (String.fromCharCode(...bytes.subarray(0, 3)) === "ID3") {
+    if (bytes.length < 10 || ![2, 3, 4].includes(bytes[3]) || bytes.subarray(6, 10).some(b => b & 128)) throw invalid();
+    const length = bytes.subarray(6, 10).reduce((n, b) => n * 128 + b, 0);
+    offset = 10 + length + (bytes[3] === 4 && (bytes[5] & 16) ? 10 : 0);
+  }
+  if (end >= 128 && String.fromCharCode(...bytes.subarray(end - 128, end - 125)) === "TAG") end -= 128;
+  const frames = [];
+  let config;
+  while (offset + 4 <= end) {
+    const [a, b, c, d] = bytes.subarray(offset, offset + 4);
+    const rate = [44100, 48000, 32000][(c >> 2) & 3];
+    const bitrate = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320][c >> 4];
+    if (a !== 255 || (b & 254) !== 250 || !rate || !bitrate) throw invalid();
+    const channels = d >> 6 === 3 ? 1 : 2;
+    config ??= { codec: "mp3", sampleRate: rate, numberOfChannels: channels };
+    if (rate !== config.sampleRate || channels !== config.numberOfChannels) throw invalid();
+    const size = Math.floor(144000 * bitrate / rate) + ((c >> 1) & 1);
+    if (offset + size > end) throw invalid();
+    frames.push(bytes.subarray(offset, offset + size));
+    offset += size;
+    if (frames.length * 1152 > rate * 300) checkAudioLength(frames.length * 1152, rate);
+  }
+  if (offset !== end || !frames.length) throw invalid();
+  checkAudioLength(frames.length * 1152, config.sampleRate);
+  return { frames, config };
+}
+
+async function parseMp3(buffer, current) {
+  if (buffer.byteLength > MP3_LIMIT) throw new Error("MP3 は最大12 MiBです。");
+  const { frames, config } = inspectMp3(new Uint8Array(buffer));
+  if (!globalThis.AudioDecoder || !(await AudioDecoder.isConfigSupported(config)).supported) {
+    throw new Error("このブラウザーでは MP3 を読み込めません。対応する WAV を選んでください。");
+  }
+  if (!current()) throw new Error("読み込みを中止しました。");
+  const pcm = new Int16Array(frames.length * 1152);
+  const channels = config.numberOfChannels;
+  const rate = config.sampleRate;
+  let written = 0;
+  let failure;
+  const decoder = new AudioDecoder({
+    error: error => { failure = error; },
+    output(data) {
+      try {
+        if (data.sampleRate !== rate || data.numberOfChannels !== channels || written + data.numberOfFrames > pcm.length) {
+          throw new Error("MP3 の音声長または形式がヘッダーと一致しません。");
+        }
+        const left = new Float32Array(data.numberOfFrames);
+        data.copyTo(left, { planeIndex: 0, format: "f32-planar" });
+        const right = channels === 2 ? new Float32Array(left.length) : left;
+        if (channels === 2) data.copyTo(right, { planeIndex: 1, format: "f32-planar" });
+        for (let i = 0; i < left.length; i++) pcm[written++] = Math.max(-32768, Math.min(32767, (left[i] + right[i]) * 16384));
+      } catch (error) {
+        failure = error;
+      } finally {
+        data.close();
+      }
+    }
+  });
+  try {
+    decoder.configure(config);
+    for (const [i, frame] of frames.entries()) {
+      if (!current() || failure) throw failure ?? new Error("読み込みを中止しました。");
+      decoder.decode(new EncodedAudioChunk({ type: "key", timestamp: Math.round(i * 1152e6 / rate), data: frame }));
+      if (decoder.decodeQueueSize >= 32) {
+        await new Promise(resolve => {
+          const done = () => { clearTimeout(timer); decoder.removeEventListener("dequeue", done); resolve(); };
+          const timer = setTimeout(done, 50);
+          decoder.addEventListener("dequeue", done, { once: true });
+        });
+      }
+    }
+    await decoder.flush();
+    if (failure) throw failure;
+    checkAudioLength(written, rate);
+    return canonicalWave(written, rate, index => pcm[index]);
+  } finally {
+    if (decoder.state !== "closed") decoder.close();
+  }
 }
 
 function extractPcm(wave, from, to) {

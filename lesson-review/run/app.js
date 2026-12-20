@@ -206,6 +206,12 @@ $("purge").addEventListener("click", () => {
 });
 
 async function boot() {
+  if (globalThis.AudioDecoder && await AudioDecoder.isConfigSupported({
+    codec: "mp3", sampleRate: 44100, numberOfChannels: 2
+  }).then(result => result.supported).catch(() => false)) {
+    $("recording").accept += ",.mp3,audio/mpeg";
+    $("mp3-format").hidden = false;
+  }
   status("package-info", "配布元 " + (embedded ? "同梱ファイル" : releaseRoot.href) +
     " ／ 版 " + RELEASE.version + " ／ 資材 " + packageSize);
   if (embedded) {
@@ -310,13 +316,20 @@ $("recording").addEventListener("change", async () => {
   const take = state.take;
   status("file-status", "形式と長さを確認しています。");
   try {
-    if (!/\.wav$/i.test(selected.name) || selected.size > 10 * 1048576) {
-      throw new Error("最大10 MiB の WAV ファイルを選んでください。");
+    const mp3 = /\.mp3$/i.test(selected.name) && !$("mp3-format").hidden;
+    if (!mp3 && !/\.wav$/i.test(selected.name)) {
+      throw new Error("この形式は未対応です。画面に記載された形式の録音を選んでください。");
     }
-    const wave = parseWave(await selected.arrayBuffer());
-    if (take !== state.take || navigator.onLine) return;
+    if (selected.size > (mp3 ? MP3_LIMIT : WAV_LIMIT)) {
+      throw new Error(mp3 ? "MP3 は最大12 MiBです。" : "WAV は最大56 MiBです。");
+    }
+    const current = () => take === state.take && !navigator.onLine;
+    const bytes = await selected.arrayBuffer();
+    if (!current()) return;
+    const wave = mp3 ? await parseMp3(bytes, current) : parseWave(bytes);
+    if (!current()) return;
     state.wave = wave;
-    state.audioUrl = URL.createObjectURL(selected.slice(0, selected.size, "audio/wav"));
+    state.audioUrl = URL.createObjectURL(new Blob([wave.view.buffer], { type: "audio/wav" }));
     $("audio").src = state.audioUrl;
     $("start").value = 0;
     $("finish").value = wave.duration;

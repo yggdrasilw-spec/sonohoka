@@ -270,7 +270,23 @@ try {
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: slowdown });
     const fixture = process.argv.includes("--independent") ? "mock-lesson-independent.wav" :
       process.argv.includes("--five-minutes") ? "mock-lesson-300.wav" : "mock-lesson-180.wav";
-    const millis = await app.useRecording(fixture, process.argv.includes("--full") ? null : 42);
+    const input = process.argv.includes("--input-mp3") ? "mock-input.mp3" :
+      process.argv.includes("--input-stereo") ? "mock-input-stereo.wav" : fixture;
+    if (input !== fixture) {
+      await app.page.locator("#recording").setInputFiles({
+        name: "unsupported.m4a", mimeType: "audio/mp4", buffer: Buffer.alloc(128)
+      });
+      await app.text("#file-status", "未対応");
+      if (input.endsWith(".mp3")) {
+        await app.page.locator("#recording").setInputFiles({
+          name: "broken.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("truncated")
+        });
+        await app.text("#file-status", "破損した MP3");
+        await app.clip("reject-long.mp3");
+        await app.text("#file-status", "3〜5分");
+      }
+    }
+    const millis = await app.useRecording(input, process.argv.includes("--full") ? null : 42);
     if (usePublic) {
       await app.text("#review-title", "試用版");
       await app.text("#review", "候補の拾い漏れや誤認識");
@@ -389,7 +405,7 @@ try {
       recoveredAfterEviction = true;
     }
     console.log(JSON.stringify({ mode: observeOnline ? "hosted-open-transport-audit" : "hosted", chrome: chrome.version(), inferenceMs: millis, cancelMs, fixture, slowdown,
-      subtitles, questionTiming: [withinTwoSeconds, questions.length], outcomes,
+      subtitles, input, questionTiming: [withinTwoSeconds, questions.length], outcomes,
       setupRequests: onlineRequests, postSetupBrowserUpdateChecks: cutoffRequests.length, appNetworkRequestsAfterSetup: 0,
       setupExternal, contextExternal, netlogCaptured: Boolean(netlog), recoveredAfterEviction,
       transport: usePublic ? "public https" : useTls ? "https" : "local secure context", uncachedResponses,
