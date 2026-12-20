@@ -9,7 +9,7 @@
 状態: 表紙(主役=題名と12か月の情景,主操作=モード選択,常時補助=覚え方・設定入口)
 おぼえる(主役=12か月の絵と名前,主操作=カードを押して詳細,補助=覚え方入口・読み上げ・旧暦の説明,帰路=目次へ)
 覚え方(別画面,主役=覚え方の絵と対応,補助=由来と参考サイト,帰路=もどる)
-フラッシュ(主役=情景絵,主操作=段階を進める(ヒント/答え/次へ),常時補助=目次・進捗・読み上げ切替,詳細は答え表示後)
+フラッシュ(主役=月と名前の対応,主操作=タップで答え/次へ,情景絵は添えるだけ,常時補助=目次・進捗・読み上げ切替,詳細は答え表示後)
 三択(主役=問題と選択肢,主操作=選択肢を選ぶ,状況依存=正誤と解説,終了でスコア)
 設定(低頻度管理=表示の順番・順序・自動送り・読み上げ,帰路=もどる)
 主操作の位置は段階が進んでも動かさない。シェイクなし、正解は膨らみ+光。読み上げは答え表示時のみ。 -->
@@ -150,7 +150,7 @@ h1 .sub{display:inline;font-size:22px;font-weight:600;color:#8a6d3b;margin-left:
       <p class="lead">1月から12月までの、昔の月の名前を覚えよう。</p>
       <div class="modegrid">
         <button class="modecard" id="toLearnBtn"><div class="icon">🌙</div><div class="label">おぼえる</div><div class="desc">12か月の絵と名前、由来を見よう</div></button>
-        <button class="modecard" id="toFlashBtn"><div class="icon">🃏</div><div class="label">フラッシュカード</div><div class="desc">情景の絵 → ヒント → 答え</div></button>
+        <button class="modecard" id="toFlashBtn"><div class="icon">🃏</div><div class="label">フラッシュカード</div><div class="desc">1月 → 睦月（逆も選べる）</div></button>
         <button class="modecard" id="toQuizBtn"><div class="icon">❓</div><div class="label">三択クイズ</div><div class="desc">12問で覚えたかチェック</div></button>
       </div>
       <div class="homerow"><button class="subbtn" data-mnemo>🦁 覚え方</button><button class="subbtn" id="toSettingsBtn">⚙ 設定</button></div>
@@ -194,14 +194,10 @@ h1 .sub{display:inline;font-size:22px;font-weight:600;color:#8a6d3b;margin-left:
 
 <section class="screen" id="scrSettings">
   <div class="selhead"><button class="topbtn" data-home>← もどる</button><h1>設定</h1></div>
-  <div class="setrow"><div class="mlabel">表示の順番</div>
-    <button class="setbtn" data-set="flow" data-val="step">絵 → ヒント → 答え</button>
-    <button class="setbtn" data-set="flow" data-val="direct">絵 → 答え</button>
-  </div>
-  <div class="setrow"><div class="mlabel">ヒントの種類</div>
-    <button class="setbtn" data-set="hint" data-val="month">何月か</button>
-    <button class="setbtn" data-set="hint" data-val="kana">最初の音</button>
-    <button class="setbtn" data-set="hint" data-val="both">何月か＋最初の音</button>
+  <div class="setrow"><div class="mlabel">出題の向き</div>
+    <button class="setbtn" data-set="direction" data-val="month2name">1月 → 睦月</button>
+    <button class="setbtn" data-set="direction" data-val="name2month">睦月 → 1月</button>
+    <button class="setbtn" data-set="direction" data-val="mix">まぜる</button>
   </div>
   <div class="setrow"><div class="mlabel">月の順番</div>
     <button class="setbtn" data-set="order" data-val="seq">1月から順に</button>
@@ -217,7 +213,7 @@ h1 .sub{display:inline;font-size:22px;font-weight:600;color:#8a6d3b;margin-left:
     <button class="setbtn" data-set="sound" data-val="1">🔊 あり</button>
     <button class="setbtn" data-set="sound" data-val="0">🔇 なし</button>
   </div>
-  <p class="note">自動送りは、読み上げが終わってから次へ進みます。設定はこの端末に保存されます。</p>
+  <p class="note">読み上げは答えのときだけ、短く1回です。自動送りは読み上げが終わって少しして次へ進みます。設定はこの端末に保存されます。</p>
 </section>
 
 <section class="screen" id="scrCard">
@@ -307,24 +303,29 @@ const DATA=[
 const img=d=>"images/m"+String(d.n).padStart(2,"0")+".webp";
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const LS_SET="wafu-getsumei-settings";
-let settings={flow:"step",hint:"both",order:"seq",auto:0,sound:1};
+let settings={direction:"month2name",order:"seq",auto:0,sound:1};
 try{Object.assign(settings,JSON.parse(localStorage.getItem(LS_SET)||"{}"))}catch(e){}
 let deck=[],idx=0,stage=0,timer=null,speechDone=true,lastMode="flash";
 function saveSettings(){localStorage.setItem(LS_SET,JSON.stringify(settings))}
 function show(id){$$(".screen").forEach(s=>s.classList.toggle("on",s.id===id))}
 function stopAuto(){if(timer){clearTimeout(timer);timer=null}}
-function stopSpeech(){if("speechSynthesis" in window)speechSynthesis.cancel();speechDone=true}
+let speakSeq=0,lastSpoken={text:"",at:0};
+function stopSpeech(){speakSeq++;if("speechSynthesis" in window)speechSynthesis.cancel();speechDone=true}
 function speak(text,onDone){
+  const now=Date.now();
+  if(text===lastSpoken.text&&now-lastSpoken.at<1500){if(onDone)onDone();return}
+  lastSpoken={text,at:now};
+  const seq=++speakSeq;
   speechDone=false;
   if(!settings.sound||!("speechSynthesis" in window)){speechDone=true;if(onDone)onDone();return}
   speechSynthesis.cancel();
   const u=new SpeechSynthesisUtterance(text);
-  u.lang="ja-JP";u.rate=0.95;
+  u.lang="ja-JP";u.rate=1.0;
   let called=false;
-  const done=()=>{if(called)return;called=true;speechDone=true;if(onDone)onDone()};
+  const done=()=>{if(called||seq!==speakSeq)return;called=true;speechDone=true;if(onDone)onDone()};
   u.onend=done;u.onerror=done;
   speechSynthesis.speak(u);
-  setTimeout(done,12000);
+  setTimeout(done,8000);
 }
 function syncSettings(){
   $$(".setbtn").forEach(b=>{
@@ -374,7 +375,7 @@ $$("[data-mnemo]").forEach(b=>b.onclick=()=>{
 });
 $("#mnemoBackBtn").onclick=()=>{stopSpeech();show(mnemoReturn)};
 $("#mnemoReadBtn").onclick=()=>{
-  speak(DATA.map(d=>d.n+"月、"+d.name+"、"+d.read).join("。")+"。");
+  speak(DATA.map(d=>d.n+"月、"+d.read).join("。")+"。");
 };
 function buildLearn(){
   const grid=$("#monthGrid");grid.innerHTML="";
@@ -387,7 +388,7 @@ function buildLearn(){
 }
 $("#toLearnBtn").onclick=()=>{buildLearn();show("scrLearn")};
 $("#readAllBtn").onclick=()=>{
-  speak("むきやうさみふはながしし。"+DATA.map(d=>d.n+"月、"+d.name+"、"+d.read).join("。")+"。");
+  speak(DATA.map(d=>d.n+"月、"+d.read).join("。")+"。");
 };
 function openDetail(d){
   $("#dName").textContent=d.n+"月 "+d.name;
@@ -403,8 +404,9 @@ $("#detailPanel").onclick=e=>{if(e.target.id==="detailPanel")$("#detailPanel").c
 function scheduleAuto(){
   stopAuto();
   if(!settings.auto||!$("#scrCard").classList.contains("on"))return;
-  if(stage===2&&!speechDone)return;
-  timer=setTimeout(advance,settings.auto*1000+(stage===2?350:0));
+  if(stage===1&&!speechDone)return;
+  const wait=stage===1?Math.min(settings.auto,2)*1000+300:settings.auto*1000;
+  timer=setTimeout(()=>advance(true),wait);
 }
 function cur(){return deck[idx]}
 function render(){
@@ -417,33 +419,38 @@ function render(){
   $("#prevBtn").disabled=idx===0;
   renderStage();
 }
+function cardDir(d){
+  if(settings.direction==="mix")return d._dir||(d._dir=Math.random()<0.5?"month2name":"name2month");
+  return settings.direction;
+}
 function renderStage(){
-  const d=cur();
-  const hintOn=settings.flow==="step";
-  const showHint=hintOn&&stage===1;
-  const showAnswer=stage===2;
-  $("#stageLabel").textContent=showAnswer?"答え":(showHint?"ヒント":"情景の絵");
-  $("#hintBig").textContent=(showHint&&(settings.hint==="month"||settings.hint==="both"))?(d.n+"月"):"";
-  $("#hintSmall").textContent=(showHint&&(settings.hint==="kana"||settings.hint==="both"))?("最初の音は「"+d.kana+"」"):"";
+  const d=cur(),dir=cardDir(d),fwd=dir==="month2name";
+  const showAnswer=stage===1;
+  $("#stageLabel").textContent=showAnswer?"答え":(fwd?"何ていう名前？":"何月？");
+  $("#hintBig").textContent=fwd?(d.n+"月"):d.name;
+  $("#hintSmall").textContent="";
+  $("#question").textContent=fwd?"タップすると名前が出ます":"タップすると何月か出ます";
   $("#question").classList.toggle("hidden",showAnswer);
-  $("#answerMonth").textContent=showAnswer?(d.n+"月"):"";
+  $("#answerMonth").textContent="";
   const a=$("#answerName");
-  a.textContent=showAnswer?d.name:"";
+  a.textContent=showAnswer?(fwd?d.name:(d.n+"月")):"";
   a.classList.remove("pop");if(showAnswer){void a.offsetWidth;a.classList.add("pop")}
-  $("#answerRead").textContent=showAnswer?d.read:"";
+  $("#answerRead").textContent=showAnswer?(fwd?d.read:(d.name+"（"+d.read+"）")):"";
   $("#detailBtn").disabled=!showAnswer;
-  $("#mainBtn").textContent=showAnswer?(idx>=deck.length-1?"おわりへ →":"次へ →"):(hintOn&&stage===0?"ヒントを見る":"答えを見る");
+  $("#mainBtn").textContent=showAnswer?(idx>=deck.length-1?"おわりへ →":"次へ →"):"答えを見る";
   if(showAnswer){
-    speak(d.n+"月、"+d.name+"、"+d.read+"。",scheduleAuto);
+    speak(fwd?d.read:(d.n+"月"),scheduleAuto);
   }else{
     scheduleAuto();
   }
 }
-function advance(){
+let lastAdvanceAt=0;
+function advance(auto){
+  const now=Date.now();
+  if(!auto&&now-lastAdvanceAt<180)return;
+  lastAdvanceAt=now;
   stopAuto();
-  const hintOn=settings.flow==="step";
-  if(stage===0&&hintOn){stage=1;renderStage()}
-  else if(stage<2){stage=2;renderStage()}
+  if(stage<1){stage=1;renderStage()}
   else next();
 }
 function next(){
@@ -458,15 +465,15 @@ function next(){
 }
 function startFlash(){
   lastMode="flash";
-  deck=[...DATA];
+  deck=DATA.map(d=>({...d}));
   if(settings.order==="shuffle"){
     for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
   }
   idx=0;show("scrCard");render();
 }
 $("#toFlashBtn").onclick=startFlash;
-$("#mainBtn").onclick=advance;
-$("#sceneImg").onclick=advance;
+$("#mainBtn").onclick=()=>advance();
+$("#sceneImg").onclick=()=>advance();
 $("#prevBtn").onclick=()=>{if(idx>0){idx--;render()}};
 $("#detailBtn").onclick=()=>openDetail(cur());
 /* 三択クイズ */
@@ -515,7 +522,7 @@ function answerQuiz(btn,choice,d){
   });
   $("#qFeedback").textContent=(ok?"⭕ 正解！ ":"❌ 残念。")+d.n+"月は「"+d.name+"（"+d.read+"）」。"+d.scene;
   $("#qNextBtn").disabled=false;
-  speak((ok?"正解。":"残念。")+d.n+"月、"+d.name+"、"+d.read+"。");
+  speak((ok?"正解。":"残念。")+(qIdx%3===2?(d.n+"月"):d.read)+"。");
 }
 $("#qNextBtn").onclick=()=>{
   stopSpeech();
@@ -533,8 +540,7 @@ document.addEventListener("keydown",e=>{
   if(e.key==="Escape"){$("#detailPanel").classList.remove("on");return}
   if($("#detailPanel").classList.contains("on"))return;
   if($("#scrCard").classList.contains("on")){
-    if(e.key===" "||e.key==="Enter"){e.preventDefault();advance()}
-    else if(e.key==="ArrowRight")advance();
+    if(e.key===" "||e.key==="Enter"||e.key==="ArrowRight"){e.preventDefault();if(document.activeElement)document.activeElement.blur();advance()}
     else if(e.key==="ArrowLeft"&&idx>0){idx--;render()}
   }
 });
