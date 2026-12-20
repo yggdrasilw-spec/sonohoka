@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>花言葉フラッシュカード ― 花の絵から花言葉を当てよう</title>
+<!-- UI契約（教育アプリUI/UX共通基盤v1.0適用）
+対象: 小4〜6年〜大人 / Chromebook 1280x720固定ステージ・スマホ同倍率縮小 / 自走フラッシュカード
+状態: 表紙(主役=題名と花の絵,主操作=はじめる,常時補助=花選択・設定入口)
+花選択(主役=季節別花リスト,主操作=この選択ではじめる,補助=一般的プリセット・全部・なし,帰路=もどる)
+設定(低頻度管理=ヒントの有無/種類・順番・自動送り・読み上げ,帰路=もどる)
+出題(主役=花の絵,主操作=段階を進める(ヒントを見る/答えを見る),常時補助=目次・進捗・読み上げ切替)
+答え(主役=花言葉,主操作=次へ,補助=前へ・詳細) / 詳細(花名・漢字・由来・季節、帰路=とじる) / 終了(主操作=もう一度,帰路=目次へ)
+主操作の位置は段階が進んでも動かさない。シェイクなし、答えは膨らみ+光で示す。読み上げは答え表示時のみ。 -->
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#1d1a16;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;color:#2b2118}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#stage{width:1280px;height:720px;flex:0 0 auto;position:absolute;left:50%;top:50%;overflow:hidden;background:linear-gradient(160deg,#fdf6e3,#f9eeda 55%,#f3e2c2);transform-origin:center}
+.screen{position:absolute;inset:0;display:none;flex-direction:column;padding:24px 48px}
+.screen.on{display:flex}
+h1{font-size:48px;letter-spacing:.05em;color:#3a2a18}
+h1 .sub{display:inline;font-size:22px;font-weight:600;color:#8a6d3b;margin-left:18px;letter-spacing:.14em}
+.lead{font-size:23px;line-height:1.7;color:#4a3823;font-weight:700}
+.topbar{display:flex;align-items:center;gap:14px}
+.topbtn{background:#fffdf6;border:3px solid #e3cf9f;border-radius:14px;padding:9px 20px;font-size:20px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630}
+.topbtn.off{opacity:.45;filter:grayscale(1)}
+#progress{font-size:23px;font-weight:800;color:#6b543a}
+#seasonLabel{font-size:23px;font-weight:800;margin-left:auto;color:#6b543a}
+#bar{height:10px;background:#e8d9b8;border-radius:5px;margin-top:12px;overflow:hidden}
+#barfill{height:100%;width:0;background:#d6336c;border-radius:5px;transition:width .3s}
+/* 表紙 */
+#homeMain{flex:1;display:flex;gap:40px;align-items:center;min-height:0}
+#coverArt{flex:0 0 440px}
+#coverArt img{width:440px;height:440px;object-fit:cover;border-radius:26px;border:4px solid #e3cf9f;box-shadow:0 10px 28px rgba(90,60,20,.25);background:#fff}
+#coverCap{margin-top:10px;font-size:18px;color:#8a6d3b;font-weight:700;text-align:center}
+#homeInfo{flex:1}
+#homeInfo .stats{margin-top:18px;font-size:21px;color:#6b543a;line-height:1.8}
+#homeInfo .stats b{color:#c0392b;font-size:26px}
+.startrow{display:flex;gap:16px;margin-top:30px;align-items:center;flex-wrap:wrap}
+.mainbtn{background:#c0392b;color:#fff;border:none;border-radius:20px;padding:18px 64px;font-size:34px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 8px 20px rgba(150,40,25,.35)}
+.mainbtn:disabled{opacity:.4;cursor:default;box-shadow:none}
+.subbtn{background:#fffdf6;border:3px solid #e3cf9f;border-radius:18px;padding:16px 28px;font-size:24px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630}
+.countnote{font-size:21px;color:#6b543a;font-weight:700}
+.note{margin-top:16px;font-size:17px;line-height:1.6;color:#8a6d3b}
+/* 選択・設定 */
+.selhead{display:flex;align-items:center;gap:14px}
+.selhead h1{font-size:38px}
+.presetrow{display:flex;gap:12px;margin:16px 0 6px;align-items:center}
+.presetbtn{background:#fffdf6;border:3px solid #e3cf9f;border-radius:14px;padding:10px 24px;font-size:21px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630}
+.presetbtn.sel{border-color:#d6336c;background:#fdeef4;color:#8e1f47}
+#selList{flex:1;overflow-y:auto;margin-top:8px;padding-right:8px;min-height:0}
+.seasongroup{font-size:22px;font-weight:800;color:#8e1f47;margin:18px 0 8px}
+.selgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.selitem{display:flex;align-items:center;gap:10px;background:#fffdf6;border:3px solid #e3cf9f;border-radius:16px;padding:8px 12px;cursor:pointer;font-size:20px;font-weight:700;color:#5a4630}
+.selitem img{width:52px;height:52px;object-fit:cover;border-radius:10px;background:#fff;flex:0 0 auto}
+.selitem input{width:24px;height:24px;accent-color:#d6336c;flex:0 0 auto}
+.selitem .kanji{font-size:16px;color:#8a6d3b;font-weight:700}
+.selitem .badge{margin-left:auto;font-size:14px;background:#fdeef4;color:#8e1f47;border-radius:8px;padding:2px 8px;font-weight:800;flex:0 0 auto}
+.selitem.off{opacity:.45}
+.setrow{display:flex;gap:12px;margin-top:20px;align-items:center}
+.setrow .mlabel{font-size:22px;font-weight:800;color:#6b543a;flex:0 0 auto;width:220px}
+.setbtn{flex:1;background:#fffdf6;border:3px solid #e3cf9f;border-radius:16px;padding:15px 8px;font-size:22px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630}
+.setbtn.sel{border-color:#d6336c;background:#fdeef4;color:#8e1f47;box-shadow:0 0 0 4px rgba(214,51,108,.18)}
+/* カード */
+#cardMain{flex:1;display:flex;gap:36px;align-items:center;min-height:0;padding-top:8px}
+#flowerImg{flex:0 0 500px;width:500px;height:500px;object-fit:cover;border-radius:26px;border:4px solid #e3cf9f;box-shadow:0 10px 28px rgba(90,60,20,.22);background:#fff;cursor:pointer}
+#cardSide{flex:1;display:flex;flex-direction:column;height:500px;min-width:0}
+#stageLabel{font-size:20px;font-weight:800;color:#8a6d3b;letter-spacing:.1em}
+#hintBox{min-height:118px;margin-top:10px}
+#hintKanji{font-size:64px;font-weight:800;color:#3a2a18;letter-spacing:.08em;line-height:1.2}
+#hintSeason{font-size:30px;font-weight:800;color:#2e6f8e;margin-top:6px}
+#question{font-size:30px;font-weight:800;color:#4a3823;line-height:1.5}
+#answerBox{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0}
+#answerName{font-size:34px;font-weight:800;color:#6b543a}
+#answerName .kanji{color:#3a2a18}
+#answerWords{font-size:56px;font-weight:800;color:#c0392b;line-height:1.3;margin-top:8px}
+#answerWords.pop{animation:pop .45s ease}
+@keyframes pop{0%{transform:scale(.92);text-shadow:none}55%{transform:scale(1.04);text-shadow:0 0 26px rgba(214,51,108,.55)}100%{transform:scale(1)}}
+#answerSeason{font-size:22px;font-weight:700;color:#2e6f8e;margin-top:12px}
+.hidden{visibility:hidden}
+#cardBtns{display:flex;gap:14px;align-items:center;margin-top:14px}
+#mainBtn{flex:1;background:#c0392b;color:#fff;border:none;border-radius:20px;padding:18px 20px;font-size:32px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 8px 20px rgba(150,40,25,.35)}
+#prevBtn,#detailBtn{background:#fffdf6;border:3px solid #e3cf9f;border-radius:18px;padding:16px 26px;font-size:23px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630}
+#detailBtn:disabled,#prevBtn:disabled{opacity:.4;cursor:default}
+/* 詳細 */
+#detailPanel{position:absolute;inset:0;background:rgba(43,33,24,.45);display:none;align-items:center;justify-content:center;z-index:5}
+#detailPanel.on{display:flex}
+#detailCard{width:820px;max-height:640px;overflow-y:auto;background:#fffdf6;border:4px solid #e3cf9f;border-radius:26px;padding:34px 44px;box-shadow:0 18px 44px rgba(60,40,10,.35)}
+#detailCard h2{font-size:44px;color:#3a2a18}
+#detailCard h2 .read{font-size:24px;color:#8a6d3b;margin-left:14px}
+.dlabel{font-size:19px;font-weight:800;color:#8e1f47;margin-top:20px;letter-spacing:.08em}
+.dtext{font-size:24px;line-height:1.65;color:#4a3823;margin-top:4px}
+#detailClose{margin-top:28px;background:#c0392b;color:#fff;border:none;border-radius:16px;padding:14px 52px;font-size:26px;font-weight:800;font-family:inherit;cursor:pointer}
+/* 終了 */
+#endMain{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+#endMain .big{font-size:56px;font-weight:800;color:#3a2a18}
+#endScore{font-size:28px;font-weight:800;color:#6b543a}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+
+<section class="screen on" id="scrHome">
+  <h1>花言葉<span class="sub">フラッシュカード</span></h1>
+  <div id="homeMain">
+    <div id="coverArt"><img id="coverImg" src="images/sunflower.webp" alt="ひまわり"><div id="coverCap">ひまわり「憧れ・あなただけを見つめる」</div></div>
+    <div id="homeInfo">
+      <p class="lead">花の絵を見て、花言葉を当てよう。<br>絵 → ヒント → 答え の順に進みます。</p>
+      <p class="stats">全部で <b id="totalCount"></b> 種の花<br>いま選んでいるのは <b id="selCount"></b> 種（<span id="selKind"></span>）</p>
+      <div class="startrow">
+        <button class="mainbtn" id="startBtn">はじめる</button>
+        <button class="subbtn" id="toSelectBtn">花を選ぶ</button>
+        <button class="subbtn" id="toSettingsBtn">設定</button>
+      </div>
+      <p class="note">※花言葉は国や本によって違うことがあります。このアプリでは代表的なものを紹介します。</p>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="scrSelect">
+  <div class="selhead"><button class="topbtn" id="selectBackBtn">← もどる</button><h1>花を選ぶ</h1><span class="countnote" id="selCount2"></span></div>
+  <div class="presetrow">
+    <button class="presetbtn" id="presetGeneral">一般的（おすすめ）</button>
+    <button class="presetbtn" id="presetAll">全部</button>
+    <button class="presetbtn" id="presetNone">なし</button>
+  </div>
+  <div id="selList"></div>
+  <div class="startrow"><button class="mainbtn" id="selectStartBtn">この選択ではじめる</button></div>
+</section>
+
+<section class="screen" id="scrSettings">
+  <div class="selhead"><button class="topbtn" id="settingsBackBtn">← もどる</button><h1>設定</h1></div>
+  <div class="setrow"><div class="mlabel">表示の順番</div>
+    <button class="setbtn" data-set="flow" data-val="step">絵 → ヒント → 答え</button>
+    <button class="setbtn" data-set="flow" data-val="direct">絵 → 答え</button>
+  </div>
+  <div class="setrow"><div class="mlabel">ヒントの種類</div>
+    <button class="setbtn" data-set="hint" data-val="kanji">花名の漢字</button>
+    <button class="setbtn" data-set="hint" data-val="season">季節</button>
+    <button class="setbtn" data-set="hint" data-val="both">漢字＋季節</button>
+  </div>
+  <div class="setrow"><div class="mlabel">花の順番</div>
+    <button class="setbtn" data-set="order" data-val="season">季節の順</button>
+    <button class="setbtn" data-set="order" data-val="shuffle">シャッフル</button>
+  </div>
+  <div class="setrow"><div class="mlabel">自動送り</div>
+    <button class="setbtn" data-set="auto" data-val="0">しない</button>
+    <button class="setbtn" data-set="auto" data-val="3">3秒</button>
+    <button class="setbtn" data-set="auto" data-val="5">5秒</button>
+    <button class="setbtn" data-set="auto" data-val="8">8秒</button>
+  </div>
+  <div class="setrow"><div class="mlabel">読み上げ（答え）</div>
+    <button class="setbtn" data-set="sound" data-val="1">🔊 あり</button>
+    <button class="setbtn" data-set="sound" data-val="0">🔇 なし</button>
+  </div>
+  <p class="note">自動送りは、読み上げが終わってから次へ進みます。設定はこの端末に保存されます。</p>
+</section>
+
+<section class="screen" id="scrCard">
+  <div class="topbar">
+    <button class="topbtn" id="tocBtn">目次へ</button>
+    <span id="progress"></span>
+    <button class="topbtn" id="soundBtn">🔊</button>
+    <span id="seasonLabel"></span>
+  </div>
+  <div id="bar"><div id="barfill"></div></div>
+  <div id="cardMain">
+    <img id="flowerImg" alt="花の絵">
+    <div id="cardSide">
+      <div id="stageLabel"></div>
+      <div id="hintBox">
+        <div id="hintKanji"></div>
+        <div id="hintSeason"></div>
+      </div>
+      <div id="question">この花の花言葉は？</div>
+      <div id="answerBox">
+        <div id="answerName"></div>
+        <div id="answerWords"></div>
+        <div id="answerSeason"></div>
+      </div>
+      <div id="cardBtns">
+        <button id="prevBtn">← 前へ</button>
+        <button id="detailBtn">くわしく</button>
+        <button id="mainBtn">ヒントを見る</button>
+      </div>
+    </div>
+  </div>
+  <div id="detailPanel"><div id="detailCard">
+    <h2><span id="dKanji"></span><span class="read" id="dRead"></span></h2>
+    <div class="dlabel">花言葉</div><div class="dtext" id="dWords"></div>
+    <div class="dlabel">由来・お話</div><div class="dtext" id="dOrigin"></div>
+    <div class="dlabel">咲く季節</div><div class="dtext" id="dSeason"></div>
+    <div class="dlabel">メモ</div><div class="dtext" id="dNote"></div>
+    <button id="detailClose">とじる</button>
+  </div></div>
+</section>
+
+<section class="screen" id="scrEnd">
+  <div id="endMain">
+    <div class="big">おわり 🌸</div>
+    <div id="endScore"></div>
+    <div class="startrow">
+      <button class="mainbtn" id="againBtn">もう一度</button>
+      <button class="subbtn" id="endTocBtn">目次へ</button>
+    </div>
+  </div>
+</section>
+
+</div></div>
+<script>
+"use strict";
+const DATA=[{"general":true,"id":"sakura","kanji":"桜","months":"3〜4月","name":"さくら","note":"ほかに「優美な女性」「純潔」など。品種でも変わります。","origin":"日本の国花として品格の象徴とされ、美しく咲いて散る姿から付けられたといわれます。","reading":"さくら","season":"春","start":3,"words":"精神の美"},{"general":true,"id":"ume","kanji":"梅","months":"1〜3月","name":"うめ","note":"ほかに「忠実」「上品」など。","origin":"寒さの中でほかの花より早く咲く姿から、耐える強さの象徴とされました。","reading":"うめ","season":"冬〜春","start":1,"words":"高潔・忍耐"},{"general":true,"id":"momo","kanji":"桃","months":"3〜4月","name":"もも","note":"ほかに「チャーミング」など。","origin":"桃は悪いものを遠ざける木と信じられ、ひな祭りに飾られてきました。","reading":"もも","season":"春","start":3,"words":"天下無敵・気立てのよさ"},{"general":true,"id":"tulip","kanji":"鬱金香","months":"3〜5月","name":"チューリップ","note":"色で変わり、赤は「愛の告白」、ピンクは「愛の芽生え」など。","origin":"3人の騎士の贈り物（王冠・剣・黄金）が花・葉・球根になったというオランダの伝説が知られています。","reading":"ちゅーりっぷ","season":"春","start":3,"words":"思いやり"},{"general":true,"id":"nanohana","kanji":"菜の花","months":"2〜4月","name":"なのはな","note":"ほかに「小さな幸せ」「豊かさ」など。","origin":"一面に広がる黄色い花畑が春の日ざしのように明るいことから付けられたといわれます。","reading":"なのはな","season":"春","start":2,"words":"快活・明るさ"},{"general":true,"id":"dandelion","kanji":"蒲公英","months":"3〜5月","name":"たんぽぽ","note":"ほかに「愛の神託」「別離」など諸説あります。","origin":"綿毛を吹いて占う遊びや、どこへでも飛んでいく綿毛の姿と結び付けられてきました。","reading":"たんぽぽ","season":"春","start":3,"words":"真心の愛・幸せ"},{"general":true,"id":"pansy","kanji":"三色菫","months":"11〜5月","name":"パンジー","note":"色でも意味が変わります。","origin":"花が下を向いて考え事をしている顔に見えることから、フランス語の「考える（pensée）」が名の由来とされます。","reading":"ぱんじー","season":"冬〜春","start":11,"words":"物思い・思慮深い"},{"general":true,"id":"violet","kanji":"菫","months":"3〜5月","name":"すみれ","note":"ほかに「謙虚」など。","origin":"道ばたにひっそり咲く小さな姿から、つつましさの象徴とされてきました。","reading":"すみれ","season":"春","start":3,"words":"誠実・小さな幸せ"},{"general":false,"id":"narcissus","kanji":"水仙","months":"12〜3月","name":"すいせん","note":"ほかに「うぬぼれ」「自己愛」など。","origin":"水面に映る自分の姿に見とれたナルキッソスのギリシャ神話と結び付けられています。","reading":"すいせん","season":"冬〜春","start":12,"words":"神秘"},{"general":false,"id":"sweetpea","kanji":"麝香豌豆","months":"3〜5月","name":"スイートピー","note":"ほかに「繊細」など。","origin":"蝶が飛び立つような花の形から、新しい出発を祝う花として卒業・入学の時期に贈られます。","reading":"すいーとぴー","season":"春","start":3,"words":"門出・優しい思い出"},{"general":false,"id":"nemophila","kanji":"瑠璃唐草","months":"4〜5月","name":"ネモフィラ","note":"ほかに「あなたを許す」など諸説あります。","origin":"小さな青い花が一面に広がり、空とつながって見える景色で知られています。","reading":"ねもふぃら","season":"春","start":4,"words":"可憐・どこでも成功"},{"general":false,"id":"mimosa","kanji":"銀葉アカシア","months":"2〜3月","name":"ミモザ","note":"ほかに「秘密の恋」「エレガンス」など。","origin":"イタリアでは3月8日の「ミモザの日」に、感謝を込めて女性へ贈る習慣があります。","reading":"みもざ","season":"春","start":2,"words":"友情・思いやり"},{"general":false,"id":"hyacinth","kanji":"風信子","months":"3〜4月","name":"ヒヤシンス","note":"紫の花言葉です。全体では「スポーツ」「遊び」とも。","origin":"ギリシャ神話の青年ヒュアキントスの物語に由来する花とされます。","reading":"ひやしんす","season":"春","start":3,"words":"悲しみを超えた愛"},{"general":true,"id":"carnation","kanji":"和蘭石竹","months":"4〜6月（通年流通）","name":"カーネーション","note":"ピンクは「感謝」、赤は「母への愛」。黄色は避ける意味もあるので注意。","origin":"母の日に贈る習慣はアメリカから広まり、日本でも母への感謝の花になりました。","reading":"かーねーしょん","season":"春〜初夏","start":4,"words":"感謝・母への愛"},{"general":true,"id":"gerbera","kanji":"大千本槍","months":"4〜10月（通年流通）","name":"ガーベラ","note":"色で変わり、ピンクは「感謝」など。","origin":"明るくまっすぐ伸びる姿から、前向きな気持ちを表す花とされます。","reading":"がーべら","season":"春〜秋","start":4,"words":"希望・前進"},{"general":false,"id":"marguerite","kanji":"木春菊","months":"3〜5月","name":"マーガレット","note":"ほかに「恋占い」など。","origin":"花びらを1枚ずつ取って占う「花占い」の花として親しまれてきました。","reading":"まーがれっと","season":"春","start":3,"words":"真実の愛・信頼"},{"general":true,"id":"rose","kanji":"薔薇","months":"5〜6月・10〜11月（通年流通）","name":"ばら","note":"色で変わり、白は「純潔」、黄色は「友情」など。","origin":"古代から愛と美の象徴で、赤いバラは愛の女神アフロディテの神話に由来するといわれます。","reading":"ばら","season":"春〜秋","start":5,"words":"愛情・美"},{"general":true,"id":"sunflower","kanji":"向日葵","months":"7〜8月","name":"ひまわり","note":"ほかに「愛慕」「情熱」など。","origin":"若い株が太陽の動きを追って向きを変えることから付けられました。","reading":"ひまわり","season":"夏","start":7,"words":"憧れ・あなただけを見つめる"},{"general":true,"id":"hydrangea","kanji":"紫陽花","months":"6〜7月","name":"あじさい","note":"土で色が変わることから「移り気」という花言葉もあります。","origin":"小さな花が集まって咲く姿が家族の結び付きにたとえられ、長く咲くことから辛抱強さとも結び付けられます。","reading":"あじさい","season":"梅雨〜夏","start":6,"words":"家族の絆・辛抱強い愛情"},{"general":true,"id":"morningglory","kanji":"朝顔","months":"7〜9月","name":"あさがお","note":"朝に咲いて昼にはしぼむことから「はかない恋」とも。","origin":"つるが支柱にしっかり巻き付く姿から「固い絆」と結び付けられたといわれます。","reading":"あさがお","season":"夏","start":7,"words":"愛情・固い絆"},{"general":true,"id":"lily","kanji":"百合","months":"6〜8月","name":"ゆり","note":"白いユリの花言葉です。色で意味が変わります。","origin":"白く大きな花の清らかな姿から、純粋さの象徴とされてきました。","reading":"ゆり","season":"夏","start":6,"words":"純粋・威厳"},{"general":false,"id":"iris","kanji":"菖蒲","months":"5〜6月","name":"しょうぶ・あやめ","note":"アヤメ・ハナショウブ・カキツバタは似た仲間で、花言葉は共通して使われます。","origin":"ギリシャ語で「虹」を意味するイリスが名の由来で、虹の女神が便りを運ぶことと結び付けられます。","reading":"しょうぶ","season":"初夏","start":5,"words":"良い便り・希望"},{"general":false,"id":"azalea","kanji":"躑躅","months":"4〜5月","name":"つつじ","note":"ほかに「恋の喜び」など。","origin":"花が次々に咲く姿や、控えめな美しさから付けられたといわれます。","reading":"つつじ","season":"春","start":4,"words":"慎み・節制"},{"general":true,"id":"wisteria","kanji":"藤","months":"4〜5月","name":"ふじ","note":"ほかに「恋に酔う」など。","origin":"垂れ下がる房が来客を迎えるように見えることから「歓迎」と結び付けられます。","reading":"ふじ","season":"春","start":4,"words":"優しさ・歓迎"},{"general":false,"id":"peony","kanji":"芍薬","months":"5〜6月","name":"しゃくやく","note":"草の茎に咲くのが芍薬、木の枝に咲くのが牡丹です。","origin":"夕方になると花を閉じる姿が、恥ずかしがる様子にたとえられたといわれます。","reading":"しゃくやく","season":"初夏","start":5,"words":"はにかみ・謙遜"},{"general":false,"id":"treepeony","kanji":"牡丹","months":"4〜5月","name":"ぼたん","note":"ほかに「恥じらい」など。","origin":"「百花の王」と呼ばれ、大きく豪華な花が豊かさの象徴とされてきました。","reading":"ぼたん","season":"春","start":4,"words":"富貴・風格"},{"general":false,"id":"orchid","kanji":"蘭","months":"通年（温室）","name":"らん（胡蝶蘭）","note":"胡蝶蘭の花言葉です。","origin":"蝶が舞うように見える花の形から、幸せが飛んでくる花とされます。","reading":"らん","season":"通年","start":1,"words":"幸福が飛んでくる・純粋な愛"},{"general":false,"id":"babysbreath","kanji":"霞草","months":"5〜8月","name":"かすみそう","note":"ほかに「無邪気」など。","origin":"霞のように小さな花が集まる姿から名付けられ、花束の引き立て役として愛されてきました。","reading":"かすみそう","season":"春〜夏","start":5,"words":"幸福・感謝・清い心"},{"general":true,"id":"lavender","kanji":"薫衣草","months":"6〜7月","name":"ラベンダー","note":"ほかに「あなたを待っています」など。","origin":"ラテン語の「洗う（lavare）」が語源で、香りが心を落ち着かせることと結び付けられます。","reading":"らべんだー","season":"夏","start":6,"words":"幸運・沈黙"},{"general":true,"id":"marigold","kanji":"万寿菊","months":"5〜10月","name":"マリーゴールド","note":"ほかに「嫉妬」という意味もあるので、贈るときは組み合わせに注意。","origin":"長く咲き続けることから健康や長寿と結び付けられ、学校の花壇でもおなじみです。","reading":"まりーごーるど","season":"春〜秋","start":5,"words":"健康・可憐な愛情"},{"general":false,"id":"lotus","kanji":"蓮","months":"7〜8月","name":"はす","note":"西洋では違う意味になることもあります。","origin":"泥水の中から清らかな花を咲かせる姿が、仏教で清らかさの象徴とされてきました。","reading":"はす","season":"夏","start":7,"words":"清らかな心・神聖"},{"general":false,"id":"waterlily","kanji":"睡蓮","months":"6〜9月","name":"すいれん","note":"ほかに「信仰」など。","origin":"夕方に花を閉じて眠るように見えることから「睡」の字が使われます。","reading":"すいれん","season":"夏","start":6,"words":"清純な心・信頼"},{"general":true,"id":"cosmos","kanji":"秋桜","months":"9〜10月","name":"コスモス","note":"色で変わり、白は「優美」など。","origin":"ギリシャ語の「宇宙・調和（kosmos）」が名の由来で、花言葉にも受け継がれています。","reading":"こすもす","season":"秋","start":9,"words":"調和・乙女の真心"},{"general":false,"id":"bellflower","kanji":"桔梗","months":"7〜9月","name":"ききょう","note":"ほかに「清楚」など。","origin":"秋の七草のひとつで、星形に開く紫の花が古くから愛されてきました。","reading":"ききょう","season":"夏〜秋","start":7,"words":"永遠の愛・誠実"},{"general":false,"id":"dianthus","kanji":"撫子","months":"5〜10月","name":"なでしこ","note":"ほかに「才能」など。","origin":"秋の七草のひとつで、可憐な姿が「撫でたくなるほどかわいい子」にたとえられました。","reading":"なでしこ","season":"春〜秋","start":5,"words":"純愛・大胆"},{"general":true,"id":"lilyofthevalley","kanji":"鈴蘭","months":"4〜5月","name":"すずらん","note":"見た目はかわいいけれど、毒があるので食べられません。","origin":"フランスでは5月1日にすずらんを贈ると幸せが訪れるという習慣があります。","reading":"すずらん","season":"春","start":4,"words":"純粋・再び幸せが訪れる"},{"general":true,"id":"chrysanthemum","kanji":"菊","months":"10〜11月","name":"きく","note":"黄色の菊の花言葉です。国によって受け取り方が違うこともあります。","origin":"皇室の紋にも使われる日本の花で、長寿や高貴さの象徴とされてきました。","reading":"きく","season":"秋","start":10,"words":"高貴・誠実"},{"general":false,"id":"gentian","kanji":"竜胆","months":"9〜11月","name":"りんどう","note":"ほかに「悲しんでいるあなたを愛す」など。","origin":"青紫の花がまっすぐ立つ姿や、薬として使われた歴史と結び付けられます。","reading":"りんどう","season":"秋","start":9,"words":"誠実・正義"},{"general":false,"id":"spiderlily","kanji":"彼岸花","months":"9月","name":"ひがんばな","note":"ほかに「悲しい思い出」「あきらめ」など。毒があるので触った後は手を洗いましょう。","origin":"燃えるような赤から「情熱」、毎年お彼岸のころに必ず咲くことから「再会」と結び付けられます。","reading":"ひがんばな","season":"秋","start":9,"words":"情熱・再会"},{"general":true,"id":"fragrantolive","kanji":"金木犀","months":"9〜10月","name":"きんもくせい","note":"ほかに「真実」など。","origin":"小さな花なのに強い香りがすることから、控えめな「謙虚」と結び付けられたといわれます。","reading":"きんもくせい","season":"秋","start":9,"words":"謙虚・初恋"},{"general":true,"id":"camellia","kanji":"椿","months":"12〜4月","name":"つばき","note":"赤い椿の花言葉です。色で意味が変わります。","origin":"寒い時期に咲き続ける姿から、ひたむきさの象徴とされてきました。","reading":"つばき","season":"冬〜春","start":12,"words":"ひたむきな愛・控えめな素晴らしさ"},{"general":false,"id":"sasanqua","kanji":"山茶花","months":"10〜12月","name":"さざんか","note":"椿と似ていますが、花びらが1枚ずつ散るのが山茶花です。","origin":"寒さの中で花を咲かせ続ける姿から付けられたといわれます。","reading":"さざんか","season":"秋〜冬","start":10,"words":"困難に打ち克つ・ひたむきさ"},{"general":false,"id":"magnolia","kanji":"木蓮","months":"3〜4月","name":"もくれん","note":"白い木蓮の花言葉です。ほかに「崇高」など。","origin":"葉より先に大きな花が枝いっぱいに咲く姿が、自然の力強さを表すとされます。","reading":"もくれん","season":"春","start":3,"words":"自然への愛・持続性"},{"general":false,"id":"daisy","kanji":"雛菊","months":"3〜5月","name":"ひなぎく","note":"デージーとも呼ばれます。","origin":"小さく素朴な花の姿から、子どものような無邪気さと結び付けられました。","reading":"ひなぎく","season":"春","start":3,"words":"無邪気・純潔"},{"general":false,"id":"forgetmenot","kanji":"勿忘草","months":"4〜6月","name":"わすれなぐさ","note":"ほかに「真実の愛」など。","origin":"「私を忘れないで」という名前そのものが花言葉になった、ドイツの伝説で知られる花です。","reading":"わすれなぐさ","season":"春","start":4,"words":"私を忘れないで・誠実な愛"},{"general":false,"id":"cyclamen","kanji":"篝火花","months":"11〜3月","name":"シクラメン","note":"ピンクの花言葉です。色で意味が変わります。","origin":"花びらが下向きに咲き、うつむいているように見える姿から付けられたといわれます。","reading":"しくらめん","season":"冬","start":11,"words":"内気・はにかみ"},{"general":true,"id":"poinsettia","kanji":"猩々木","months":"11〜12月","name":"ポインセチア","note":"赤い部分は花びらではなく葉（苞）です。","origin":"クリスマスの時期に赤く色付く葉が、星や祝福の象徴とされてきました。","reading":"ぽいんせちあ","season":"冬","start":11,"words":"祝福・聖夜"},{"general":false,"id":"dahlia","kanji":"天竺牡丹","months":"7〜11月","name":"ダリア","note":"赤は「愛情の輝き」など、色で意味が変わります。","origin":"大きく華やかな花姿から「華麗」とされ、贈り物では感謝の気持ちも表します。","reading":"だりあ","season":"夏〜秋","start":7,"words":"華麗・感謝"}];
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const LS_SEL="hanakotoba-selected", LS_SET="hanakotoba-settings";
+let settings={flow:"step",hint:"both",order:"season",auto:0,sound:1};
+try{Object.assign(settings,JSON.parse(localStorage.getItem(LS_SET)||"{}"))}catch(e){}
+let selected;
+try{const s=JSON.parse(localStorage.getItem(LS_SEL)||"null");selected=new Set(Array.isArray(s)?s:DATA.filter(d=>d.general).map(d=>d.id))}catch(e){selected=new Set(DATA.filter(d=>d.general).map(d=>d.id))}
+let deck=[],idx=0,stage=0,timer=null,speechDone=true;
+function saveSettings(){localStorage.setItem(LS_SET,JSON.stringify(settings))}
+function saveSelected(){localStorage.setItem(LS_SEL,JSON.stringify([...selected]))}
+function show(id){$$(".screen").forEach(s=>s.classList.toggle("on",s.id===id))}
+function selKindText(){
+  const g=DATA.filter(d=>d.general).map(d=>d.id);
+  if(selected.size===DATA.length)return"全部";
+  if(selected.size===g.length&&g.every(id=>selected.has(id)))return"一般的プリセット";
+  return"自分で選んだ花";
+}
+function syncHome(){
+  $("#totalCount").textContent=DATA.length;
+  $("#selCount").textContent=selected.size;
+  $("#selKind").textContent=selKindText();
+  $("#startBtn").disabled=selected.size===0;
+  $("#selCount2").textContent=selected.size+"種 選択中";
+  $("#selectStartBtn").disabled=selected.size===0;
+  $("#presetGeneral").classList.toggle("sel",selKindText()==="一般的プリセット");
+  $("#presetAll").classList.toggle("sel",selected.size===DATA.length);
+  $("#presetNone").classList.toggle("sel",selected.size===0);
+}
+function syncSettings(){
+  $$(".setbtn").forEach(b=>{
+    const k=b.dataset.set;let v=b.dataset.val;
+    if(k==="auto"||k==="sound")v=Number(v);
+    b.classList.toggle("sel",settings[k]===v);
+  });
+  $("#soundBtn").textContent=settings.sound?"🔊":"🔇";
+  $("#soundBtn").classList.toggle("off",!settings.sound);
+}
+$$(".setbtn").forEach(b=>b.onclick=()=>{
+  const k=b.dataset.set;let v=b.dataset.val;
+  if(k==="auto"||k==="sound")v=Number(v);
+  settings[k]=v;saveSettings();syncSettings();
+});
+/* 選択画面 */
+const SEASON_ORDER=["冬〜春","春","春〜初夏","初夏","梅雨〜夏","春〜夏","春〜秋","夏","夏〜秋","秋","秋〜冬","冬","通年"];
+function buildSelect(){
+  const list=$("#selList");list.innerHTML="";
+  const groups={};
+  DATA.forEach(d=>{(groups[d.season]=groups[d.season]||[]).push(d)});
+  SEASON_ORDER.filter(s=>groups[s]).forEach(season=>{
+    const h=document.createElement("div");h.className="seasongroup";h.textContent=season+"の花";list.appendChild(h);
+    const grid=document.createElement("div");grid.className="selgrid";
+    groups[season].forEach(d=>{
+      const label=document.createElement("label");
+      label.className="selitem"+(selected.has(d.id)?"":" off");
+      label.innerHTML='<input type="checkbox" '+(selected.has(d.id)?"checked":"")+'><img src="images/'+d.id+'.webp" alt=""><span>'+d.name+'<br><span class="kanji">'+d.kanji+'</span></span>'+(d.general?'<span class="badge">一般的</span>':"");
+      label.querySelector("input").onchange=e=>{
+        if(e.target.checked)selected.add(d.id);else selected.delete(d.id);
+        label.classList.toggle("off",!e.target.checked);
+        saveSelected();syncHome();
+      };
+      grid.appendChild(label);
+    });
+    list.appendChild(grid);
+  });
+  syncHome();
+}
+$("#presetGeneral").onclick=()=>{selected=new Set(DATA.filter(d=>d.general).map(d=>d.id));saveSelected();buildSelect()};
+$("#presetAll").onclick=()=>{selected=new Set(DATA.map(d=>d.id));saveSelected();buildSelect()};
+$("#presetNone").onclick=()=>{selected=new Set();saveSelected();buildSelect()};
+$("#toSelectBtn").onclick=()=>{buildSelect();show("scrSelect")};
+$("#selectBackBtn").onclick=()=>{syncHome();show("scrHome")};
+$("#toSettingsBtn").onclick=()=>{syncSettings();show("scrSettings")};
+$("#settingsBackBtn").onclick=()=>{syncHome();show("scrHome")};
+/* カード */
+function stopAuto(){if(timer){clearTimeout(timer);timer=null}}
+function speak(text,onDone){
+  speechDone=false;
+  if(!settings.sound||!("speechSynthesis" in window)){speechDone=true;if(onDone)onDone();return}
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang="ja-JP";u.rate=0.95;
+  let called=false;
+  const done=()=>{if(called)return;called=true;speechDone=true;if(onDone)onDone()};
+  u.onend=done;u.onerror=done;
+  speechSynthesis.speak(u);
+  setTimeout(done,12000); /* 読み上げが終わらない環境向けの保険 */
+}
+function scheduleAuto(){
+  stopAuto();
+  if(!settings.auto)return;
+  if(stage===2&&!speechDone)return; /* 読み上げ終了待ち */
+  timer=setTimeout(advance,settings.auto*1000+(stage===2?350:0));
+}
+function cur(){return deck[idx]}
+function render(){
+  stopAuto();
+  if("speechSynthesis" in window)speechSynthesis.cancel();
+  speechDone=true;stage=0;
+  const d=cur();
+  $("#flowerImg").src="images/"+d.id+".webp";
+  $("#flowerImg").alt=d.name+"の絵";
+  $("#progress").textContent=(idx+1)+" / "+deck.length;
+  $("#barfill").style.width=(idx/deck.length*100)+"%";
+  $("#seasonLabel").textContent="";
+  $("#prevBtn").disabled=idx===0;
+  renderStage();
+}
+function renderStage(){
+  const d=cur();
+  const hintOn=settings.flow==="step";
+  const showHint=hintOn&&stage===1;
+  const showAnswer=stage===2;
+  $("#stageLabel").textContent=showAnswer?"答え":(showHint?"ヒント":"花の絵");
+  $("#hintKanji").textContent=(showHint&&(settings.hint==="kanji"||settings.hint==="both"))?d.kanji:"";
+  $("#hintSeason").textContent=(showHint&&(settings.hint==="season"||settings.hint==="both"))?("咲く季節："+d.season+"（"+d.months+"）"):"";
+  $("#question").classList.toggle("hidden",showAnswer);
+  $("#answerName").innerHTML=showAnswer?('<span class="kanji">'+d.kanji+'</span>（'+d.reading+'）'):"";
+  const w=$("#answerWords");
+  w.textContent=showAnswer?("「"+d.words+"」"):"";
+  w.classList.remove("pop");if(showAnswer){void w.offsetWidth;w.classList.add("pop")}
+  $("#answerSeason").textContent=showAnswer?("咲く季節："+d.season+"（"+d.months+"）"):"";
+  $("#seasonLabel").textContent=showAnswer?d.season+"の花":"";
+  $("#detailBtn").disabled=!showAnswer;
+  $("#mainBtn").textContent=showAnswer?(idx>=deck.length-1?"おわりへ →":"次へ →"):(hintOn&&stage===0?"ヒントを見る":"答えを見る");
+  if(showAnswer){
+    speak(d.reading+"。花言葉は、"+d.words+"。",scheduleAuto);
+  }else{
+    scheduleAuto();
+  }
+}
+function advance(){
+  stopAuto();
+  const hintOn=settings.flow==="step";
+  if(stage===0&&hintOn){stage=1;renderStage()}
+  else if(stage<2){stage=2;renderStage()}
+  else next();
+}
+function next(){
+  stopAuto();if("speechSynthesis" in window)speechSynthesis.cancel();
+  if(idx>=deck.length-1){
+    $("#barfill").style.width="100%";
+    $("#endScore").textContent=deck.length+"種の花言葉を見ました";
+    show("scrEnd");return;
+  }
+  idx++;render();
+}
+function start(){
+  deck=DATA.filter(d=>selected.has(d.id));
+  if(settings.order==="shuffle"){
+    for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
+  }else{
+    deck=[...deck].sort((a,b)=>a.start-b.start);
+  }
+  idx=0;show("scrCard");render();
+}
+$("#startBtn").onclick=start;
+$("#selectStartBtn").onclick=start;
+$("#againBtn").onclick=start;
+$("#mainBtn").onclick=advance;
+$("#flowerImg").onclick=advance;
+$("#prevBtn").onclick=()=>{if(idx>0){idx--;render()}};
+$("#tocBtn").onclick=()=>{stopAuto();if("speechSynthesis" in window)speechSynthesis.cancel();syncHome();show("scrHome")};
+$("#endTocBtn").onclick=()=>{syncHome();show("scrHome")};
+$("#soundBtn").onclick=()=>{
+  settings.sound=settings.sound?0:1;saveSettings();syncSettings();
+  if(!settings.sound&&"speechSynthesis" in window){speechSynthesis.cancel();speechDone=true;scheduleAuto()}
+};
+$("#detailBtn").onclick=()=>{
+  const d=cur();
+  $("#dKanji").textContent=d.kanji;
+  $("#dRead").textContent=d.reading+"（"+d.name+"）";
+  $("#dWords").textContent="「"+d.words+"」";
+  $("#dOrigin").textContent=d.origin;
+  $("#dSeason").textContent=d.season+"（"+d.months+"）";
+  $("#dNote").textContent=d.note;
+  $("#detailPanel").classList.add("on");
+};
+$("#detailClose").onclick=()=>$("#detailPanel").classList.remove("on");
+$("#detailPanel").onclick=e=>{if(e.target.id==="detailPanel")$("#detailPanel").classList.remove("on")};
+document.addEventListener("keydown",e=>{
+  if(!$("#scrCard").classList.contains("on"))return;
+  if(e.key==="Escape"){$("#detailPanel").classList.remove("on");return}
+  if($("#detailPanel").classList.contains("on"))return;
+  if(e.key===" "||e.key==="Enter"){e.preventDefault();advance()}
+  else if(e.key==="ArrowRight")advance();
+  else if(e.key==="ArrowLeft"&&idx>0){idx--;render()}
+});
+function fit(){
+  const vv=window.visualViewport;
+  const w=vv?vv.width:innerWidth,h=vv?vv.height:innerHeight;
+  const s=Math.min(w/1280,h/720);
+  $("#stage").style.transform="translate(-50%,-50%) scale("+s+")";
+}
+addEventListener("resize",fit);
+if(window.visualViewport)visualViewport.addEventListener("resize",fit);
+fit();syncHome();syncSettings();
+window.__test={DATA,start,advance,next,render,
+  get deck(){return deck},get idx(){return idx},get stage(){return stage},
+  get selected(){return selected},get settings(){return settings},
+  setSettings:v=>{Object.assign(settings,v);saveSettings();syncSettings()},
+  setSelected:ids=>{selected=new Set(ids);saveSelected();syncHome()}};
+</script>
+</body>
+</html>
