@@ -6,7 +6,7 @@
 <title>難読漢字フラッシュカード ― 漢字メイン・輪郭ヒント</title>
 <!-- UI契約（教育アプリUI/UX共通基盤v1.0適用）
 対象: 小5・6年〜大人 / Chromebook 1280x720固定ステージ・スマホ同倍率縮小 / 自走フラッシュカード
-状態: 表紙(主役=カテゴリ,主操作=はじめる,常時補助=設定入口) / 設定(低頻度管理=輪郭ヒント・順番・自動送り・説明,帰路=もどる)
+状態: 表紙(主役=カテゴリ,主操作=はじめる,常時補助=語選択・設定入口) / 語選択(主役=語リスト,主操作=この選択ではじめる,補助=プリセット・カテゴリ一括,帰路=もどる) / 設定(低頻度管理=輪郭ヒント・順番・自動送り・説明,帰路=もどる)
 出題(主役=漢字+輪郭,主操作=答えを見る,常時補助=目次・輪郭ヒント切替・読み上げ・進捗,状況依存=タップ案内)
 答え(主役=読み+分類/由来,主操作=次へ,補助=前へ・答えなしで次へ) / 終了(主操作=もう一度,帰路=目次へ)
 自動送り速度は設定画面のみ（カード画面と重複させない）。既存機能・学習内容は削除しない。 -->
@@ -68,6 +68,19 @@ button:focus-visible{outline:4px solid #2e6f8e;outline-offset:2px}
 #endScr{align-items:center;justify-content:center;text-align:center}
 #endScore{font-size:84px;font-weight:800;color:#c0392b;margin:16px 0}
 .endrow{display:flex;gap:16px}
+
+#selCount{font-size:23px;font-weight:800;color:#6b543a}
+#selList{overflow-y:auto;margin-top:12px;padding-right:6px;flex:1;min-height:0}
+.selcat{margin-bottom:16px}
+.selcat h2{font-size:26px;display:flex;align-items:center;gap:14px}
+.selcat h2 .catall{font-size:18px;font-weight:800;font-family:inherit;background:#fffdf6;border:3px solid #e3cf9f;border-radius:12px;padding:5px 16px;cursor:pointer;color:#5a4630}
+.selwords{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.selword{display:flex;align-items:center;gap:8px;background:#fffdf6;border:3px solid #e3cf9f;border-radius:14px;padding:8px 14px 8px 10px;cursor:pointer;font-size:21px;font-weight:700}
+.selword input{width:26px;height:26px;accent-color:#c0392b;cursor:pointer}
+.selword .wk{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:24px;font-weight:800}
+.selword .wr{color:#8a6d3b;font-size:17px}
+.selword.off{opacity:.45}
+#startBtn:disabled,#selStartBtn:disabled{opacity:.4;cursor:default;box-shadow:none}
 </style>
 </head>
 <body>
@@ -76,7 +89,21 @@ button:focus-visible{outline:4px solid #2e6f8e;outline-offset:2px}
   <h1>難読漢字フラッシュカード<span class="sub">漢字を輪郭が包む ― 一体型フラッシュカード</span></h1>
   <p class="lead">漢字の周りの輪郭がヒントです。読んでみよう。答えのひらがなは、タップするまで出ません。輪郭は、あり／なしを切り替えられます。</p>
   <div class="catgrid" id="catGrid"></div>
-  <div class="startrow"><button id="startBtn">はじめる</button><button class="setbtn" id="settingsBtn" style="flex:0 0 auto;padding:16px 34px">⚙ 設定</button></div>
+  <div class="startrow"><button id="startBtn">はじめる</button><button class="setbtn" id="wordsBtn" style="flex:0 0 auto;padding:16px 34px">☑ 語をえらぶ <span id="wordsCount"></span></button><button class="setbtn" id="settingsBtn" style="flex:0 0 auto;padding:16px 34px">⚙ 設定</button></div>
+</section>
+<section class="screen" id="selectScr">
+  <h1>語をえらぶ<span class="sub">出す語にチェック</span></h1>
+  <div class="setrow">
+    <button class="setbtn" id="presetCommon">一般的だけ</button>
+    <button class="setbtn" id="presetAll">全部</button>
+    <button class="setbtn" id="presetNone">全部外す</button>
+    <span id="selCount"></span>
+  </div>
+  <div id="selList"></div>
+  <div class="startrow">
+    <button id="selStartBtn" style="background:#c0392b;color:#fff;border:none;border-radius:20px;padding:16px 56px;font-size:30px;font-weight:800;font-family:inherit;cursor:pointer">この選択ではじめる</button>
+    <button class="setbtn" id="selectBackBtn" style="flex:0 0 auto;padding:16px 34px">← もどる</button>
+  </div>
 </section>
 <section class="screen" id="settingsScr">
   <h1>設定</h1>
@@ -1205,7 +1232,51 @@ function silhouette(code){const f=SIL[code];return svgWrap(f?f():fruit("round",2
 
 /* ===== 状態 ===== */
 const $=id=>document.getElementById(id);
-const ALL=CATS.flatMap(c=>c.items.map(it=>({cat:c.name,color:c.color,kanji:it[0],reading:it[1],cls:it[2],origin:it[3],sil:it[4]})));
+const ALL=CATS.flatMap(c=>c.items.map(it=>({cat:c.name,catId:c.id,color:c.color,kanji:it[0],reading:it[1],cls:it[2],origin:it[3],sil:it[4]})));
+/* 「一般的」プリセットから外す語：熱帯果物の中国語由来当て字、珍しい山菜・海産・虫・鳥・動物など、子供が日常で見聞きしにくいもの */
+const UNCOMMON=new Set(("olive lychee longan haw goji jujube durian mangosteen rambutan dragonfruit passionfruit starfruit guava yamamomo karin hozuki akebi tachibana buddhahand kuwanomi daidai sudachi "
++"myoga fuki woodear udo warabi zenmai seri rakkyo togan hechima hyotan chingensai shungiku "
++"seabass shijimi turban seacucumber "
++"louse flea bellcricket slug centipede silkworm chrysalis scorpion jewelbeetle longhorn bushcricket molecricket stickinsect pinecricket higurashi hornet horsefly blackfly pondskater giantwaterbug divingbeetle dragonflynymph mosquitolarva woodlouse millipede houseipede antlion inchworm bagworm mayfly "
++"warbler lark kingfisher mandarin wagtail whiteeye bunting tit kite parakeet javasparrow "
++"walrus mole gecko toad newt weasel otter").split(" "));
+const LS_KEY="nandoku-selected-words-v1";
+let selected;
+try{const raw=localStorage.getItem(LS_KEY);selected=raw?new Set(JSON.parse(raw)):new Set(ALL.filter(x=>!UNCOMMON.has(x.sil)).map(x=>x.sil));}
+catch(e){selected=new Set(ALL.filter(x=>!UNCOMMON.has(x.sil)).map(x=>x.sil));}
+function saveSelected(){try{localStorage.setItem(LS_KEY,JSON.stringify([...selected]))}catch(e){}}
+function poolFor(catId){const base=catId==="all"?ALL:ALL.filter(x=>x.catId===catId);return base.filter(x=>selected.has(x.sil));}
+function syncHome(){
+  $("wordsCount").textContent=`（${selected.size}語）`;
+  const n=poolFor(selCat).length;
+  $("startBtn").disabled=n===0;
+  $("startBtn").textContent=n===0?"語をえらんでね":`はじめる（${n}語）`;
+}
+function buildSelect(){
+  const list=$("selList");list.innerHTML="";
+  CATS.forEach(c=>{
+    const sec=document.createElement("div");sec.className="selcat";
+    const items=ALL.filter(x=>x.catId===c.id);
+    const on=items.filter(x=>selected.has(x.sil)).length;
+    const h=document.createElement("h2");
+    h.innerHTML=`<span style="color:${c.color}">${c.name}</span><span style="font-size:20px;color:#8a6d3b">${on} / ${items.length}語</span>`;
+    const allBtn=document.createElement("button");allBtn.className="catall";allBtn.textContent=on===items.length?"このカテゴリを全部外す":"このカテゴリを全部入れる";
+    allBtn.onclick=()=>{const turnOn=on!==items.length;items.forEach(x=>turnOn?selected.add(x.sil):selected.delete(x.sil));saveSelected();buildSelect();syncHome();};
+    h.appendChild(allBtn);sec.appendChild(h);
+    const wrap=document.createElement("div");wrap.className="selwords";
+    items.forEach(x=>{
+      const lab=document.createElement("label");lab.className="selword"+(selected.has(x.sil)?"":" off");
+      const cb=document.createElement("input");cb.type="checkbox";cb.checked=selected.has(x.sil);
+      cb.onchange=()=>{cb.checked?selected.add(x.sil):selected.delete(x.sil);saveSelected();buildSelect();syncHome();};
+      const wk=document.createElement("span");wk.className="wk";wk.textContent=x.kanji;
+      const wr=document.createElement("span");wr.className="wr";wr.textContent=x.reading;
+      lab.append(cb,wk,wr);wrap.appendChild(lab);
+    });
+    sec.appendChild(wrap);list.appendChild(sec);
+  });
+  $("selCount").textContent=`選択中 ${selected.size} / ${ALL.length}語`;
+  $("selStartBtn").disabled=selected.size===0;
+}
 let selCat="fruit",hintOn=true,order="seq",speed="0",soundOn=true;
 let deck=[],pos=0,revealed=false,timer=null,gen=0;
 const SPEEDS={"0":{label:"手動"},"slow":{label:"ゆっくり",show:3200,ans:3600},"mid":{label:"ふつう",show:2100,ans:2600},"fast":{label:"はやい",show:1300,ans:1900}};
@@ -1216,12 +1287,12 @@ function buildHome(){
   const mk=(id,name,count,sample,color)=>{
     const b=document.createElement("button");b.className="catcard"+(selCat===id?" sel":"");
     b.innerHTML=`<span class="cn" style="color:${color}">${name}</span><span class="cc">${count}語</span><div class="cs">${sample}</div>`;
-    b.onclick=()=>{selCat=id;buildHome()};g.appendChild(b);
+    b.onclick=()=>{selCat=id;buildHome();syncHome()};g.appendChild(b);
   };
-  CATS.forEach(c=>mk(c.id,c.name,c.items.length,c.items.slice(0,4).map(i=>i[0]).join("・"),c.color));
-  mk("all","ぜんぶ",ALL.length,"金糸雀・無花果・秋刀魚・蜻蛉","#3a2a18");
+  CATS.forEach(c=>mk(c.id,c.name,poolFor(c.id).length,c.items.slice(0,4).map(i=>i[0]).join("・"),c.color));
+  mk("all","ぜんぶ",selected.size,"金糸雀・無花果・秋刀魚・蜻蛉","#3a2a18");
 }
-buildHome();
+buildHome();syncHome();
 document.querySelectorAll("[data-hint]").forEach(b=>b.onclick=()=>{hintOn=b.dataset.hint==="1";document.querySelectorAll("[data-hint]").forEach(x=>x.classList.toggle("sel",x===b))});
 document.querySelectorAll("[data-order]").forEach(b=>b.onclick=()=>{order=b.dataset.order;document.querySelectorAll("[data-order]").forEach(x=>x.classList.toggle("sel",x===b))});
 document.querySelectorAll("[data-speed]").forEach(b=>b.onclick=()=>{speed=b.dataset.speed;document.querySelectorAll("[data-speed]").forEach(x=>x.classList.toggle("sel",x===b))});
@@ -1234,7 +1305,7 @@ function speak(text,onEnd){
 }
 function stopTimer(){gen++;if(timer){clearTimeout(timer);timer=null}}
 function start(){
-  const pool=selCat==="all"?ALL:ALL.filter(x=>x.cat===CATS.find(c=>c.id===selCat).name);
+  const pool=poolFor(selCat);if(pool.length===0)return;
   deck=order==="shuffle"?shuffle(pool):[...pool];
   deck.forEach(x=>{const im=new Image();im.src=`images/${x.sil}.webp`});
   pos=0;show("cardScr");render();
@@ -1254,7 +1325,6 @@ function render(){
   const KADJ={cherry:[.85,0,10],passionfruit:[.68,0,0],grapes:[.9,0,6],olive:[.9,0,4],coconut:[.92,0,14],goji:[.9,0,4],sudachi:[.95,0,0],kinkan:[.95,0,0],
    cucumber:[.95,12,0],eggplant:[.95,0,-12],sweetpotato:[.9,20,0],woodear:[.9,0,0],shiitake:[.95,0,0],
    tuna:[.95,0,0],bonito:[.95,0,0],sardine:[.92,0,0],mackerel:[.95,0,0],salmon:[.95,0,0],seabass:[.95,0,0],yellowtail:[.95,0,0],horsemackerel:[.95,0,0],saury:[.85,0,0],shrimp:[.92,-12,0],scallop:[.9,0,6],
-   dragonfly:[.9,10,36],mantis:[.92,-16,0],spider:[.9,0,-58],ant:[.9,0,-24],centipede:[.92,22,0],chrysalis:[.95,48,0],snail:[.92,20,0],cockroach:[.9,0,0],
    eagle:[1,-35,0],heron:[1,0,0],lark:[0.95,0,19],woodpecker:[0.9,0,9],kingfisher:[0.95,0,-6],falcon:[1,26,0],parrot:[0.95,-21,0],
    elephant:[.95,58,-24],giraffe:[0.9,-70,50],hippo:[.95,28,-10],rhino:[.95,42,-16],camel:[.95,50,-20],bear:[.95,55,-20],
    wolf:[0.95,0,55],fox:[0.95,0,55],whale:[0.95,0,40],dolphin:[0.95,0,40],shark:[0.95,0,40],bat:[.95,0,-12],
@@ -1311,6 +1381,12 @@ $("mainBtn").onclick=()=>{revealed?next():reveal()};
 $("nextBtn").onclick=next;$("prevBtn").onclick=prev;
 $("startBtn").onclick=start;$("againBtn").onclick=start;
 $("settingsBtn").onclick=()=>show("settingsScr");
+$("wordsBtn").onclick=()=>{buildSelect();show("selectScr")};
+$("selectBackBtn").onclick=()=>{buildHome();syncHome();show("homeScr")};
+$("selStartBtn").onclick=()=>{if(selected.size===0)return;selCat="all";buildHome();syncHome();start()};
+$("presetCommon").onclick=()=>{selected=new Set(ALL.filter(x=>!UNCOMMON.has(x.sil)).map(x=>x.sil));saveSelected();buildSelect();buildHome();syncHome()};
+$("presetAll").onclick=()=>{selected=new Set(ALL.map(x=>x.sil));saveSelected();buildSelect();buildHome();syncHome()};
+$("presetNone").onclick=()=>{selected=new Set();saveSelected();buildSelect();buildHome();syncHome()};
 $("settingsBackBtn").onclick=()=>show("homeScr");
 $("tocBtn").onclick=()=>{stopTimer();if("speechSynthesis" in window)speechSynthesis.cancel();show("homeScr")};
 $("endTocBtn").onclick=()=>show("homeScr");
