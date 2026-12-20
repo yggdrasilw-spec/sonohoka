@@ -1,11 +1,11 @@
 const RELEASE = {
-  "version": "0.1.7",
-  "id": "f75356bb64b1ec59",
+  "version": "0.1.8",
+  "id": "6bd22254e678c862",
   "files": [
     {
       "name": "index.html",
-      "bytes": 15049,
-      "sha256": "e6ef63fd0eb0cddb5ab8dcaa754a5ba710b6ecc7703ac0af0dfd36db4e72dc2e",
+      "bytes": 15287,
+      "sha256": "4e2ba165083b7577fe0b10220ad6d732e87ae27dd0c4d5946cf52081c1426383",
       "type": "text/html; charset=utf-8",
       "runtime": false
     },
@@ -25,36 +25,36 @@ const RELEASE = {
     },
     {
       "name": "lesson-capture.js",
-      "bytes": 6477,
-      "sha256": "396efff65a659e46e805fd1d87708738e0df2add7bb2e53b70a151eaef1206d1",
+      "bytes": 6257,
+      "sha256": "9ee16a5f464f2ebc10b52453e79b987e1739cf40e5998d8d36f4898157c8b395",
       "type": "text/javascript",
       "runtime": false
     },
     {
       "name": "group-recorder.js",
-      "bytes": 14191,
-      "sha256": "f60e927e0f54a72d59d348fd29d1077eec0c3c0ab40d2032460a0bf4900568a7",
+      "bytes": 14390,
+      "sha256": "57b3fee045dac2c240a40e076047460f0692db631289584f591c16dd080f2bba",
       "type": "text/javascript",
       "runtime": false
     },
     {
       "name": "recorded-player.js",
-      "bytes": 6955,
-      "sha256": "5c6b5237f385e5aaa91d3b40a61f8e28fe1dabda09df81c50ae8f031e74d98ae",
+      "bytes": 6895,
+      "sha256": "ae6e72cd83ba0346a4da3f983033fa945c59452b8dfe7dcc4353132f5b490495",
       "type": "text/javascript",
       "runtime": false
     },
     {
       "name": "app.js",
-      "bytes": 26945,
-      "sha256": "1f2086d3acd2ea7fc88572f5c8654fd7f2ac7cf702015c1538e2b27286312c3b",
+      "bytes": 26736,
+      "sha256": "d7f369b6d8481d5e04b2064694ef255b761a4642006da2ba20912b3f98b4c681",
       "type": "text/javascript",
       "runtime": false
     },
     {
       "name": "review.js",
-      "bytes": 14145,
-      "sha256": "57d4c8f1359b403c19b94736128c09a0ea7c4a47976480480b346099b54b024f",
+      "bytes": 14155,
+      "sha256": "4f9d25c21ddaadff47d0cc585a02f5968b7d1612503a699e3162278ff5d9a0cc",
       "type": "text/javascript",
       "runtime": false
     },

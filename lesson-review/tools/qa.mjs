@@ -74,6 +74,7 @@ async function audit(context, title) {
   const open = [];
   const networkResponses = [];
   const page = await context.newPage();
+  page.on("dialog", dialog => dialog.type() === "confirm" ? dialog.accept() : dialog.dismiss());
   context.on("request", request => {
     let origin = "unattributed-context";
     if (request.serviceWorker()) origin = "service-worker";
@@ -174,7 +175,7 @@ try {
     await app.text("#package-status", capacity ? "保存容量が足りません" : "オフライン準備を開始できません");
     await app.text("#package-status", "学校の管理担当");
     await app.text("#package-info", base);
-    assert(await app.page.locator("#recording").isDisabled());
+    assert(await app.page.locator("#recording").isEnabled());
     if (!capacity) assert(!log.some(item => item.url.includes("/assets/")));
     console.log(JSON.stringify({ mode: capacity ? "restricted-capacity" : "simulated-policy", recordingEnabled: false }));
     await context.close();
@@ -218,10 +219,10 @@ try {
     }
     if (usePublic) app.errors.length = 0;
     assert.equal(context.pages().length, 1);
-    assert(await app.page.locator("#recording").isDisabled());
+    assert(await app.page.locator("#recording").isEnabled());
     if (process.argv.includes("--fail-first")) {
       await app.text("#package-status", "準備が中断");
-      assert(await app.page.locator("#recording").isDisabled());
+      assert(await app.page.locator("#recording").isEnabled());
       await app.page.locator("#prepare").click();
     }
     await app.text("#package-status", "準備済み");
@@ -235,14 +236,11 @@ try {
     assert(log.slice(warmStart).every(item => item.url === "/portfolio/lesson-review/run/sw.js"),
       "The valid cached version must not download package files again");
     assert.equal(await app.page.evaluate(async () => (await navigator.serviceWorker.ready).scope), url);
-    assert(await app.page.locator("#recording").isDisabled());
+    assert(await app.page.locator("#recording").isEnabled());
     const onlineRequests = log.length;
     const initialContextRequests = app.open.length;
     const initialNetworkResponses = app.networkResponses.length;
-    if (observeOnline) {
-      // Leave the transport open and bypass only the UI's online gate for synthetic QA.
-      await app.page.addInitScript(() => Object.defineProperty(Navigator.prototype, "onLine", { get: () => false }));
-    } else {
+    if (!observeOnline) {
       block = true;
       await context.setOffline(true);
     }
@@ -317,7 +315,7 @@ try {
     const withinTwoSeconds = outcomes.filter(item => item.passed).length;
     await app.page.locator("#manual").click();
     await app.page.locator("#phase").selectOption("展開");
-    await app.page.locator("summary").click();
+    await app.page.locator("#context summary").click();
     await app.page.locator("#grade-1").fill("2年");
     await app.page.locator("#grade").selectOption("grade-1");
     await app.page.locator("#goal").fill("検証専用の目標");
@@ -407,7 +405,7 @@ try {
       await app.page.locator("#show-teacher").click();
       await app.page.locator("#prepare").click();
       await app.text("#package-status", "準備済み");
-      assert(await app.page.locator("#recording").isDisabled());
+      assert(await app.page.locator("#recording").isEnabled());
       recoveredAfterEviction = true;
     }
     console.log(JSON.stringify({ mode: observeOnline ? "hosted-open-transport-audit" : "hosted", chrome: chrome.version(), inferenceMs: millis, cancelMs, fixture, slowdown,

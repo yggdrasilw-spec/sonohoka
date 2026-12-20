@@ -59,6 +59,7 @@ async function test() {
   const requests = [];
   context.on("request", request => { if (/^https?:/.test(request.url())) requests.push(request.url()); });
   const page = await context.newPage();
+  page.on("dialog", dialog => dialog.type() === "confirm" ? dialog.accept() : dialog.dismiss());
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.addInitScript(() => {
@@ -131,7 +132,7 @@ async function test() {
   await text("package-status", "準備済み");
   assert.equal(await page.evaluate(() => RELEASE.id), releaseId);
   assert(await $("mic-start").isDisabled());
-  assert(await $("recording").isDisabled());
+  assert(await $("recording").isEnabled());
   assert.equal(await page.evaluate(() => qa.calls), 0);
   cut = true;
   await context.setOffline(true);

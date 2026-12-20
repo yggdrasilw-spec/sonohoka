@@ -34,7 +34,7 @@ const files = [...Array.from(items, ([name, bytes]) => ({
   runtime: name === "worker.js" || /^assets\/(model|runtime)\//.test(name)
 })), ...(prior?.files.filter(file => file.name.startsWith("assets/")) ?? [])];
 const id = hash(JSON.stringify(files)).slice(0, 16);
-const release = "const RELEASE = " + JSON.stringify({ version: "0.1.7", id, files }, null, 2) + ";\n";
+const release = "const RELEASE = " + JSON.stringify({ version: "0.1.8", id, files }, null, 2) + ";\n";
 await writeFile(resolve(root, "release.js"), release);
 const sw = await readFile(resolve(root, "sw-source.js"), "utf8");
 const bootstrap = Object.fromEntries(["index.html", "style.css", ...scripts, "release.js"].map(name =>
@@ -70,7 +70,7 @@ if (standalone) {
   await writeFile(resolve(output, "TEACHER-START.txt"), [
     "授業の一場面を振り返る", "",
     permission, "",
-    "ネットを切り、展開した lesson-review.html を Chrome で開きます。",
+    "展開した lesson-review.html を Chrome で開きます。ネット接続は不要です。",
     "学校端末の管理拡張、ChromeやOSの通信・同期・ログ送信は、管理担当と別に確認してください。",
     "保存する場合は、ブラウザーの保存先を確認し、匿名化した改善メモだけをダウンロードします。", ""
   ].join("\n"));

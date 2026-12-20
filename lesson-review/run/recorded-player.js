@@ -80,7 +80,7 @@ function setupRecordedPlayer(playbackChanged) {
 
   async function play(from, to = wave?.duration) {
     pause();
-    if (!wave || navigator.onLine || document.visibilityState !== "visible" ||
+    if (!wave || document.visibilityState !== "visible" ||
         !Number.isFinite(from) || !Number.isFinite(to) ||
         from < 0 || to > wave.duration || from >= to) throw new Error("Playback range");
     const first = Math.round(from * SAMPLE_RATE);
@@ -90,7 +90,7 @@ function setupRecordedPlayer(playbackChanged) {
     const ticket = request;
     context ??= new AudioContext();
     await context.resume();
-    if (ticket !== request || navigator.onLine || document.visibilityState !== "visible") throw new Error("Playback stopped");
+    if (ticket !== request || document.visibilityState !== "visible") throw new Error("Playback stopped");
     if (!wave.blocks && !shortBuffer) shortBuffer = makeBuffer(0, wave.samples);
     playback = { from: first, next: first, end, startedAt: context.currentTime + 0.08 };
     try {
@@ -101,7 +101,7 @@ function setupRecordedPlayer(playbackChanged) {
     }
     schedule = setInterval(() => {
       try {
-        if (navigator.onLine || document.visibilityState !== "visible") pause();
+        if (document.visibilityState !== "visible") pause();
         else queueAudio();
       } catch {
         pause();

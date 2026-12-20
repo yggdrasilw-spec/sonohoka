@@ -95,6 +95,7 @@ scenario: try {
   });
   const context = await browser.newContext({ viewport: { width: 320, height: 480 } });
   const page = await context.newPage();
+  page.on("dialog", dialog => dialog.type() === "confirm" ? dialog.accept() : dialog.dismiss());
   const requests = [];
   const cacheResponses = new Set();
   const errors = [];
@@ -634,10 +635,11 @@ scenario: try {
     await active();
     await hasText("mic-time", "00:01");
     await context.setOffline(false);
+    assert.equal(await $("mic-consent").isChecked(), true);
+    assert.equal(await page.evaluate(() => probe.tracks.at(-1).readyState), "live");
+    await $("mic-start").click();
     await tracksReleased();
-    assert(await $("clip").evaluate(element => element.hidden));
-    assert(await $("mic-start").isDisabled());
-    assert.equal(await $("mic-consent").isChecked(), false);
+    assert.equal(await page.evaluate(() => Boolean(state.wave)), true);
     assert.deepEqual(requests.slice(requestBeforeReturn).map(request => request.url()), []);
     for (const request of requests.slice(requestStart, requestBeforeReturn)) {
       assert(request.url().startsWith(origin + routes.run) && request.method() === "GET" && cacheResponses.has(request));

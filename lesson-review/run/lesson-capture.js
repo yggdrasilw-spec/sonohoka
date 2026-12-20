@@ -127,11 +127,6 @@ function captureLesson({ stream, compact = false, tick, receiving, missing, stop
   track.addEventListener("ended", () => stop("interrupted"));
   track.addEventListener("mute", () => stop("interrupted"));
   const watch = setInterval(() => {
-    if (navigator.onLine) {
-      cancel();
-      stopped(null, "online");
-      return;
-    }
     const now = Date.now();
     if (now < lastCheck || now - lastCheck > 1500 || now - lastPacket > 1500 ||
         track.muted || track.readyState !== "live") {
@@ -150,11 +145,6 @@ function captureLesson({ stream, compact = false, tick, receiving, missing, stop
         if (done) break;
         try {
           if (closed) return;
-          if (navigator.onLine) {
-            cancel();
-            stopped(null, "online");
-            return;
-          }
           if (elapsed() >= LESSON_SECONDS * 1000) return stop("limit");
           const drops = processor.discardedFrames ?? 0;
           const first = pcm.samples === 0;

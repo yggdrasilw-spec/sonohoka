@@ -9,11 +9,14 @@ const packageBytes = RELEASE.files.reduce((sum, file) => sum + file.bytes, 0);
 const packageSize = (packageBytes / 1048576).toFixed(1) + " MiB";
 const state = {
   assets: [], worker: null, source: null, wave: null, busy: false,
-  audioReady: false, checking: false, packageReady: false, hadCompleteMarker: false, active: 0, take: 0, segments: [], clip: null,
+  reading: false, checking: false, packageReady: false, hadCompleteMarker: false, active: 0, take: 0, segments: [], clip: null,
   pending: null
 };
 
-for (const element of document.querySelectorAll("input, select, textarea")) element.autocomplete = "off";
+for (const element of document.querySelectorAll("input, select, textarea")) {
+  element.autocomplete = "off";
+  element.spellcheck = false;
+}
 
 function status(id, message) { $(id).textContent = message; }
 function display(id, show) { $(id).hidden = !show; }
@@ -30,21 +33,19 @@ function managerHelp() {
 }
 
 function controls() {
-  const offline = !navigator.onLine;
-  const working = state.checking || state.busy;
+  const working = state.busy || state.reading;
   const capturing = groupRecorder.busy;
-  groupRecorder.update(state.audioReady && offline && !working);
-  $("recording").disabled = !state.audioReady || !offline || working || capturing;
-  $("end").disabled = !state.wave && !working && !capturing && !$("mic-consent").checked;
-  $("show-recorder").disabled = state.busy;
-  $("prepare").disabled = embedded || offline || working || state.packageReady || !activeWorker();
+  groupRecorder.update(!working);
+  $("recording").disabled = working || capturing;
+  $("prepare").disabled = embedded || !navigator.onLine || state.checking || working || capturing ||
+    state.packageReady || !activeWorker();
   $("purge").hidden = embedded || !state.packageReady;
-  $("purge").disabled = working || capturing || Boolean(state.wave);
+  $("purge").disabled = state.checking || working || capturing;
+  $("review").inert = state.busy;
+  $("note-panel").inert = state.busy;
   for (const id of ["start", "finish", "start-here", "finish-here", "first-five", "five-here", "half-minute-here", "brief-scene", "select-range", "transcribe"]) $(id).disabled = working || capturing;
   $("first-five").disabled ||= briefScene();
   $("five-here").disabled ||= briefScene();
-  display("network", true);
-  status("network", offline ? "オフライン" : "録音を開くにはネットを切断してください。");
 }
 
 async function staticAssets() {
@@ -132,43 +133,31 @@ async function createRecognizer(ticket) {
 }
 
 async function checkPackage(prepareOnFirstOpen = false) {
-  if (state.checking || state.wave) return;
-  const ticket = ++state.active;
+  if (state.checking) return;
   state.checking = true;
-  state.audioReady = false;
   controls();
   let startPreparation = false;
   try {
     if (embedded && !(state.source instanceof Map)) state.source = new Map();
     const source = embedded ? RELEASE.files.filter(file => file.runtime)
       .every(file => $("binary-" + file.name)) : await staticAssets();
-    if (ticket !== state.active) return;
     state.packageReady = Boolean(source);
     if (!embedded) state.source = source;
-    if (!source) {
+    if (source) {
+      status("package-status", "準備済み。文字起こしを始めると日本語モデルを読み込みます。");
+    } else {
       status("package-status", embedded ? "同梱資材を確認できません。配布ファイルを取り直してください。" :
-        navigator.onLine ? "未準備、または資材の一部が不足しています。" :
-          "文字起こし用の資材が不足しています。録音と聞き直しは使えます。");
+        "文字起こし用の資材が不足しています。録音と聞き直しは使えます。");
       startPreparation = prepareOnFirstOpen && !embedded && !state.hadCompleteMarker && navigator.onLine;
-      return;
     }
-    if (navigator.onLine) {
-      status("package-status", "準備済み。ネットを切ると録音や文字起こしを使えます。");
-      return;
-    }
-    status("package-status", "準備済み。文字起こしを始めると日本語モデルを読み込みます。");
   } catch {
-    if (ticket !== state.active) return;
     state.packageReady = false;
-    status("package-status", "文字起こし用のオフライン資材を確認できませんでした。" + (embedded ? "" : managerHelp()));
+    status("package-status", "文字起こし用の資材を確認できませんでした。" + (embedded ? "" : managerHelp()));
   } finally {
-    if (ticket === state.active) {
-      state.checking = false;
-      state.audioReady = !navigator.onLine;
-      display("scene", state.audioReady);
-      controls();
-      if (startPreparation) preparePackage();
-    }
+    state.checking = false;
+    selectionChanged();
+    controls();
+    if (startPreparation) preparePackage();
   }
 }
 
@@ -184,7 +173,7 @@ function sendToServiceWorker(command, handler) {
 }
 
 function preparePackage() {
-  if (embedded || !navigator.onLine || state.checking || state.packageReady || !activeWorker()) return;
+  if ($("prepare").disabled) return;
   state.checking = true;
   controls();
   status("package-status", "オフライン資材（" + packageSize + "）を準備しています。");
@@ -212,11 +201,18 @@ $("prepare").addEventListener("click", preparePackage);
 
 $("purge").addEventListener("click", () => {
   if (!window.confirm("準備したアプリとモデルを削除しますか？")) return;
-  resetSession();
-  sendToServiceWorker("purge", () => { void checkPackage(); });
+  state.checking = true;
+  state.packageReady = false;
+  selectionChanged();
+  controls();
+  sendToServiceWorker("purge", () => {
+    state.checking = false;
+    void checkPackage();
+  });
 });
 
 async function boot() {
+  if (!embedded) switchView(location.hash === "#teacher", false);
   if (globalThis.AudioDecoder && await AudioDecoder.isConfigSupported({
     codec: "mp3", sampleRate: 44100, numberOfChannels: 2
   }).then(result => result.supported).catch(() => false)) {
@@ -226,7 +222,7 @@ async function boot() {
   status("package-info", "配布元 " + (embedded ? "同梱ファイル" : releaseRoot.href) +
     " ／ 版 " + RELEASE.version + " ／ 資材 " + packageSize);
   if (embedded) {
-    status("setup-instruction", "アプリと日本語モデルはこのファイルに同梱されています。ネットを切って使ってください。");
+    status("setup-instruction", "アプリと日本語モデルはこのファイルに同梱されています。接続の有無にかかわらず、この端末で処理します。");
     switchView(true, false);
     $("show-recorder").hidden = true;
     $("teacher-guide").hidden = true;
@@ -260,8 +256,6 @@ async function boot() {
     await checkPackage(true);
   } catch {
     status("package-status", "このブラウザーで文字起こし用の資材を準備できません。" + managerHelp());
-    state.audioReady = !navigator.onLine;
-    display("scene", state.audioReady);
     controls();
   }
 }
@@ -292,8 +286,8 @@ function resetSession() {
   state.active += 1;
   clearProgress();
   state.busy = false;
-  state.audioReady = false;
-  state.checking = false;
+  state.reading = false;
+  timingHistory = undefined;
   forgetWorker();
   discardRecording();
   resetContext();
@@ -302,30 +296,31 @@ function resetSession() {
 }
 
 $("end").addEventListener("click", () => {
-  if (state.checking && !state.wave && !state.worker) return;
+  if (!window.confirm("このタブの録音・字幕・改善メモ・入力・録音許可をすべて消しますか？")) return;
   resetSession();
   status("session-status", "セッションを消去しました。");
   $("teacher-title").focus();
-  void checkPackage();
 });
 
-window.addEventListener("online", () => {
-  resetSession();
-  display("scene", false);
-  if (state.packageReady) status("package-status", "録音を使うときはネットを切ってください。");
-});
-window.addEventListener("offline", () => { void checkPackage(); });
+window.addEventListener("online", controls);
+window.addEventListener("offline", controls);
 window.addEventListener("pagehide", resetSession);
 window.addEventListener("pageshow", event => { if (event.persisted) void checkPackage(); });
 
+function confirmReplacement() {
+  return !state.wave || window.confirm(
+    "新しい録音に入れ替えると、今の録音・字幕・改善メモが消えます。授業の状況入力は残ります。続けますか？"
+  );
+}
+
 $("recording").addEventListener("change", async () => {
-  if (groupRecorder.busy) return;
   const selected = $("recording").files[0];
-  groupRecorder.clearTake();
-  discardRecording();
-  resetContext();
-  if (!selected || navigator.onLine || !state.audioReady) return;
-  const take = state.take;
+  $("recording").value = "";
+  if (!selected || groupRecorder.busy || state.busy || state.reading || !confirmReplacement()) return;
+  const take = ++state.take;
+  const current = () => take === state.take;
+  state.reading = true;
+  controls();
   status("file-status", "形式と長さを確認しています。");
   try {
     const mp3 = /\.mp3$/i.test(selected.name) && !$("mp3-format").hidden;
@@ -335,14 +330,21 @@ $("recording").addEventListener("change", async () => {
     if (selected.size > (mp3 ? MP3_LIMIT : WAV_LIMIT)) {
       throw new Error(mp3 ? "MP3 は最大12 MiBです。" : "WAV は最大56 MiBです。");
     }
-    const current = () => take === state.take && !navigator.onLine;
     const bytes = await selected.arrayBuffer();
     if (!current()) return;
     const wave = mp3 ? await parseMp3(bytes, current) : parseWave(bytes);
     if (!current()) return;
+    state.reading = false;
+    groupRecorder.clearTake();
+    discardRecording();
     useWave(wave, "読み込み済み " + clock(wave.duration));
   } catch (error) {
-    if (take === state.take) status("file-status", error instanceof DOMException ? "ファイルを読み込めませんでした。" : error.message);
+    if (current()) status("file-status", error instanceof DOMException ? "ファイルを読み込めませんでした。" : error.message);
+  } finally {
+    if (current()) {
+      state.reading = false;
+      controls();
+    }
   }
 });
 for (const id of ["start", "finish"]) {
@@ -466,7 +468,6 @@ function stopInference(message) {
   state.active += 1;
   state.busy = false;
   forgetWorker();
-  state.segments = [];
   clearProgress();
   status("file-status", message);
   selectionChanged();
@@ -479,7 +480,7 @@ $("cancel").addEventListener("click", () => {
 });
 
 $("transcribe").addEventListener("click", async () => {
-  if (!state.wave || state.busy || groupRecorder.busy || navigator.onLine) return;
+  if (!state.wave || state.busy || state.reading || groupRecorder.busy) return;
   const range = selectedRange();
   if (!range) {
     status("file-status", "開始と終了を録音の範囲内で指定してください。");
@@ -492,13 +493,6 @@ $("transcribe").addEventListener("click", async () => {
     return;
   }
   const windows = recognitionWindows(range);
-  if (state.wave.blocks) recordedPlayer.releaseOutput();
-  else recordedPlayer.pause();
-  resetReview();
-  display("review", false);
-  state.segments = [];
-  state.clip = null;
-  clearProgress();
   if (!windows.length) {
     status("file-status", "選んだ区間に処理対象の音がありません。");
     selectionChanged();
@@ -510,6 +504,11 @@ $("transcribe").addEventListener("click", async () => {
     return;
   }
 
+  if (state.clip && !window.confirm("前の字幕と改善メモは、文字起こしの完了後に置き換わります。原音は残ります。続けますか？")) return;
+  if (state.wave.blocks) recordedPlayer.releaseOutput();
+  else recordedPlayer.pause();
+  clearProgress();
+  const segments = [];
   const totalSamples = windows.reduce((total, window) => total + window.to - window.from, 0);
   const ticket = ++state.active;
   state.busy = true;
@@ -540,21 +539,21 @@ $("transcribe").addEventListener("click", async () => {
   inferenceTimer = setInterval(update, 1000);
   try {
     const worker = await createRecognizer(ticket);
-    if (ticket !== state.active || navigator.onLine) return;
+    if (ticket !== state.active) return;
     const setupMs = performance.now() - started;
     preparing = false;
     latest = performance.now();
     update();
     for (const window of windows) {
-      if (ticket !== state.active || navigator.onLine) return;
+      if (ticket !== state.active) return;
       const windowStart = performance.now();
       const pcm = extractPcm(state.wave, window.from, window.to);
       const reply = await workerReply(worker, { type: "window", pcm }, [pcm.buffer]);
-      if (ticket !== state.active || navigator.onLine) return;
+      if (ticket !== state.active) return;
       if (reply.type !== "result") throw new Error("Recognition");
       processingMs += performance.now() - windowStart;
       processedSamples += window.to - window.from;
-      mergeWindow(state.segments, reply.chunks, window);
+      mergeWindow(segments, reply.chunks, window);
       completed += 1;
       latest = performance.now();
       if (completed < windows.length) {
@@ -566,7 +565,8 @@ $("transcribe").addEventListener("click", async () => {
     }
     timingHistory = { setupMs, msPerSample: processingMs / processedSamples };
     state.clip = { start: start / SAMPLE_RATE, end: finish / SAMPLE_RATE };
-    state.segments.sort((a, b) => a.start - b.start);
+    resetReview();
+    state.segments = segments.sort((a, b) => a.start - b.start);
     openReview();
     status("file-status", state.wave.blocks ?
       clock(state.clip.start) + "〜" + clock(Math.ceil(state.clip.end)) + " の文字起こし完了。原音で確かめてください。" :
@@ -599,7 +599,6 @@ function useWave(wave, message, recordedHere = false) {
 }
 
 function switchView(teacher, focus = true) {
-  if (!teacher && state.busy) return;
   const changed = $("teacher-view").hidden === teacher;
   if (changed) {
     recordedPlayer.pause();
@@ -607,18 +606,25 @@ function switchView(teacher, focus = true) {
     display("recorder-view", !teacher);
     $("show-recorder").setAttribute("aria-pressed", String(!teacher));
     $("show-teacher").setAttribute("aria-pressed", String(teacher));
-    if (teacher) groupRecorder.leave();
+    if (teacher) groupRecorder.leave(true);
     controls();
   }
   if (focus) $(teacher ? "teacher-title" : "mic-title").focus();
 }
 
-$("show-recorder").addEventListener("click", () => switchView(false));
-$("show-teacher").addEventListener("click", () => switchView(true));
+function navigateView(teacher, focus = true) {
+  const hash = teacher ? "#teacher" : "";
+  if (!embedded && location.hash !== hash) history.pushState(null, "", location.pathname + location.search + hash);
+  switchView(teacher, focus);
+}
+
+$("show-recorder").addEventListener("click", () => navigateView(false));
+$("show-teacher").addEventListener("click", () => navigateView(true));
 $("mic-handoff").addEventListener("click", () => {
-  switchView(true, false);
+  navigateView(true, false);
   $("recorded-title").focus();
 });
+window.addEventListener("popstate", () => { if (!embedded) switchView(location.hash === "#teacher"); });
 
 const recordedPlayer = setupRecordedPlayer(controls);
 document.addEventListener("visibilitychange", () => {
@@ -626,13 +632,10 @@ document.addEventListener("visibilitychange", () => {
 });
 
 const groupRecorder = setupGroupRecorder({
-  begin() {
-    discardRecording();
-    resetContext();
-    status("file-status", "");
-    controls();
-  },
+  confirmReplacement,
+  begin: controls,
   accept(wave, reason) {
+    discardRecording();
     const message = {
       limit: (wave.blocks ? "45" : "5") + "分の上限で録音を停止しました。",
       stopped: "録音を停止しました。",
@@ -645,7 +648,7 @@ const groupRecorder = setupGroupRecorder({
     useWave(wave, message + length + gap, true);
   },
   preview() {
-    if (navigator.onLine || !$("teacher-view").hidden || !recordedPlayer.loaded) return;
+    if (state.busy || !$("teacher-view").hidden || !recordedPlayer.loaded) return;
     if (recordedPlayer.playing) {
       recordedPlayer.pause();
       return;
@@ -653,7 +656,7 @@ const groupRecorder = setupGroupRecorder({
     status("mic-message", "");
     const wave = state.wave;
     void recordedPlayer.play(0, Math.min(wave.duration, 10)).catch(() => {
-      if (state.wave === wave && !navigator.onLine && $("teacher-view").hidden) {
+      if (state.wave === wave && $("teacher-view").hidden) {
         status("mic-message", "きけませんでした。先生を よぼう。");
       }
     });
@@ -661,7 +664,6 @@ const groupRecorder = setupGroupRecorder({
   redo() {
     groupRecorder.clearTake();
     discardRecording();
-    resetContext();
     status("file-status", "");
     controls();
   },

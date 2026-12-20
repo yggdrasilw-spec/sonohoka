@@ -90,6 +90,7 @@ function bindField(parent, id, title, element) {
   label.textContent = title;
   element.id = id;
   element.autocomplete = "off";
+  element.spellcheck = false;
   parent.append(label, element);
   return element;
 }
@@ -334,7 +335,7 @@ $("anonymous").addEventListener("change", () => {
 });
 
 $("save").addEventListener("click", () => {
-  if (!decided || navigator.onLine || !$("anonymous").checked) return;
+  if (!decided || !$("anonymous").checked) return;
   if (noteUrl) URL.revokeObjectURL(noteUrl);
   const url = URL.createObjectURL(new Blob([$("note").value.trim() + "\n"], { type: "text/plain;charset=utf-8" }));
   noteUrl = url;
