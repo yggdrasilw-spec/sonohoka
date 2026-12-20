@@ -6,7 +6,7 @@
 <title>難読漢字フラッシュカード ― 漢字メイン・輪郭ヒント</title>
 <!-- UI契約（教育アプリUI/UX共通基盤v1.0適用）
 対象: 小5・6年〜大人 / Chromebook 1280x720固定ステージ・スマホ同倍率縮小 / 自走フラッシュカード
-状態: 表紙(主役=カテゴリ,主操作=はじめる,常時補助=語選択・設定入口) / 語選択(主役=語リスト,主操作=この選択ではじめる,補助=プリセット・カテゴリ一括,帰路=もどる) / 設定(低頻度管理=輪郭ヒント・順番・自動送り・説明,帰路=もどる)
+状態: 表紙(主役=カテゴリ,主操作=はじめる,常時補助=語選択・設定入口) / 語選択(主役=語リスト,主操作=この選択ではじめる,補助=プリセット・カテゴリ一括,帰路=もどる) / 設定(低頻度管理=輪郭ヒント・虫の画風・順番・自動送り・説明,帰路=もどる)
 出題(主役=漢字+輪郭,主操作=答えを見る,常時補助=目次・輪郭ヒント切替・読み上げ・進捗,状況依存=タップ案内)
 答え(主役=読み+分類/由来,主操作=次へ,補助=前へ・答えなしで次へ) / 終了(主操作=もう一度,帰路=目次へ)
 自動送り速度は設定画面のみ（カード画面と重複させない）。既存機能・学習内容は削除しない。 -->
@@ -111,6 +111,9 @@ button:focus-visible{outline:4px solid #2e6f8e;outline-offset:2px}
     <button class="setbtn sel" data-hint="1">あり</button><button class="setbtn" data-hint="0">なし（漢字だけ）</button>
     <span class="mlabel">順番</span>
     <button class="setbtn sel" data-order="seq">カテゴリ順</button><button class="setbtn" data-order="shuffle">シャッフル</button>
+  </div>
+  <div class="setrow"><span class="mlabel">虫の画風</span>
+    <button class="setbtn sel" data-insectstyle="cute">デフォルメ調</button><button class="setbtn" data-insectstyle="real">リアル調</button>
   </div>
   <div class="setrow"><span class="mlabel">自動送り</span>
     <button class="setbtn sel" data-speed="0">手動</button><button class="setbtn" data-speed="slow">ゆっくり</button><button class="setbtn" data-speed="mid">ふつう</button><button class="setbtn" data-speed="fast">はやい</button>
@@ -1278,6 +1281,12 @@ function buildSelect(){
   $("selStartBtn").disabled=selected.size===0;
 }
 let selCat="fruit",hintOn=true,order="seq",speed="0",soundOn=true;
+/* 虫の画風: デフォルメ調（既定）／リアル調。選択は保存する */
+const INSECT_STYLE_KEY="nandoku-insect-style-v1";
+let insectStyle="cute";
+try{const v=localStorage.getItem(INSECT_STYLE_KEY);if(v==="real"||v==="cute")insectStyle=v}catch(e){}
+function imgSrc(item){return (item.catId==="insect"&&insectStyle==="real")?`images-real/${item.sil}.webp`:`images/${item.sil}.webp`}
+function syncInsectStyle(){document.querySelectorAll("[data-insectstyle]").forEach(x=>x.classList.toggle("sel",x.dataset.insectstyle===insectStyle))}
 let deck=[],pos=0,revealed=false,timer=null,gen=0;
 const SPEEDS={"0":{label:"手動"},"slow":{label:"ゆっくり",show:3200,ans:3600},"mid":{label:"ふつう",show:2100,ans:2600},"fast":{label:"はやい",show:1300,ans:1900}};
 function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -1296,6 +1305,8 @@ buildHome();syncHome();
 document.querySelectorAll("[data-hint]").forEach(b=>b.onclick=()=>{hintOn=b.dataset.hint==="1";document.querySelectorAll("[data-hint]").forEach(x=>x.classList.toggle("sel",x===b))});
 document.querySelectorAll("[data-order]").forEach(b=>b.onclick=()=>{order=b.dataset.order;document.querySelectorAll("[data-order]").forEach(x=>x.classList.toggle("sel",x===b))});
 document.querySelectorAll("[data-speed]").forEach(b=>b.onclick=()=>{speed=b.dataset.speed;document.querySelectorAll("[data-speed]").forEach(x=>x.classList.toggle("sel",x===b))});
+document.querySelectorAll("[data-insectstyle]").forEach(b=>b.onclick=()=>{insectStyle=b.dataset.insectstyle;try{localStorage.setItem(INSECT_STYLE_KEY,insectStyle)}catch(e){}syncInsectStyle()});
+syncInsectStyle();
 function speak(text,onEnd){
   if(!soundOn||!("speechSynthesis" in window)){if(onEnd)setTimeout(onEnd,600);return}
   speechSynthesis.cancel();
@@ -1307,7 +1318,7 @@ function stopTimer(){gen++;if(timer){clearTimeout(timer);timer=null}}
 function start(){
   const pool=poolFor(selCat);if(pool.length===0)return;
   deck=order==="shuffle"?shuffle(pool):[...pool];
-  deck.forEach(x=>{const im=new Image();im.src=`images/${x.sil}.webp`});
+  deck.forEach(x=>{const im=new Image();im.src=imgSrc(x)});
   pos=0;show("cardScr");render();
 }
 function render(){
@@ -1316,8 +1327,13 @@ function render(){
   $("progress").textContent=`${pos+1} / ${deck.length} 枚`;$("prevBtn").disabled=pos===0;
   $("catLabel").textContent=item.cat;$("catLabel").style.color=item.color;
   $("barfill").style.width=(pos/deck.length*100)+"%";
-  const imgH=(item.sil==="giraffe"||item.sil==="kangaroo")?"108%":item.cat==="動物"?"126%":(item.cat==="果物"||item.cat==="虫")?"116%":"108%";
-  $("silBg").innerHTML=`<img src="images/${item.sil}.webp" alt="" draggable="false" style="height:${imgH}">`;
+  /* デフォルメ調の虫は特徴が見えるよう大きめに（既定142%）。上下が切れる語は実測した倍率・縦ずれで収める。リアル調の虫は126% */
+  const CUTE_FIT={ant:[142,33],antlion:[127,56],bagworm:[122,46],bee:[142,2],bellcricket:[142,50],blackfly:[142,39],bumblebee:[142,24],butterfly:[142,17],cabbagewhite:[142,13],centipede:[139,52],chrysalis:[142,2],cicada:[142,9],cockroach:[142,15],cricket:[142,16],damselfly:[132,46],divingbeetle:[139,44],dragonfly:[142,9],dragonflynymph:[137,38],earthworm:[142,30],firefly:[142,44],flea:[142,8],fly:[142,7],giantwaterbug:[142,37],grasshopper:[142,48],greencaterpillar:[138,41],hairycaterpillar:[134,46],higurashi:[142,8],honeybee:[142,19],hornet:[142,22],horsefly:[139,53],houseipede:[142,62],inchworm:[133,67],jewelbeetle:[142,38],ladybug:[142,39],locust:[142,25],louse:[142,12],mayfly:[132,41],millipede:[139,43],molecricket:[142,4],mosquito:[142,27],mosquitolarva:[142,45],pillbug:[142,43],pondskater:[142,40],rhinobeetle:[128,39],scarab:[142,43],scorpion:[142,21],silkworm:[142,2],slug:[142,50],snail:[142,50],stagbeetle:[135,50],swallowtail:[142,16],woodlouse:[140,39]};
+  const REAL_FIT={aburazemi:[126,34],ant:[126,53],antlion:[126,2],bagworm:[124,49],bee:[126,29],bellcricket:[126,34],blackfly:[126,34],bumblebee:[126,23],bushcricket:[126,3],butterfly:[126,43],centipede:[126,38],chrysalis:[126,34],cicada:[126,43],cockroach:[126,33],cricket:[126,36],divingbeetle:[126,42],dragonfly:[126,22],earthworm:[126,42],firefly:[126,48],flea:[126,39],fly:[126,46],giantwaterbug:[126,46],grasshopper:[126,37],hairycaterpillar:[126,5],higurashi:[126,35],honeybee:[126,36],hornet:[126,14],horsefly:[126,34],jewelbeetle:[126,30],ladybug:[126,15],locust:[126,30],longhorn:[126,31],louse:[126,34],mantis:[126,42],mayfly:[126,54],millipede:[126,15],molecricket:[126,27],mosquito:[126,54],mosquitolarva:[126,11],moth:[126,37],pillbug:[126,30],pinecricket:[126,21],pondskater:[126,11],rhinobeetle:[126,31],scarab:[126,28],scorpion:[122,46],silkworm:[125,40],slug:[126,46],snail:[126,40],spider:[126,34],stagbeetle:[126,30],stickinsect:[126,31],woodlouse:[126,17]};
+  const insectFit=item.catId==="insect"?(insectStyle==="cute"?(CUTE_FIT[item.sil]||[142,0]):(REAL_FIT[item.sil]||[126,0])):null;
+  const imgH=insectFit?insectFit[0]+"%":(item.sil==="giraffe"||item.sil==="kangaroo")?"108%":item.cat==="動物"?"126%":item.cat==="果物"?"116%":"108%";
+  const imgDy=insectFit?insectFit[1]:0;
+  $("silBg").innerHTML=`<img src="${imgSrc(item)}" alt="" draggable="false" style="height:${imgH};transform:translateY(${imgDy}px)">`;
   $("silBg").querySelector("img").onerror=e=>{e.target.outerHTML=lineArt(item.sil,item.color,item.kanji.length)};
   $("silBg").classList.toggle("hidden",!hintOn);
   const k=$("kanji");k.textContent=item.kanji;
@@ -1407,7 +1423,7 @@ function fit(){
 addEventListener("resize",fit);addEventListener("orientationchange",fit);
 if(window.visualViewport)visualViewport.addEventListener("resize",fit);
 fit();
-window.__test={ALL,CATS,REAL,silhouette,lineArt,start,render,reveal,next,prev,get deck(){return deck},get pos(){return pos},get revealed(){return revealed},setHint:v=>{hintOn=v;$("silBg").classList.toggle("hidden",!v);syncTop()}};
+window.__test={ALL,CATS,REAL,silhouette,lineArt,start,render,reveal,next,prev,imgSrc,get deck(){return deck},get pos(){return pos},get revealed(){return revealed},get insectStyle(){return insectStyle},setHint:v=>{hintOn=v;$("silBg").classList.toggle("hidden",!v);syncTop()}};
 </script>
 </body>
 </html>
