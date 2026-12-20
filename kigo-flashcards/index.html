@@ -100,6 +100,8 @@ button:focus-visible,input:focus-visible{outline:4px solid #2e7d5b;outline-offse
 #endMain{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center}
 #endMain .big{font-size:56px;font-weight:800;color:#33291a}
 #endMain .score{font-size:30px;font-weight:800;color:#b03a2e}
+
+.card-image-pending{opacity:0!important;transition:none!important}
 </style>
 </head>
 <body>
@@ -348,13 +350,34 @@ function startCards(){
   show("card"); renderCard();
 }
 function maxStage(){ return settings.order==="hint" ? 2 : 1; }
+/* Keep the same clickable image slot, but never paint a previous card while this one decodes. */
+const cardImageRequests = new WeakMap();
+const unavailableCardImage = "data:image/svg+xml," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#f4ecd9"/><text x="200" y="206" text-anchor="middle" font-size="24" fill="#66573f">絵を表示できません</text></svg>'
+);
+function switchCardImage(image, src) {
+  const request = {};
+  cardImageRequests.set(image, request);
+  image.classList.add("card-image-pending");
+  image.removeAttribute("src");
+  image.src = src;
+  const reveal = () => {
+    if (cardImageRequests.get(image) === request) image.classList.remove("card-image-pending");
+  };
+  image.decode().then(reveal, () => {
+    if (cardImageRequests.get(image) !== request) return;
+    image.src = unavailableCardImage;
+    image.decode().then(reveal, () => {});
+  });
+}
+
 function renderCard(){
   stopAuto();
   const d = deck[idx]; stage = 0;
   $("progress").textContent = `${idx+1} / ${deck.length}`;
   $("barfill").style.width = ((idx)/deck.length*100)+"%";
   $("seasonLabel").textContent = "";
-  $("sceneImg").src = d.img;
+  switchCardImage($("sceneImg"), d.img);
   $("prevBtn").disabled = idx===0;
   syncVoiceBtn();
   renderStage();
@@ -448,7 +471,7 @@ function renderQuiz(){
   document.querySelector(".qprogress").textContent = `${qIdx+1} / ${quizDeck.length}`;
   document.querySelector(".qscore").textContent = `正解 ${qScore}`;
   document.querySelector(".qbarfill").style.width = (qIdx/quizDeck.length*100)+"%";
-  $("quizImg").src = d.img;
+  switchCardImage($("quizImg"), d.img);
   $("quizFb").textContent = "";
   $("quizNext").style.display = "none";
   const q = {word:"この情景の季語はどれ？", season:`「${d.word}（${d.yomi}）」は、何の季節の季語？`, yomi:`「${d.word}」の読みはどれ？`}[type];

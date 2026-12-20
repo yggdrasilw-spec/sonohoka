@@ -137,6 +137,8 @@ h1 .sub{display:inline;font-size:22px;font-weight:600;color:#8a6d3b;margin-left:
 #endMain .big{font-size:56px;font-weight:800;color:#3a2a18}
 #endScore{font-size:28px;font-weight:800;color:#6b543a;text-align:center;line-height:1.7}
 .startrow{display:flex;gap:16px;align-items:center}
+
+.card-image-pending{opacity:0!important;transition:none!important}
 </style>
 </head>
 <body>
@@ -409,10 +411,31 @@ function scheduleAuto(){
   timer=setTimeout(()=>advance(true),wait);
 }
 function cur(){return deck[idx]}
+/* Keep the same clickable image slot, but never paint a previous card while this one decodes. */
+const cardImageRequests = new WeakMap();
+const unavailableCardImage = "data:image/svg+xml," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#f4ecd9"/><text x="200" y="206" text-anchor="middle" font-size="24" fill="#66573f">絵を表示できません</text></svg>'
+);
+function switchCardImage(image, src) {
+  const request = {};
+  cardImageRequests.set(image, request);
+  image.classList.add("card-image-pending");
+  image.removeAttribute("src");
+  image.src = src;
+  const reveal = () => {
+    if (cardImageRequests.get(image) === request) image.classList.remove("card-image-pending");
+  };
+  image.decode().then(reveal, () => {
+    if (cardImageRequests.get(image) !== request) return;
+    image.src = unavailableCardImage;
+    image.decode().then(reveal, () => {});
+  });
+}
+
 function render(){
   stopAuto();stopSpeech();stage=0;
   const d=cur();
-  $("#sceneImg").src=img(d);
+  switchCardImage($("#sceneImg"),img(d));
   $("#sceneImg").alt=d.name+"の情景";
   $("#progress").textContent=(idx+1)+" / "+deck.length;
   $("#barfill").style.width=(idx/deck.length*100)+"%";
@@ -488,7 +511,7 @@ function renderQuiz(){
   stopSpeech();qAnswered=false;
   const d=qDeck[qIdx];
   const type=qIdx%3; /* 0:絵→名前 1:何月→名前 2:名前→何月 */
-  $("#qImg").src=img(d);
+  switchCardImage($("#qImg"),img(d));
   $("#qImg").alt=d.name+"の情景";
   $("#qProgress").textContent=(qIdx+1)+" / "+qDeck.length+"問";
   $("#qBarfill").style.width=(qIdx/qDeck.length*100)+"%";

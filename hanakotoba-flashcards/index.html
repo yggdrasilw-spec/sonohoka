@@ -96,6 +96,8 @@ h1 .sub{display:inline;font-size:22px;font-weight:600;color:#8a6d3b;margin-left:
 #endMain{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
 #endMain .big{font-size:56px;font-weight:800;color:#3a2a18}
 #endScore{font-size:28px;font-weight:800;color:#6b543a}
+
+.card-image-pending{opacity:0!important;transition:none!important}
 </style>
 </head>
 <body>
@@ -304,12 +306,33 @@ function scheduleAuto(){
   timer=setTimeout(advance,settings.auto*1000+(stage===2?350:0));
 }
 function cur(){return deck[idx]}
+/* Keep the same clickable image slot, but never paint a previous card while this one decodes. */
+const cardImageRequests = new WeakMap();
+const unavailableCardImage = "data:image/svg+xml," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#f4ecd9"/><text x="200" y="206" text-anchor="middle" font-size="24" fill="#66573f">絵を表示できません</text></svg>'
+);
+function switchCardImage(image, src) {
+  const request = {};
+  cardImageRequests.set(image, request);
+  image.classList.add("card-image-pending");
+  image.removeAttribute("src");
+  image.src = src;
+  const reveal = () => {
+    if (cardImageRequests.get(image) === request) image.classList.remove("card-image-pending");
+  };
+  image.decode().then(reveal, () => {
+    if (cardImageRequests.get(image) !== request) return;
+    image.src = unavailableCardImage;
+    image.decode().then(reveal, () => {});
+  });
+}
+
 function render(){
   stopAuto();
   if("speechSynthesis" in window)speechSynthesis.cancel();
   speechDone=true;stage=0;
   const d=cur();
-  $("#flowerImg").src="images/"+d.id+".webp";
+  switchCardImage($("#flowerImg"),"images/"+d.id+".webp");
   $("#flowerImg").alt=d.name+"の絵";
   $("#progress").textContent=(idx+1)+" / "+deck.length;
   $("#barfill").style.width=(idx/deck.length*100)+"%";

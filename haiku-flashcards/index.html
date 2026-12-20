@@ -100,6 +100,8 @@ button:focus-visible{outline:4px solid #2e6f8e;outline-offset:2px}
 .drow{margin-bottom:16px}
 .dlabel{font-size:18px;font-weight:800;color:#fff;background:#8a6d3b;display:inline-block;border-radius:8px;padding:2px 12px;margin-bottom:6px}
 .dtext{font-size:22px;line-height:1.65;color:#3a2c1c}
+
+.card-image-pending{opacity:0!important;transition:none!important}
 </style>
 </head>
 <body>
@@ -282,6 +284,27 @@ function fontFor(item){
   const m=Math.max(item.kami.length,item.naka.length,item.shimo.length);
   return Math.min(88,Math.floor(612/(m*1.05)));
 }
+/* Keep the same clickable image slot, but never paint a previous card while this one decodes. */
+const cardImageRequests = new WeakMap();
+const unavailableCardImage = "data:image/svg+xml," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#f4ecd9"/><text x="200" y="206" text-anchor="middle" font-size="24" fill="#66573f">絵を表示できません</text></svg>'
+);
+function switchCardImage(image, src) {
+  const request = {};
+  cardImageRequests.set(image, request);
+  image.classList.add("card-image-pending");
+  image.removeAttribute("src");
+  image.src = src;
+  const reveal = () => {
+    if (cardImageRequests.get(image) === request) image.classList.remove("card-image-pending");
+  };
+  image.decode().then(reveal, () => {
+    if (cardImageRequests.get(image) !== request) return;
+    image.src = unavailableCardImage;
+    image.decode().then(reveal, () => {});
+  });
+}
+
 function render(){
   stopTimer();closeDetail();
   phase=flowMode==="full"?2:0;
@@ -290,7 +313,7 @@ function render(){
   const img=$("sceneImg");
   img.classList.add("noanim");img.classList.toggle("hidden",!hintVisible);void img.offsetWidth;
   const item=deck[pos];
-  img.src=`images/${item.id}.webp`;
+  switchCardImage(img,`images/${item.id}.webp`);
   img.classList.toggle("hidden",!hintVisible);void img.offsetWidth;
   requestAnimationFrame(()=>img.classList.remove("noanim"));
   $("scenePlaceholder").classList.toggle("off",hintVisible);

@@ -90,6 +90,8 @@ button:focus-visible{outline:4px solid #2e6f8e;outline-offset:2px}
 .endwrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
 .endwrap .big{font-size:52px;font-weight:800;color:#3a2a18}
 .endwrap .score{font-size:34px;font-weight:800;color:#c0392b}
+
+.card-image-pending{opacity:0!important;transition:none!important}
 </style>
 </head>
 <body>
@@ -294,6 +296,27 @@ function fitPhrase(d){
   const len=[...d.text].length;
   $('#phrase').style.fontSize=(d.cat==='yoji'?78:(len<=8?76:len<=12?62:len<=16?50:42))+'px';
 }
+/* Keep the same clickable image slot, but never paint a previous card while this one decodes. */
+const cardImageRequests = new WeakMap();
+const unavailableCardImage = "data:image/svg+xml," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#f4ecd9"/><text x="200" y="206" text-anchor="middle" font-size="24" fill="#66573f">絵を表示できません</text></svg>'
+);
+function switchCardImage(image, src) {
+  const request = {};
+  cardImageRequests.set(image, request);
+  image.classList.add("card-image-pending");
+  image.removeAttribute("src");
+  image.src = src;
+  const reveal = () => {
+    if (cardImageRequests.get(image) === request) image.classList.remove("card-image-pending");
+  };
+  image.decode().then(reveal, () => {
+    if (cardImageRequests.get(image) !== request) return;
+    image.src = unavailableCardImage;
+    image.decode().then(reveal, () => {});
+  });
+}
+
 function render(first){
   stopAuto();speechSynthesis.cancel();
   const d=cur();answered=false;
@@ -305,9 +328,7 @@ function render(first){
   syncVoiceBtn();
   const img=$('#sceneImg');
   img.classList.add('noanim');
-  img.src='images/scenes/'+d.id+'.jpg';
-  img.onerror=()=>{img.style.visibility='hidden'};
-  img.onload=()=>{img.style.visibility=''};
+  switchCardImage(img,'images/scenes/'+d.id+'.jpg');
   $('#sceneText').textContent='こういう時：'+d.scene;
   $('#verdict').textContent='';$('#verdict').className='';
   $('#reading').textContent='';$('#meaning').textContent='';

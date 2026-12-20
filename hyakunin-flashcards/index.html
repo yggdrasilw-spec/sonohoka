@@ -110,6 +110,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #2e5a88;outline-offse
 #endScr{align-items:center;justify-content:center;gap:26px}
 #endScr h2{font-size:60px;color:#33302a}
 #endScore{font-size:28px;color:#6b5a40}
+
+.card-image-pending{opacity:0!important;transition:none!important}
 </style>
 </head>
 <body>
@@ -325,6 +327,27 @@ function start(){
   deck.forEach(p=>{const im=new Image();im.src=imgSrc(p);});
   pos=0;show("cardScr");render();
 }
+/* Keep the same clickable image slot, but never paint a previous card while this one decodes. */
+const cardImageRequests = new WeakMap();
+const unavailableCardImage = "data:image/svg+xml," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#f4ecd9"/><text x="200" y="206" text-anchor="middle" font-size="24" fill="#66573f">絵を表示できません</text></svg>'
+);
+function switchCardImage(image, src) {
+  const request = {};
+  cardImageRequests.set(image, request);
+  image.classList.add("card-image-pending");
+  image.removeAttribute("src");
+  image.src = src;
+  const reveal = () => {
+    if (cardImageRequests.get(image) === request) image.classList.remove("card-image-pending");
+  };
+  image.decode().then(reveal, () => {
+    if (cardImageRequests.get(image) !== request) return;
+    image.src = unavailableCardImage;
+    image.decode().then(reveal, () => {});
+  });
+}
+
 function render(){
   stopAuto();if("speechSynthesis"in window)speechSynthesis.cancel();
   closeDetail(true);
@@ -333,7 +356,7 @@ function render(){
   hintVisible=flowMode==="hint"||flowMode==="full";
   /* 新カードでは絵をアニメーションなしで即座に隠す（前カードのフェード残像で一瞬見えるのを防ぐ） */
   const fr=$("imgFrame");fr.classList.add("noanim");fr.classList.toggle("hiddenImg",!hintVisible);
-  $("hintImg").src=imgSrc(p);
+  switchCardImage($("hintImg"),imgSrc(p));
   void fr.offsetWidth;requestAnimationFrame(()=>fr.classList.remove("noanim"));
   $("progress").textContent=`${pos+1} / ${deck.length} 首`;
   $("barfill").style.width=(pos/deck.length*100)+"%";
