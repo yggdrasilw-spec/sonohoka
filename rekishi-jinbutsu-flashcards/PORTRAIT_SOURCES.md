@@ -1,6 +1,6 @@
 # 歴史人物画像の出典
 
-2026-12-20：54人中32人を出典が確認できる資料に更新。残り22人は元イラストを保持し、出典未確認と表示する。
+2026-12-20更新：54人中49人に、出典と利用条件を確認した画像を掲載。残る5人は元のAI生成イラストを保持し「AIで描いた想像図」と明記する。別の史料を参考として示している場合も、今のAIイラストの出典とはしていない。
 出題用の画像は縮小・WebP変換し、一部は人物部分を切り出した。作品全体は原資料リンクから確認できる。
 
 |人物|資料|種類|出典|利用条件|
@@ -37,3 +37,33 @@
 |平塚らいてう|平塚らいてうの肖像（1枚目）|photo|[国立国会図書館「近代日本人の肖像」](https://www.ndl.go.jp/portrait/datas/380/) / [元画像](https://www.ndl.go.jp/portrait/img/portrait/0380_1.jpg)|[著作権保護期間満了・転載申請不要（出典明示）](https://www.ndl.go.jp/portrait/about)|
 |夏目漱石|夏目漱石の肖像（1枚目）|photo|[国立国会図書館「近代日本人の肖像」](https://www.ndl.go.jp/portrait/datas/307/) / [元画像](https://www.ndl.go.jp/portrait/img/portrait/0307_1.jpg)|[著作権保護期間満了・転載申請不要（出典明示）](https://www.ndl.go.jp/portrait/about)|
 |宮沢賢治|宮沢賢治の肖像（4枚目）|photo|[国立国会図書館「近代日本人の肖像」](https://www.ndl.go.jp/portrait/datas/4318/) / [元画像](https://www.ndl.go.jp/portrait/img/portrait/4318_4.jpg)|[著作権保護期間満了・転載申請不要（出典明示）](https://www.ndl.go.jp/portrait/about)|
+
+## 追加した17人の史料
+
+画像ごとの利用条件が適用されます。作品の権利とサイト一般のライセンスは同じとは限りません。CC BY-SA 4.0は杉原千畝の画像（変換版を含む）に適用し、アプリのコードには適用しません。
+
+|人物|史料・制作時期|出典|利用条件・クレジット|
+|---|---|---|---|
+|聖徳太子|聖徳太子孝養図（14世紀（南北朝時代））|[メトロポリタン美術館](https://www.metmuseum.org/art/collection/search/45630)|[CC0（The Met Open Access）](https://www.metmuseum.org/policies/image-resources)／The Metropolitan Museum of Art, H. O. Havemeyer Collection, Bequest of Mrs. H. O. Havemeyer, 1929 (29.100.508)／公開画像をWebPに変換|
+|中大兄皇子|百人一首絵抄 壱 天智天皇（江戸時代）|[国立国会図書館](https://jpsearch.go.jp/item/dignl-1313127)|[パブリックドメイン（PDM）](https://www.ndl.go.jp/use/reproduction)／香蝶楼豊国（歌川国貞）『百人一首絵抄 壱 天智天皇』、国立国会図書館デジタルコレクション（1313127）／公開画像をWebPに変換|
+|聖武天皇|聖武天皇像（模本）（1867年（江戸時代末））|[東京国立博物館](https://colbase.nich.go.jp/collection_items/tnm/A-9164?locale=ja)|[ColBase掲載画像（出典を明記すれば公開利用可）](https://cpcp.nich.go.jp/modules/r_free_page/index.php?id=122&lang=ja)／蜷川親胤（式胤）模 『聖武天皇像（模本）』、東京国立博物館蔵（A-9164）。出典：ColBase（作品ページ）を加工して作成／公開画像をWebPに変換|
+|行基|行基像（17世紀初め（江戸時代））|[ミネアポリス美術館](https://collections.artsmia.org/art/4867/portrait-sculpture-of-priest-gyoki-unknown-japanese)|[パブリックドメイン（PDM）](https://new.artsmia.org/copyright-and-image-access)／Minneapolis Institute of Art, Portrait Sculpture of Priest Gyōki (95.85a-c)／公開画像をWebPに変換|
+|鑑真|鑑真像（15世紀（室町時代））|[メトロポリタン美術館](https://www.metmuseum.org/art/collection/search/45628)|[CC0（The Met Open Access）](https://www.metmuseum.org/policies/image-resources)／The Metropolitan Museum of Art (29.100.518)／公開画像をWebPに変換|
+|藤原道長|紫式部日記絵巻断簡（13世紀（鎌倉時代））|[東京国立博物館](https://colbase.nich.go.jp/collection_items/tnm/A-12091?locale=ja)|[ColBase掲載画像（出典を明記すれば公開利用可）](https://cpcp.nich.go.jp/modules/r_free_page/index.php?id=122&lang=ja)／『紫式部日記絵巻断簡』、東京国立博物館蔵（A-12091）。出典：ColBase（作品ページ）を加工して作成／公開画像をWebPに変換|
+|紫式部|紫式部図（江戸時代）|[東京国立博物館](https://colbase.nich.go.jp/collection_items/tnm/A-12402?locale=ja)|[ColBase掲載画像（出典を明記すれば公開利用可）](https://cpcp.nich.go.jp/modules/r_free_page/index.php?id=122&lang=ja)／伝・谷文晁 『紫式部図』、東京国立博物館蔵（A-12402）。出典：ColBase（作品ページ）を加工して作成／公開画像をWebPに変換|
+|清少納言|清少納言図（17世紀（江戸時代））|[東京国立博物館](https://colbase.nich.go.jp/collection_items/tnm/A-952?locale=ja)|[ColBase掲載画像（出典を明記すれば公開利用可）](https://cpcp.nich.go.jp/modules/r_free_page/index.php?id=122&lang=ja)／土佐光起 『清少納言図』、東京国立博物館蔵（A-952）。出典：ColBase（作品ページ）を加工して作成／公開画像をWebPに変換|
+|平清盛|天子摂関御影（平清盛の部分）（14世紀）|[皇居三の丸尚蔵館](https://colbase.nich.go.jp/collection_items/shozokan/SZK004735?locale=ja)|[ColBase掲載画像（出典を明記すれば公開利用可）](https://cpcp.nich.go.jp/modules/r_free_page/index.php?id=122&lang=ja)／『天子摂関御影（平清盛の部分）』、皇居三の丸尚蔵館蔵（SZK004735）。出典：ColBase（作品ページ）を加工して作成／公開画像をWebPに変換|
+|源義経|源義経（掛軸）（1800〜1868年（江戸時代））|[クリーブランド美術館](https://www.clevelandart.org/art/1919.914)|[CC0](https://www.clevelandart.org/open-access)／The Cleveland Museum of Art, Gift of Ralph King (1919.914)／公開画像をWebPに変換|
+|足利義満|相國寺／足利義満像（1874年（明治時代））|[東京国立博物館](https://colbase.nich.go.jp/collection_items/tnm/A-9221?locale=ja)|[ColBase掲載画像（出典を明記すれば公開利用可）](https://cpcp.nich.go.jp/modules/r_free_page/index.php?id=122&lang=ja)／遠藤模 『相國寺／足利義満像』、東京国立博物館蔵（A-9221）。出典：ColBase（作品ページ）を加工して作成／公開画像をWebPに変換|
+|雪舟|雪舟像（探幽縮図）（1662年（江戸時代））|[京都国立博物館](https://colbase.nich.go.jp/collection_items/kyohaku/A%E7%94%B2266?locale=ja)|[ColBase掲載画像（出典を明記すれば公開利用可）](https://cpcp.nich.go.jp/modules/r_free_page/index.php?id=122&lang=ja)／狩野探幽 『雪舟像（探幽縮図）』、京都国立博物館蔵（A甲266）。出典：ColBase（作品ページ）を加工して作成／公開画像をWebPに変換|
+|ザビエル|聖フランシスコ・ザビエル（銅版画）（制作年不詳）|[ウェルカム・コレクション](https://wellcomecollection.org/works/zuw3ztjm)|[Public Domain Mark](https://wellcomecollection.org/works/zuw3ztjm)／Saint Francis Xavier. Engraving by S.A. Bolswert after Sir P.P. Rubens. Wellcome Collection. Public Domain Mark. Source: Wellcome Collection.／公開画像をWebPに変換|
+|近松門左衛門|近松平安翁像（浄瑠璃評註難波土産）（1738年（江戸時代））|[東京大学総合図書館](https://da.dl.itc.u-tokyo.ac.jp/portal/assets/5d0071c9-c51a-4a84-b2c6-abd4d0fe6bbf?pos=3)|[パブリックドメイン](https://www.lib.u-tokyo.ac.jp/ja/library/general/reuse)／東京大学総合図書館所蔵 霞亭文庫『浄瑠璃評註難波土産』第3コマ（肖像部分を切り抜き）／公開画像をWebPに変換|
+|歌川広重|歌川広重 死絵（1858年（江戸時代末））|[東京国立博物館](https://colbase.nich.go.jp/collection_items/tnm/A-10569-7287?locale=ja)|[ColBase掲載画像（出典を明記すれば公開利用可）](https://cpcp.nich.go.jp/modules/r_free_page/index.php?id=122&lang=ja)／三代歌川豊国（初代歌川国貞） 『歌川広重 死絵』、東京国立博物館蔵（A-10569-7287）。出典：ColBase（作品ページ）を加工して作成／公開画像をWebPに変換|
+|本居宣長|本居宣長像（自画像の写し）（1830年（元の絵は1790年））|[京都大学総合博物館](https://rmda.kulib.kyoto-u.ac.jp/item/rb00033904)|[京都大学貴重資料デジタルアーカイブの公開利用条件](https://rmda.kulib.kyoto-u.ac.jp/reuse)／本居春庭『本居宣長像』、京都大学総合博物館所蔵。出典：京都大学貴重資料デジタルアーカイブ（RB00033904）／公開画像をWebPに変換|
+|杉原千畝|イスラエルを訪ねた杉原千畝（1969年12月）|[杉原伸生撮影／Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Chiune_visiting_his_son_in_Israel_in_December_1969.jpg)|[CC BY-SA 4.0（変換後の画像も同ライセンス）](https://creativecommons.org/licenses/by-sa/4.0/)／撮影：杉原伸生、原題 Chiune visiting his son in Israel in December 1969、CC BY-SA 4.0／公開画像をWebPに変換|
+
+## AIで描いた想像図を維持する人物
+
+- 卑弥呼：本人の姿を示す史料を確認できない。『三國志』の記述は関連史料であり肖像ではない。
+- 小野妹子：後世に描いた資料はあるが、対象画像の一般公開への転載を確認できていない。
+- 武田信玄・真田信繁・伊能忠敬：後世の版画や肖像の候補は見つかったが、この更新では対象画像の入手・同定と利用条件の照合が揃わず保留。
