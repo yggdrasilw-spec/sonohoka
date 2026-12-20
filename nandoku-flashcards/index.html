@@ -6,8 +6,8 @@
 <title>難読漢字フラッシュカード ― 漢字メイン・輪郭ヒント</title>
 <!-- UI契約（教育アプリUI/UX共通基盤v1.0適用）
 対象: 小5・6年〜大人 / Chromebook 1280x720固定ステージ・スマホ同倍率縮小 / 自走フラッシュカード
-状態: 表紙(主役=カテゴリ,主操作=はじめる,常時補助=語選択・設定入口) / 語選択(主役=語リスト,主操作=この選択ではじめる,補助=プリセット・カテゴリ一括,帰路=もどる) / 設定(低頻度管理=輪郭ヒント・虫の画風・順番・自動送り・説明,帰路=もどる)
-出題(主役=漢字+輪郭,主操作=答えを見る,常時補助=目次・輪郭ヒント切替・読み上げ・進捗,状況依存=タップ案内)
+状態: 表紙(主役=カテゴリ,主操作=はじめる,常時補助=語選択・設定入口) / 語選択(主役=語リスト,主操作=この選択ではじめる,補助=プリセット・カテゴリ一括,帰路=もどる) / 設定(低頻度管理=表示の順番・虫の画風・順番・自動送り・説明,帰路=もどる)
+出題(主役=漢字+輪郭,主操作=段階を進める(ヒントを見る/答えを見る),常時補助=目次・輪郭ヒント切替・読み上げ・進捗,状況依存=タップ案内)
 答え(主役=読み+分類/由来,主操作=次へ,補助=前へ・答えなしで次へ) / 終了(主操作=もう一度,帰路=目次へ)
 自動送り速度は設定画面のみ（カード画面と重複させない）。既存機能・学習内容は削除しない。 -->
 <style>
@@ -107,18 +107,18 @@ button:focus-visible{outline:4px solid #2e6f8e;outline-offset:2px}
 </section>
 <section class="screen" id="settingsScr">
   <h1>設定</h1>
-  <div class="setrow"><span class="mlabel">輪郭ヒント</span>
-    <button class="setbtn sel" data-hint="1">あり</button><button class="setbtn" data-hint="0">なし（漢字だけ）</button>
-    <span class="mlabel">順番</span>
-    <button class="setbtn sel" data-order="seq">カテゴリ順</button><button class="setbtn" data-order="shuffle">シャッフル</button>
+  <div class="setrow"><span class="mlabel">表示の順番</span>
+    <button class="setbtn sel" data-flow="hint">ヒント → 答え</button><button class="setbtn" data-flow="step">漢字だけ → ヒント → 答え</button><button class="setbtn" data-flow="none">漢字だけ → 答え</button>
   </div>
-  <div class="setrow"><span class="mlabel">虫の画風</span>
+  <div class="setrow"><span class="mlabel">順番</span>
+    <button class="setbtn sel" data-order="seq">カテゴリ順</button><button class="setbtn" data-order="shuffle">シャッフル</button>
+    <span class="mlabel">虫の画風</span>
     <button class="setbtn sel" data-insectstyle="cute">デフォルメ調</button><button class="setbtn" data-insectstyle="real">リアル調</button>
   </div>
   <div class="setrow"><span class="mlabel">自動送り</span>
     <button class="setbtn sel" data-speed="0">手動</button><button class="setbtn" data-speed="slow">ゆっくり</button><button class="setbtn" data-speed="mid">ふつう</button><button class="setbtn" data-speed="fast">はやい</button>
   </div>
-  <p class="note" style="display:block;margin-top:18px">漢字の周りの輪郭がヒントです。答えのひらがなはタップするまで出ません。<br>カードをタップ／Spaceで答え→次へ、←→で前後、Hで輪郭ヒント切替。</p>
+  <p class="note" style="display:block;margin-top:18px">表示の順番は「ヒント→答え」「漢字だけ→ヒント→答え」「漢字だけ→答え」から選べます。答えのひらがなは最後の段階まで出ません。<br>カードをタップ／Spaceで段階を進める、←→で前後、Hで輪郭ヒント切替。</p>
   <div class="startrow"><button id="settingsBackBtn" style="background:#2e6f8e;color:#fff;border:none;border-radius:20px;padding:16px 64px;font-size:32px;font-weight:800;font-family:inherit;cursor:pointer">← もどる</button></div>
 </section>
 <section class="screen" id="cardScr">
@@ -1280,14 +1280,19 @@ function buildSelect(){
   $("selCount").textContent=`選択中 ${selected.size} / ${ALL.length}語`;
   $("selStartBtn").disabled=selected.size===0;
 }
-let selCat="fruit",hintOn=true,order="seq",speed="0",soundOn=true;
+let selCat="fruit",order="seq",speed="0",soundOn=true;
+/* 表示の順番: hint=ヒント→答え（既定・従来） / step=漢字だけ→ヒント→答え / none=漢字だけ→答え。選択は保存する */
+const FLOW_KEY="nandoku-flow-mode-v1";
+let flowMode="hint";
+try{const v=localStorage.getItem(FLOW_KEY);if(v==="hint"||v==="step"||v==="none")flowMode=v}catch(e){}
+let phase=0,hintVisible=true; /* phase: 0=出題 / 1=ヒント表示済み(step) / 2=答え表示 */
 /* 虫の画風: デフォルメ調（既定）／リアル調。選択は保存する */
 const INSECT_STYLE_KEY="nandoku-insect-style-v1";
 let insectStyle="cute";
 try{const v=localStorage.getItem(INSECT_STYLE_KEY);if(v==="real"||v==="cute")insectStyle=v}catch(e){}
 function imgSrc(item){return (item.catId==="insect"&&insectStyle==="real")?`images-real/${item.sil}.webp`:`images/${item.sil}.webp`}
 function syncInsectStyle(){document.querySelectorAll("[data-insectstyle]").forEach(x=>x.classList.toggle("sel",x.dataset.insectstyle===insectStyle))}
-let deck=[],pos=0,revealed=false,timer=null,gen=0;
+let deck=[],pos=0,timer=null,gen=0;
 const SPEEDS={"0":{label:"手動"},"slow":{label:"ゆっくり",show:3200,ans:3600},"mid":{label:"ふつう",show:2100,ans:2600},"fast":{label:"はやい",show:1300,ans:1900}};
 function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function show(id){document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("on",s.id===id))}
@@ -1302,7 +1307,9 @@ function buildHome(){
   mk("all","ぜんぶ",selected.size,"金糸雀・無花果・秋刀魚・蜻蛉","#3a2a18");
 }
 buildHome();syncHome();
-document.querySelectorAll("[data-hint]").forEach(b=>b.onclick=()=>{hintOn=b.dataset.hint==="1";document.querySelectorAll("[data-hint]").forEach(x=>x.classList.toggle("sel",x===b))});
+function syncFlow(){document.querySelectorAll("[data-flow]").forEach(x=>x.classList.toggle("sel",x.dataset.flow===flowMode))}
+document.querySelectorAll("[data-flow]").forEach(b=>b.onclick=()=>{flowMode=b.dataset.flow;try{localStorage.setItem(FLOW_KEY,flowMode)}catch(e){}syncFlow()});
+syncFlow();
 document.querySelectorAll("[data-order]").forEach(b=>b.onclick=()=>{order=b.dataset.order;document.querySelectorAll("[data-order]").forEach(x=>x.classList.toggle("sel",x===b))});
 document.querySelectorAll("[data-speed]").forEach(b=>b.onclick=()=>{speed=b.dataset.speed;document.querySelectorAll("[data-speed]").forEach(x=>x.classList.toggle("sel",x===b))});
 document.querySelectorAll("[data-insectstyle]").forEach(b=>b.onclick=()=>{insectStyle=b.dataset.insectstyle;try{localStorage.setItem(INSECT_STYLE_KEY,insectStyle)}catch(e){}syncInsectStyle()});
@@ -1322,7 +1329,7 @@ function start(){
   pos=0;show("cardScr");render();
 }
 function render(){
-  stopTimer();revealed=false;
+  stopTimer();phase=0;hintVisible=flowMode==="hint";
   const item=deck[pos];
   $("progress").textContent=`${pos+1} / ${deck.length} 枚`;$("prevBtn").disabled=pos===0;
   $("catLabel").textContent=item.cat;$("catLabel").style.color=item.color;
@@ -1335,7 +1342,7 @@ function render(){
   const imgDy=insectFit?insectFit[1]:0;
   $("silBg").innerHTML=`<img src="${imgSrc(item)}" alt="" draggable="false" style="height:${imgH};transform:translateY(${imgDy}px)">`;
   $("silBg").querySelector("img").onerror=e=>{e.target.outerHTML=lineArt(item.sil,item.color,item.kanji.length)};
-  $("silBg").classList.toggle("hidden",!hintOn);
+  $("silBg").classList.toggle("hidden",!hintVisible);
   const k=$("kanji");k.textContent=item.kanji;
   /* 画像ごとの漢字位置・大きさ調整 [倍率, 横ずれpx, 縦ずれpx]（画像表示高さ約400px基準） */
   const KADJ={cherry:[.85,0,10],passionfruit:[.68,0,0],grapes:[.9,0,6],olive:[.9,0,4],coconut:[.92,0,14],goji:[.9,0,4],sudachi:[.95,0,0],kinkan:[.95,0,0],
@@ -1356,25 +1363,46 @@ function render(){
   const cz=$("kanjiClear");
   cz.style.width=(k.offsetWidth+38)+"px";
   cz.style.height=(k.offsetHeight+32)+"px";
-  cz.style.display=hintOn?"block":"none";
+  cz.style.display=hintVisible?"block":"none";
   k.classList.remove("pop");void k.offsetWidth;k.classList.add("pop");
   $("reading").textContent="";$("meta").innerHTML="";
-  $("mainBtn").textContent="答えを見る";$("tapHint").textContent="タップで答え";
+  syncStage();
   syncTop();
-  if(speed!=="0"){const g=gen;timer=setTimeout(()=>{if(g===gen)reveal()},SPEEDS[speed].show)}
+  scheduleAuto();
 }
 function syncTop(){
-  $("hintBtn").textContent="輪郭ヒント："+(hintOn?"あり":"なし");
-  $("hintBtn").classList.toggle("off",!hintOn);
-  $("kanjiClear").style.display=hintOn?"block":"none";
+  $("hintBtn").textContent="輪郭ヒント："+(hintVisible?"あり":"なし");
+  $("hintBtn").classList.toggle("off",!hintVisible);
+  $("kanjiClear").style.display=hintVisible?"block":"none";
   $("soundBtn").classList.toggle("off",!soundOn);
 }
+function syncStage(){
+  if(phase===2){$("mainBtn").textContent="次へ →";$("tapHint").textContent="タップで次へ"}
+  else if(flowMode==="step"&&phase===0){$("mainBtn").textContent="ヒントを見る";$("tapHint").textContent="タップでヒント"}
+  else{$("mainBtn").textContent="答えを見る";$("tapHint").textContent="タップで答え"}
+}
+function applyHint(){
+  $("silBg").classList.toggle("hidden",!hintVisible);
+  syncTop();
+}
+function scheduleAuto(){
+  if(speed==="0"||phase===2)return;
+  const g=gen;timer=setTimeout(()=>{if(g===gen)advance()},SPEEDS[speed].show);
+}
+/* 段階を1つ進める: stepのphase0ではヒント表示、それ以外は答え表示、答え表示中は次へ */
+function advance(){
+  if(phase===2){next();return}
+  if(flowMode==="step"&&phase===0){
+    stopTimer();phase=1;hintVisible=true;applyHint();syncStage();scheduleAuto();return;
+  }
+  reveal();
+}
 function reveal(){
-  if(revealed)return;revealed=true;stopTimer();
+  if(phase===2)return;phase=2;stopTimer();
   const item=deck[pos];
   $("reading").textContent=item.reading;
   $("meta").innerHTML=`<span class="bc">${item.cls}</span>${item.origin}。`;
-  $("mainBtn").textContent="次へ →";$("tapHint").textContent="タップで次へ";
+  syncStage();
   const g=gen,t0=Date.now();
   speak(`${item.reading}。${item.kanji}は${item.cls}です。${item.origin}。`,()=>{
     if(speed==="0"||g!==gen)return;
@@ -1392,8 +1420,8 @@ function prev(){
   stopTimer();if("speechSynthesis" in window)speechSynthesis.cancel();
   if(pos>0)pos--;render();
 }
-$("card").onclick=()=>{revealed?next():reveal()};
-$("mainBtn").onclick=()=>{revealed?next():reveal()};
+$("card").onclick=advance;
+$("mainBtn").onclick=advance;
 $("nextBtn").onclick=next;$("prevBtn").onclick=prev;
 $("startBtn").onclick=start;$("againBtn").onclick=start;
 $("settingsBtn").onclick=()=>show("settingsScr");
@@ -1406,11 +1434,11 @@ $("presetNone").onclick=()=>{selected=new Set();saveSelected();buildSelect();bui
 $("settingsBackBtn").onclick=()=>show("homeScr");
 $("tocBtn").onclick=()=>{stopTimer();if("speechSynthesis" in window)speechSynthesis.cancel();show("homeScr")};
 $("endTocBtn").onclick=()=>show("homeScr");
-$("hintBtn").onclick=()=>{hintOn=!hintOn;$("silBg").classList.toggle("hidden",!hintOn);syncTop()};
+$("hintBtn").onclick=()=>{hintVisible=!hintVisible;if(hintVisible&&flowMode==="step"&&phase===0){phase=1;syncStage();stopTimer();scheduleAuto()}applyHint()};
 $("soundBtn").onclick=()=>{soundOn=!soundOn;if(!soundOn&&"speechSynthesis" in window)speechSynthesis.cancel();syncTop()};
 document.addEventListener("keydown",e=>{
   if(!$("cardScr").classList.contains("on"))return;
-  if(e.key===" "||e.key==="Enter"){e.preventDefault();revealed?next():reveal()}
+  if(e.key===" "||e.key==="Enter"){e.preventDefault();advance()}
   else if(e.key==="ArrowRight")next();
   else if(e.key==="ArrowLeft")prev();
   else if(e.key==="h"||e.key==="H")$("hintBtn").click();
@@ -1423,7 +1451,7 @@ function fit(){
 addEventListener("resize",fit);addEventListener("orientationchange",fit);
 if(window.visualViewport)visualViewport.addEventListener("resize",fit);
 fit();
-window.__test={ALL,CATS,REAL,silhouette,lineArt,start,render,reveal,next,prev,imgSrc,get deck(){return deck},get pos(){return pos},get revealed(){return revealed},get insectStyle(){return insectStyle},setHint:v=>{hintOn=v;$("silBg").classList.toggle("hidden",!v);syncTop()}};
+window.__test={ALL,CATS,REAL,silhouette,lineArt,start,render,reveal,next,prev,advance,imgSrc,get deck(){return deck},get pos(){return pos},get revealed(){return phase===2},get phase(){return phase},get hintVisible(){return hintVisible},get flowMode(){return flowMode},setFlow:v=>{flowMode=v;syncFlow()},get insectStyle(){return insectStyle},setHint:v=>{hintVisible=v;applyHint()}};
 </script>
 </body>
 </html>
