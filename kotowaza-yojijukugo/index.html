@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ことわざ・四字熟語フラッシュカード</title>
+<!-- UI契約（教育アプリUI/UX共通基盤v1.0適用）
+対象: 小4〜6年〜大人 / Chromebook 1280x720固定ステージ・スマホ同倍率縮小 / 自走学習
+状態: 表紙(主役=モード・カテゴリ選択,主操作=はじめる,常時補助=語選択・設定入口)
+語選択(主役=語リスト,主操作=この選択ではじめる,補助=プリセット,帰路=もどる)
+設定(低頻度管理=表示の順番・順番・自動送り・読み上げ,帰路=もどる)
+出題(主役=前半+情景ヒント,主操作=段階を進める/三択を選ぶ,常時補助=目次・進捗・読み上げ,状況依存=タップ案内)
+答え(主役=全文+読み+意味,主操作=次へ,補助=前へ・詳細) / 詳細(意味・由来,帰路=とじる) / 終了(主操作=もう一度,帰路=目次へ)
+主操作の位置は段階が進んでも動かさない。シェイクなし、正誤は色+文字+膨らみで示す。 -->
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#1d1a16;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;color:#2b2118}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#stage{width:1280px;height:720px;flex:0 0 auto;position:absolute;left:50%;top:50%;overflow:hidden;background:linear-gradient(160deg,#fdf6e3,#f7ead0 55%,#f1ddba);transform-origin:center}
+.screen{position:absolute;inset:0;display:none;flex-direction:column;padding:26px 48px}
+.screen.on{display:flex}
+h1{font-size:46px;letter-spacing:.05em;color:#3a2a18}
+h1 .sub{display:inline;font-size:22px;font-weight:600;color:#8a6d3b;margin-left:18px;letter-spacing:.14em}
+.lead{font-size:22px;color:#6b543a;margin-top:10px}
+.rowlabel{font-size:22px;font-weight:800;color:#6b543a;margin:26px 0 10px}
+.btnrow{display:flex;gap:14px}
+.bigbtn{flex:1;background:#fffdf6;border:3px solid #e3cf9f;border-radius:18px;padding:20px 10px;font-size:28px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630;transition:transform .15s}
+.bigbtn small{display:block;font-size:18px;font-weight:700;color:#8a6d3b;margin-top:6px}
+.bigbtn.sel{border-color:#2e6f8e;background:#e8f4f9;color:#1d4e63;box-shadow:0 0 0 4px rgba(46,111,142,.2)}
+.bigbtn:active{transform:scale(.98)}
+.startrow{display:flex;gap:16px;margin-top:34px;align-items:center}
+#startBtn{background:#c0392b;color:#fff;border:none;border-radius:20px;padding:18px 72px;font-size:34px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 8px 20px rgba(150,40,25,.35)}
+#startBtn:disabled{opacity:.4;cursor:default}
+.subbtn{background:#fffdf6;border:3px solid #e3cf9f;border-radius:18px;padding:16px 28px;font-size:24px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630}
+.countnote{font-size:21px;color:#6b543a;font-weight:700}
+.topbar{display:flex;align-items:center;gap:14px}
+.topbtn{background:#fffdf6;border:3px solid #e3cf9f;border-radius:14px;padding:9px 20px;font-size:20px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630}
+.topbtn.off{opacity:.45;filter:grayscale(1)}
+#progress,#cardProgress{font-size:23px;font-weight:800;color:#6b543a}
+#catLabel,#cardCat{font-size:23px;font-weight:800;margin-left:auto;color:#6b543a}
+#bar{height:10px;background:#e8d9b8;border-radius:5px;margin-top:12px;overflow:hidden}
+#barfill{height:100%;background:linear-gradient(90deg,#e67e22,#c0392b);transition:width .3s;width:0}
+#card.quiz #sceneWrap{height:156px}#card.quiz #sceneImg{height:156px;width:156px}#card.quiz #answerArea{height:122px}#card.quiz #reading{font-size:30px;min-height:38px}#card.quiz #meaning{font-size:21px}#card.quiz #verdict{font-size:23px;min-height:30px}
+#card{flex:1;margin-top:12px;background:#fffdf6;border:3px solid #e3cf9f;border-radius:30px;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 40px;min-height:0}
+#sceneWrap{height:228px;display:flex;align-items:center;justify-content:center;gap:26px}
+#sceneImg{height:228px;width:228px;object-fit:contain;mix-blend-mode:multiply;transition:opacity .2s}
+#sceneImg.hidden{opacity:0;visibility:hidden}
+#sceneImg.noanim{transition:none}
+#sceneText{font-size:26px;color:#6b543a;font-weight:700;max-width:520px;line-height:1.5}
+#sceneText.hidden{visibility:hidden}
+#phrase{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-weight:700;color:#1c1410;text-align:center;line-height:1.25;margin-top:6px}
+#phrase .back{color:#c0392b}
+#phrase .blank{color:#b8a888;letter-spacing:.1em}
+#answerArea{height:112px;margin-top:4px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
+#reading{font-size:34px;font-weight:800;color:#c0392b;line-height:1.2;min-height:42px}
+#meaning{font-size:24px;color:#4a3a28;margin-top:4px;line-height:1.45;max-width:1050px}
+#tapHint{font-size:20px;color:#8a6d3b;font-weight:700;min-height:28px}
+#choices{display:none;gap:16px;width:100%;justify-content:center;margin-top:2px}
+#choices.on{display:flex}
+.choice{flex:1;max-width:360px;background:#fff;border:3px solid #e3cf9f;border-radius:18px;padding:12px 12px;font-size:28px;font-weight:800;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;cursor:pointer;color:#3a2a18;transition:transform .15s,box-shadow .15s}
+.choice.correct{border-color:#2e8b57;background:#e6f6ec;box-shadow:0 0 0 5px rgba(46,139,87,.35);transform:scale(1.05)}
+.choice.wrong{border-color:#c0392b;background:#fdecea;opacity:.75}
+.choice:disabled{cursor:default}
+#verdict{font-size:26px;font-weight:800;min-height:36px;text-align:center}
+#verdict.ok{color:#2e8b57}#verdict.ng{color:#c0392b}
+.btnrow2{display:flex;gap:14px;margin-top:14px;align-items:center}
+.navbtn{background:#fffdf6;border:3px solid #e3cf9f;border-radius:16px;padding:14px 30px;font-size:23px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630}
+.navbtn:disabled{opacity:.4;cursor:default}
+#mainBtn{margin-left:auto;background:#c0392b;color:#fff;border:none;border-radius:18px;padding:16px 64px;font-size:29px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 6px 16px rgba(150,40,25,.3)}
+#detailPanel{position:absolute;inset:36px 90px;background:#fffdf6;border:4px solid #2e6f8e;border-radius:28px;padding:34px 48px;display:none;flex-direction:column;box-shadow:0 18px 50px rgba(60,40,10,.35);z-index:5}
+#detailPanel.on{display:flex}
+#detailPanel h2{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:44px;color:#1c1410}
+#detailPanel .dread{font-size:26px;color:#c0392b;font-weight:800;margin-top:4px}
+#detailPanel .dsec{font-size:24px;line-height:1.65;margin-top:20px;color:#3a2c1c}
+#detailPanel .dsec b{color:#2e6f8e}
+#detailClose{margin-top:auto;align-self:flex-end;background:#2e6f8e;color:#fff;border:none;border-radius:16px;padding:14px 48px;font-size:25px;font-weight:800;font-family:inherit;cursor:pointer}
+.selcols{display:flex;gap:22px;flex:1;min-height:0;margin-top:14px}
+.selcol{flex:1;display:flex;flex-direction:column;min-height:0}
+.selcol h2{font-size:26px;color:#3a2a18;margin-bottom:8px}
+.sellist{flex:1;overflow-y:auto;background:#fffdf6;border:3px solid #e3cf9f;border-radius:18px;padding:10px 16px}
+.sellist label{display:flex;align-items:center;gap:12px;font-size:23px;padding:7px 4px;cursor:pointer;border-bottom:1px solid #f0e2c4}
+.sellist input{width:26px;height:26px;accent-color:#c0392b;flex:0 0 auto}
+.sellist .rd{font-size:17px;color:#8a6d3b}
+.sellist .hard{font-size:15px;background:#8a6d3b;color:#fff;border-radius:8px;padding:1px 8px;font-weight:800}
+.setrow{display:flex;gap:12px;margin-top:12px;align-items:center}
+.setrow .mlabel{font-size:22px;font-weight:800;color:#6b543a;flex:0 0 210px}
+.setbtn{flex:1;background:#fffdf6;border:3px solid #e3cf9f;border-radius:16px;padding:15px 8px;font-size:23px;font-weight:800;font-family:inherit;cursor:pointer;color:#5a4630}
+.setbtn.sel{border-color:#2e6f8e;background:#e8f4f9;color:#1d4e63;box-shadow:0 0 0 4px rgba(46,111,142,.2)}
+button:focus-visible{outline:4px solid #2e6f8e;outline-offset:2px}
+.endwrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+.endwrap .big{font-size:52px;font-weight:800;color:#3a2a18}
+.endwrap .score{font-size:34px;font-weight:800;color:#c0392b}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+
+<!-- 表紙 -->
+<section class="screen on" id="scrHome">
+  <h1>ことわざ・四字熟語<span class="sub">フラッシュカード＆三択クイズ</span></h1>
+  <p class="lead">前半を見て、続きを当てよう。情景の絵がヒントです。</p>
+  <div class="rowlabel">あそび方</div>
+  <div class="btnrow" id="modeRow">
+    <button class="bigbtn" data-mode="flash">🃏 フラッシュカード<small>タップでヒント→答え</small></button>
+    <button class="bigbtn" data-mode="quiz">🎯 三択クイズ<small>続きを3つから選ぶ</small></button>
+  </div>
+  <div class="rowlabel">カテゴリ</div>
+  <div class="btnrow" id="catRow">
+    <button class="bigbtn" data-cat="kotowaza">ことわざ<small id="cntK"></small></button>
+    <button class="bigbtn" data-cat="yoji">四字熟語<small id="cntY"></small></button>
+    <button class="bigbtn" data-cat="both">両方<small id="cntB"></small></button>
+  </div>
+  <div class="startrow">
+    <button id="startBtn">はじめる</button>
+    <button class="subbtn" id="goSelect">☑ 語をえらぶ</button>
+    <button class="subbtn" id="goSettings">⚙ 設定</button>
+    <span class="countnote" id="homeCount"></span>
+  </div>
+</section>
+
+<!-- 語選択 -->
+<section class="screen" id="scrSelect">
+  <div class="topbar"><button class="topbtn" data-back>← もどる</button><span id="progress">語をえらぶ</span><span id="catLabel" class="selCount"></span></div>
+  <div class="btnrow" style="margin-top:14px">
+    <button class="setbtn" id="presetCommon">一般的だけ</button>
+    <button class="setbtn" id="presetAll">全部</button>
+    <button class="setbtn" id="presetNone">全部外す</button>
+  </div>
+  <div class="selcols">
+    <div class="selcol"><h2>ことわざ</h2><div class="sellist" id="listK"></div></div>
+    <div class="selcol"><h2>四字熟語</h2><div class="sellist" id="listY"></div></div>
+  </div>
+  <div class="btnrow2"><span class="countnote selCount"></span><button id="mainBtn" class="selStart">この選択ではじめる</button></div>
+</section>
+
+<!-- 設定 -->
+<section class="screen" id="scrSettings">
+  <div class="topbar"><button class="topbtn" data-back>← もどる</button><span id="progress">設定</span></div>
+  <div class="rowlabel">表示の順番（フラッシュカード）</div>
+  <div class="setrow" id="orderRow">
+    <button class="setbtn" data-order="hintFirst">前半＋ヒント→答え</button>
+    <button class="setbtn" data-order="step">前半→ヒント→答え</button>
+    <button class="setbtn" data-order="noHint">前半→答え</button>
+  </div>
+  <div class="rowlabel">順番</div>
+  <div class="setrow" id="shuffleRow">
+    <button class="setbtn" data-shuffle="0">そのまま</button>
+    <button class="setbtn" data-shuffle="1">シャッフル</button>
+  </div>
+  <div class="rowlabel">自動送り（フラッシュカード）</div>
+  <div class="setrow" id="autoRow">
+    <button class="setbtn" data-auto="0">なし</button>
+    <button class="setbtn" data-auto="3">3秒</button>
+    <button class="setbtn" data-auto="5">5秒</button>
+    <button class="setbtn" data-auto="8">8秒</button>
+  </div>
+  <div class="rowlabel">読み上げ（答えのとき）</div>
+  <div class="setrow" id="voiceRow">
+    <button class="setbtn" data-voice="1">🔊 あり</button>
+    <button class="setbtn" data-voice="0">🔇 なし</button>
+  </div>
+</section>
+
+<!-- カード -->
+<section class="screen" id="scrCard">
+  <div class="topbar">
+    <button class="topbtn" id="goHome">目次</button>
+    <span id="cardProgress"></span>
+    <button class="topbtn" id="voiceBtn" aria-label="読み上げ切替">🔊</button>
+    <span id="cardCat"></span>
+  </div>
+  <div id="bar"><div id="barfill"></div></div>
+  <div id="card">
+    <div id="sceneWrap"><img id="sceneImg" alt=""><div id="sceneText"></div></div>
+    <div id="phrase"></div>
+    <div id="answerArea">
+      <div id="verdict"></div>
+      <div id="reading"></div>
+      <div id="meaning"></div>
+      <div id="tapHint"></div>
+    </div>
+    <div id="choices"></div>
+  </div>
+  <div class="btnrow2">
+    <button class="navbtn" id="prevBtn">← 前へ</button>
+    <button class="navbtn" id="detailBtn">📖 詳細</button>
+    <button id="mainBtn2" style="margin-left:auto;background:#c0392b;color:#fff;border:none;border-radius:18px;padding:16px 64px;font-size:29px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 6px 16px rgba(150,40,25,.3)"></button>
+  </div>
+  <div id="detailPanel">
+    <h2 id="dTitle"></h2><div class="dread" id="dRead"></div>
+    <div class="dsec"><b>意味</b><br><span id="dMeaning"></span></div>
+    <div class="dsec"><b>由来</b><br><span id="dOrigin"></span></div>
+    <button id="detailClose">とじる</button>
+  </div>
+</section>
+
+<!-- 終了 -->
+<section class="screen" id="scrEnd">
+  <div class="endwrap">
+    <div class="big">おわり！</div>
+    <div class="score" id="endScore"></div>
+    <div class="btnrow" style="width:760px">
+      <button class="bigbtn" id="againBtn">もう一度</button>
+      <button class="bigbtn" id="endHomeBtn">目次へ</button>
+    </div>
+  </div>
+</section>
+
+</div></div>
+<script>
+const DATA = [{"id": "k01", "text": "猿も木から落ちる", "reading": "さるもきからおちる", "front": "猿も木から", "back": "落ちる", "meaning": "どんな名人でも失敗することがある", "origin": "由来は諸説ある。木登りの上手な猿でも落ちることがあるという身近な観察から生まれたとされる。", "scene": "木の枝から落ちそうな猿", "motif": "monkey", "common": true, "distractors": ["落ちない", "登る", "笑う"], "cat": "kotowaza"}, {"id": "k02", "text": "石の上にも三年", "reading": "いしのうえにもさんねん", "front": "石の上にも", "back": "三年", "meaning": "つらくても辛抱して続ければ、やがて報われる", "origin": "冷たい石の上でも三年座り続ければ温まるというたとえで、由来は諸説ある。", "scene": "石の上に座って待つ人", "motif": "stone", "common": true, "distractors": ["一年", "十年", "三日"], "cat": "kotowaza"}, {"id": "k03", "text": "七転び八起き", "reading": "ななころびやおき", "front": "七転び", "back": "八起き", "meaning": "何度失敗してもくじけずに立ち上がること", "origin": "何度転んでも起き上がる姿を数で表したもので、古くから使われてきた。", "scene": "転んでも立ち上がる人", "motif": "road", "common": true, "distractors": ["八転び", "七起き", "一休み"], "cat": "kotowaza"}, {"id": "k04", "text": "猫に小判", "reading": "ねこにこばん", "front": "猫に", "back": "小判", "meaning": "価値の分からない者に貴重なものを与えても無駄である", "origin": "小判の価値を知らない猫に与えても役に立たないというたとえで、由来は諸説ある。", "scene": "金貨を見つめる猫", "motif": "cat", "common": true, "distractors": ["真珠", "ごはん", "鈴"], "cat": "kotowaza"}, {"id": "k05", "text": "犬も歩けば棒に当たる", "reading": "いぬもあるけばぼうにあたる", "front": "犬も歩けば", "back": "棒に当たる", "meaning": "行動すれば思わぬ災難や幸運に出会うことがある", "origin": "歩き回る犬が棒で打たれる場面をたとえたもので、由来は諸説ある。悪い意味でも幸運の意味でも使われる。", "scene": "道を歩く犬と棒", "motif": "dog", "common": true, "distractors": ["骨に当たる", "人に会う", "家に帰る"], "cat": "kotowaza"}, {"id": "k06", "text": "塵も積もれば山となる", "reading": "ちりもつもればやまとなる", "front": "塵も積もれば", "back": "山となる", "meaning": "小さなものも積み重なれば大きなものになる", "origin": "わずかな塵でも集まれば山のようになるというたとえで、古くから伝えられてきた。", "scene": "小さな塵が積もって山になる様子", "motif": "mountain", "common": true, "distractors": ["川となる", "海となる", "消えてしまう"], "cat": "kotowaza"}, {"id": "k07", "text": "急がば回れ", "reading": "いそがばまわれ", "front": "急がば", "back": "回れ", "meaning": "急ぐときほど、危険な近道より安全な遠回りが結局早い", "origin": "琵琶湖を渡る近道より陸路の遠回りが安全だという話が背景にあるとされるが、諸説ある。", "scene": "湖を回って進む道", "motif": "road", "common": true, "distractors": ["走れ", "止まれ", "近道しろ"], "cat": "kotowaza"}, {"id": "k08", "text": "蛙の子は蛙", "reading": "かえるのこはかえる", "front": "蛙の子は", "back": "蛙", "meaning": "子は親に似るもので、親の性質や能力を受け継ぐ", "origin": "オタマジャクシがやがて蛙になることから、子が親に似るたとえになった。", "scene": "親蛙と子蛙", "motif": "frog", "common": true, "distractors": ["オタマジャクシ", "魚", "鳥"], "cat": "kotowaza"}, {"id": "k09", "text": "花より団子", "reading": "はなよりだんご", "front": "花より", "back": "団子", "meaning": "見た目の美しさより実用や実利を重んじること", "origin": "花見で花の美しさより食べ物の団子を喜ぶ様子をたとえたもので、由来は諸説ある。", "scene": "桜の花と団子", "motif": "flower", "common": true, "distractors": ["お茶", "お酒", "写真"], "cat": "kotowaza"}, {"id": "k10", "text": "棚からぼたもち", "reading": "たなからぼたもち", "front": "棚から", "back": "ぼたもち", "meaning": "思いがけない幸運が舞い込むこと", "origin": "棚の上からぼたもちが落ちてくるという、ありそうもない幸運のたとえで、由来は諸説ある。", "scene": "棚から落ちてくるぼたもち", "motif": "rice", "common": true, "distractors": ["お金", "本", "雨"], "cat": "kotowaza"}, {"id": "k11", "text": "鬼に金棒", "reading": "おににかなぼう", "front": "鬼に", "back": "金棒", "meaning": "強い者がさらに強い道具や味方を得て無敵になること", "origin": "力の強い鬼に鉄の棒を持たせる場面をたとえたもので、由来は諸説ある。", "scene": "金棒を持った鬼", "motif": "club", "common": true, "distractors": ["豆", "太鼓", "傘"], "cat": "kotowaza"}, {"id": "k12", "text": "泣き面に蜂", "reading": "なきつらにはち", "front": "泣き面に", "back": "蜂", "meaning": "不運な上にさらに不運が重なること", "origin": "泣いている顔を蜂に刺される場面をたとえたもので、由来は諸説ある。", "scene": "泣く顔に近づく蜂", "motif": "bee", "common": true, "distractors": ["雨", "涙", "蝶"], "cat": "kotowaza"}, {"id": "k13", "text": "雨降って地固まる", "reading": "あめふってじかたまる", "front": "雨降って", "back": "地固まる", "meaning": "もめごとの後は、かえって関係や基盤がしっかりする", "origin": "雨の後に地面が固く締まる自然の様子を人間関係にたとえたものである。", "scene": "雨上がりの固まった地面", "motif": "rain", "common": true, "distractors": ["地緩む", "川あふれる", "花咲く"], "cat": "kotowaza"}, {"id": "k14", "text": "嘘も方便", "reading": "うそもほうべん", "front": "嘘も", "back": "方便", "meaning": "場合によっては、相手のためにつく嘘も許される手段になる", "origin": "仏教で人を導くための工夫を意味する「方便」に由来する考え方が背景にある。", "scene": "相手を思いやる会話", "motif": "mirror", "common": true, "distractors": ["本当", "秘密", "約束"], "cat": "kotowaza"}, {"id": "k15", "text": "三人寄れば文殊の知恵", "reading": "さんにんよればもんじゅのちえ", "front": "三人寄れば", "back": "文殊の知恵", "meaning": "凡人でも集まって考えれば、優れた知恵が出る", "origin": "知恵の仏として知られる文殊菩薩にたとえたもので、由来は諸説ある。", "scene": "三人で相談する様子", "motif": "book", "common": true, "distractors": ["力持ち", "大きな声", "早い足"], "cat": "kotowaza"}, {"id": "k16", "text": "井の中の蛙大海を知らず", "reading": "いのなかのかわずたいかいをしらず", "front": "井の中の蛙", "back": "大海を知らず", "meaning": "狭い世界しか知らず、広い世界があることを知らない", "origin": "中国の古典『荘子』にある、井戸の中の蛙と海の亀の話がもとになっている。", "scene": "井戸の中の蛙と広い海", "motif": "frog", "common": true, "distractors": ["空を知らず", "山を知らず", "大海を泳ぐ"], "cat": "kotowaza"}, {"id": "k17", "text": "郷に入っては郷に従え", "reading": "ごうにいってはごうにしたがえ", "front": "郷に入っては", "back": "郷に従え", "meaning": "その土地に行ったら、その土地の習慣に従うべきだ", "origin": "中国の古典にみられる考え方で、土地ごとの風習を尊重することを説く。", "scene": "村の人々と一緒に過ごす旅人", "motif": "house", "common": true, "distractors": ["郷を変えろ", "家に帰れ", "言葉を教えろ"], "cat": "kotowaza"}, {"id": "k18", "text": "弘法も筆の誤り", "reading": "こうぼうもふでのあやまり", "front": "弘法も", "back": "筆の誤り", "meaning": "その道の名人でも、時には失敗することがある", "origin": "書の名人とされる弘法大師（空海）でも書き誤ることがあるというたとえで、具体的な逸話は諸説ある。", "scene": "筆を誤って書く名人", "motif": "brush", "common": true, "distractors": ["筆の名人", "字の上手", "墨の香り"], "cat": "kotowaza"}, {"id": "k19", "text": "転ばぬ先の杖", "reading": "ころばぬさきのつえ", "front": "転ばぬ先の", "back": "杖", "meaning": "失敗しないよう、あらかじめ用意や注意をしておくこと", "origin": "転ぶ前に杖を用意しておく場面をたとえたもので、由来は諸説ある。", "scene": "杖を持って歩く人", "motif": "cane", "common": true, "distractors": ["石", "靴", "傘"], "cat": "kotowaza"}, {"id": "k20", "text": "備えあれば憂いなし", "reading": "そなえあればうれいなし", "front": "備えあれば", "back": "憂いなし", "meaning": "前もって準備しておけば、心配なく対処できる", "origin": "中国の古典『書経』の「備えあれば患いなし」という考え方に由来するとされる。", "scene": "防災用品をそろえた棚", "motif": "bag", "common": true, "distractors": ["憂いあり", "備えなし", "慌てなし"], "cat": "kotowaza"}, {"id": "k21", "text": "失敗は成功のもと", "reading": "しっぱいはせいこうのもと", "front": "失敗は", "back": "成功のもと", "meaning": "失敗を反省して生かせば、成功につながる", "origin": "失敗を次の成功の材料とみる考え方を表したもので、特定の出典は定かではない。", "scene": "失敗から立ち上がって進む人", "motif": "road", "common": true, "distractors": ["失敗のもと", "終わりのもと", "後悔のもと"], "cat": "kotowaza"}, {"id": "k22", "text": "親の心子知らず", "reading": "おやのこころこしらず", "front": "親の心", "back": "子知らず", "meaning": "親の深い思いを、子はなかなか理解しない", "origin": "親と子の思いのずれを表したもので、由来は諸説ある。", "scene": "子を見守る親", "motif": "house", "common": true, "distractors": ["子知る", "親知らず", "誰も知らず"], "cat": "kotowaza"}, {"id": "k23", "text": "隣の芝生は青く見える", "reading": "となりのしばふはあおくみえる", "front": "隣の芝生は", "back": "青く見える", "meaning": "他人のものは、自分のものより良く見える", "origin": "英語の表現が日本語に取り入れられたものとされる。", "scene": "隣の家の青い芝生", "motif": "house", "common": true, "distractors": ["赤く見える", "枯れて見える", "広く見える"], "cat": "kotowaza"}, {"id": "k24", "text": "頭隠して尻隠さず", "reading": "あたまかくしてしりかくさず", "front": "頭隠して", "back": "尻隠さず", "meaning": "一部だけ隠して、全体が隠れているつもりになること", "origin": "追われた鳥が頭だけ草に隠す様子をたとえたものとされるが、由来は諸説ある。", "scene": "草に頭だけ隠した鳥", "motif": "bird", "common": true, "distractors": ["尻も隠す", "足隠さず", "羽隠さず"], "cat": "kotowaza"}, {"id": "k25", "text": "仏の顔も三度まで", "reading": "ほとけのかおもさんどまで", "front": "仏の顔も", "back": "三度まで", "meaning": "どんなに温厚な人でも、度重なる無礼には怒る", "origin": "慈悲深い仏でも三度までは我慢するというたとえで、由来は諸説ある。", "scene": "穏やかな仏の顔", "motif": "bell", "common": true, "distractors": ["一度まで", "十度まで", "いつまでも"], "cat": "kotowaza"}, {"id": "k26", "text": "論より証拠", "reading": "ろんよりしょうこ", "front": "論より", "back": "証拠", "meaning": "あれこれ議論するより、実際の証拠が確かである", "origin": "議論と証拠を比べて証拠の確かさを説くもので、由来は諸説ある。", "scene": "証拠の品物を示す様子", "motif": "book", "common": true, "distractors": ["言葉", "気持ち", "予想"], "cat": "kotowaza"}, {"id": "k27", "text": "百聞は一見にしかず", "reading": "ひゃくぶんはいっけんにしかず", "front": "百聞は", "back": "一見にしかず", "meaning": "何度も聞くより、一度自分の目で見るほうが確かである", "origin": "中国の古典『漢書』にみられる考え方に由来するとされる。", "scene": "自分の目で景色を見る人", "motif": "eye", "common": true, "distractors": ["一聞にしかず", "百見にしかず", "夢にしかず"], "cat": "kotowaza"}, {"id": "k28", "text": "習うより慣れよ", "reading": "ならうよりなれよ", "front": "習うより", "back": "慣れよ", "meaning": "教わるだけでなく、実際に繰り返して身につけることが大切だ", "origin": "実践の大切さを説いたもので、由来は諸説ある。", "scene": "繰り返し練習する様子", "motif": "drum", "common": true, "distractors": ["忘れよ", "休めよ", "見ておけ"], "cat": "kotowaza"}, {"id": "k29", "text": "早起きは三文の徳", "reading": "はやおきはさんもんのとく", "front": "早起きは", "back": "三文の徳", "meaning": "早起きをすると、少しでも得をすることがある", "origin": "三文は江戸時代の小銭で、わずかな得を表す。由来の細部は諸説ある。", "scene": "朝日と目覚める人", "motif": "sun", "common": true, "distractors": ["三文の損", "百文の徳", "眠りの徳"], "cat": "kotowaza"}, {"id": "k30", "text": "笑う門には福来る", "reading": "わらうかどにはふくきたる", "front": "笑う門には", "back": "福来る", "meaning": "笑顔の絶えない家には、自然と幸福が訪れる", "origin": "笑いのある家に福が来るという縁起のよい考え方で、由来は諸説ある。", "scene": "笑顔の家族と家", "motif": "house", "common": true, "distractors": ["福去る", "客来る", "雨来る"], "cat": "kotowaza"}, {"id": "k31", "text": "良薬は口に苦し", "reading": "りょうやくはくちににがし", "front": "良薬は", "back": "口に苦し", "meaning": "ためになる忠告は、聞くのがつらいことが多い", "origin": "中国の古典に、よい薬は苦いが病に効くというたとえがみられる。", "scene": "苦い薬を飲む様子", "motif": "tea", "common": true, "distractors": ["口に甘し", "目に痛し", "耳に優し"], "cat": "kotowaza"}, {"id": "k32", "text": "覆水盆に返らず", "reading": "ふくすいぼんにかえらず", "front": "覆水", "back": "盆に返らず", "meaning": "一度起きたことは、元に戻すことができない", "origin": "こぼれた水は盆に戻らないという中国の故事に由来するとされ、離縁した妻の話が伝えられる。", "scene": "こぼれた水と盆", "motif": "water", "common": true, "distractors": ["盆に返る", "川に流れる", "雲に返る"], "cat": "kotowaza"}, {"id": "k33", "text": "二兎を追う者は一兎をも得ず", "reading": "にとをおうものはいっとをもえず", "front": "二兎を追う者は", "back": "一兎をも得ず", "meaning": "二つのことを同時に狙うと、どちらも失敗する", "origin": "二羽の兎を追う猟師のたとえで、由来は諸説ある。", "scene": "二羽の兎を追う人", "motif": "rabbit", "common": true, "distractors": ["二兎を得る", "一兎を得る", "兎を逃がさない"], "cat": "kotowaza"}, {"id": "k34", "text": "渡る世間に鬼はない", "reading": "わたるせけんにおにはない", "front": "渡る世間に", "back": "鬼はない", "meaning": "世の中には、親切な人が必ずいるものだ", "origin": "世間を渡っていく中で、鬼のような冷たい人ばかりではないという考え方である。", "scene": "旅人を助ける人々", "motif": "bridge", "common": true, "distractors": ["鬼がいる", "神はない", "道はない"], "cat": "kotowaza"}, {"id": "k35", "text": "情けは人のためならず", "reading": "なさけはひとのためならず", "front": "情けは", "back": "人のためならず", "meaning": "人に親切にすることは、巡り巡って自分のためになる", "origin": "親切が自分に返ってくるという考え方で、「人のためではない」と誤解されやすい表現である。", "scene": "困った人を助ける様子", "motif": "hand", "common": true, "distractors": ["自分のためならず", "人のためだけ", "無駄になる"], "cat": "kotowaza"}, {"id": "k36", "text": "溺れる者は藁をも掴む", "reading": "おぼれるものはわらをもつかむ", "front": "溺れる者は", "back": "藁をも掴む", "meaning": "困り果てた人は、頼りにならないものにまですがる", "origin": "水に溺れた人が藁にすがる場面をたとえたもので、由来は諸説ある。", "scene": "水の中で藁を掴む手", "motif": "river", "common": true, "distractors": ["石を掴む", "船を掴む", "藁を離す"], "cat": "kotowaza"}, {"id": "k37", "text": "馬の耳に念仏", "reading": "うまのみみにねんぶつ", "front": "馬の耳に", "back": "念仏", "meaning": "いくら言い聞かせても、まったく効果がない", "origin": "念仏の意味が分からない馬に聞かせる場面をたとえたもので、由来は諸説ある。", "scene": "馬の耳のそばで唱える様子", "motif": "horse", "common": true, "distractors": ["歌", "鈴", "風"], "cat": "kotowaza"}, {"id": "k38", "text": "豚に真珠", "reading": "ぶたにしんじゅ", "front": "豚に", "back": "真珠", "meaning": "価値の分からない者に貴重なものを与えても無駄である", "origin": "新約聖書の「豚に真珠を投げるな」という言葉に由来するとされる。", "scene": "真珠を見つめる豚", "motif": "pig", "common": true, "distractors": ["小判", "ごはん", "花"], "cat": "kotowaza"}, {"id": "k39", "text": "帯に短し襷に長し", "reading": "おびにみじかしたすきにながし", "front": "帯に短し", "back": "襷に長し", "meaning": "中途半端で、どちらの用途にも役に立たない", "origin": "帯には短く襷には長い布をたとえたもので、由来は諸説ある。", "scene": "長さの合わない布", "motif": "cloth", "common": true, "distractors": ["襷に短し", "帯に長し", "襷にちょうどよい"], "cat": "kotowaza"}, {"id": "k40", "text": "骨折り損のくたびれ儲け", "reading": "ほねおりぞんのくたびれもうけ", "front": "骨折り損の", "back": "くたびれ儲け", "meaning": "苦労したのに何の得もなく、疲れだけが残ること", "origin": "骨折りと疲れを対比した表現で、由来は諸説ある。", "scene": "疲れて座り込む人", "motif": "stone", "common": true, "distractors": ["大儲け", "楽しい儲け", "くたびれ損"], "cat": "kotowaza"}, {"id": "k41", "text": "身から出た錆", "reading": "みからでたさび", "front": "身から出た", "back": "錆", "meaning": "自分の行いのせいで受ける災いは、自分に責任がある", "origin": "刀身から出た錆が刀を傷める様子をたとえたもので、由来は諸説ある。", "scene": "錆びた刀", "motif": "sword", "common": true, "distractors": ["汗", "涙", "影"], "cat": "kotowaza"}, {"id": "k42", "text": "泣く子と地頭には勝てない", "reading": "なくことじとうにはかてない", "front": "泣く子と地頭には", "back": "勝てない", "meaning": "理不尽な相手には、道理が通じず従うしかない", "origin": "地頭は鎌倉時代の役人で、権力者と泣く子には逆らえないという当時の世相を反映するとされる。", "scene": "泣く子と威張る役人", "motif": "house", "common": true, "distractors": ["勝てる", "負けない", "逃げられる"], "cat": "kotowaza"}, {"id": "k43", "text": "寝耳に水", "reading": "ねみみにみず", "front": "寝耳に", "back": "水", "meaning": "思いがけない知らせに驚くこと", "origin": "寝ている耳に水を入れられるような驚きをたとえたもので、由来は諸説ある。", "scene": "眠る人の耳と水滴", "motif": "water", "common": true, "distractors": ["風", "歌", "雨音"], "cat": "kotowaza"}, {"id": "k44", "text": "青天の霹靂", "reading": "せいてんのへきれき", "front": "青天の", "back": "霹靂", "meaning": "晴れた空に雷が落ちるような、思いがけない出来事", "origin": "中国の詩人陸游の詩にみられる表現に由来するとされる。", "scene": "晴れた空に落ちる雷", "motif": "lightning", "common": true, "distractors": ["夕立", "虹", "雲"], "cat": "kotowaza"}, {"id": "k45", "text": "一寸先は闇", "reading": "いっすんさきはやみ", "front": "一寸先は", "back": "闇", "meaning": "近い将来のことでも、どうなるか分からない", "origin": "一寸先が見えない暗闇をたとえたもので、由来は諸説ある。", "scene": "暗闇へ続く道", "motif": "road", "common": true, "distractors": ["光", "道", "朝"], "cat": "kotowaza"}, {"id": "k46", "text": "喉元過ぎれば熱さを忘れる", "reading": "のどもとすぎればあつさをわすれる", "front": "喉元過ぎれば", "back": "熱さを忘れる", "meaning": "苦しいことも過ぎてしまえば、その苦しさを忘れてしまう", "origin": "熱いものを飲み込んだ後の感覚をたとえたもので、由来は諸説ある。", "scene": "熱いお茶を飲む様子", "motif": "tea", "common": true, "distractors": ["熱さを思い出す", "味を忘れる", "喉を痛める"], "cat": "kotowaza"}, {"id": "k47", "text": "猫の手も借りたい", "reading": "ねこのてもかりたい", "front": "猫の手も", "back": "借りたい", "meaning": "とても忙しく、誰の助けでも欲しい", "origin": "役に立たない猫の手まで借りたいほどの忙しさを表し、由来は諸説ある。", "scene": "忙しく働く人と猫", "motif": "cat", "common": true, "distractors": ["借りたくない", "返したい", "握りたい"], "cat": "kotowaza"}, {"id": "k48", "text": "目から鱗が落ちる", "reading": "めからうろこがおちる", "front": "目から", "back": "鱗が落ちる", "meaning": "あることをきっかけに、急に物事がよく分かるようになる", "origin": "新約聖書で、目から鱗のようなものが落ちて見えるようになった話に由来するとされる。", "scene": "目から鱗が落ちる様子", "motif": "eye", "common": true, "distractors": ["涙が落ちる", "鱗が付く", "星が落ちる"], "cat": "kotowaza"}, {"id": "k49", "text": "腹が減っては戦ができぬ", "reading": "はらがへってはいくさができぬ", "front": "腹が減っては", "back": "戦ができぬ", "meaning": "空腹では十分に力を発揮できない", "origin": "戦の前に食事が必要だという実感から生まれた表現で、由来は諸説ある。", "scene": "ごはんを食べる武士", "motif": "rice", "common": true, "distractors": ["勉強ができぬ", "眠れぬ", "走れぬ"], "cat": "kotowaza"}, {"id": "k50", "text": "千里の道も一歩から", "reading": "せんりのみちもいっぽから", "front": "千里の道も", "back": "一歩から", "meaning": "大きな目標も、小さな一歩の積み重ねから始まる", "origin": "中国の古典『老子』の「千里の行も足下より始まる」という考え方に由来するとされる。", "scene": "遠くへ続く道と最初の一歩", "motif": "road", "common": true, "distractors": ["一歩で終わる", "走ることから", "千歩から"], "cat": "kotowaza"}, {"id": "k51", "text": "柳の下にいつも泥鰌はいない", "reading": "やなぎのしたにいつもどじょうはいない", "front": "柳の下にいつも", "back": "泥鰌はいない", "meaning": "一度うまくいった方法が、いつも成功するとは限らない", "origin": "柳の下で泥鰌を捕った成功に味をしめる場面をたとえたもので、由来は諸説ある。", "scene": "柳の木の下の川", "motif": "tree", "common": false, "distractors": ["蛙はいない", "魚がいる", "泥鰌がいる"], "cat": "kotowaza"}, {"id": "k52", "text": "船頭多くして船山に上る", "reading": "せんどうおおくしてふねやまにのぼる", "front": "船頭多くして", "back": "船山に上る", "meaning": "指図する人が多すぎると、物事がとんでもない方向へ進む", "origin": "船頭が多すぎて船が山に上ってしまうという誇張したたとえである。", "scene": "山へ向かう船", "motif": "boat", "common": false, "distractors": ["船海に出る", "船川を下る", "船港に着く"], "cat": "kotowaza"}, {"id": "k53", "text": "李下に冠を正さず", "reading": "りかにかんむりをたださず", "front": "李下に", "back": "冠を正さず", "meaning": "誤解を招くような行動は避けるべきだ", "origin": "中国の古い詩「君子行」に、李の木の下で冠を直すと実を盗むと疑われるという考え方がみられる。", "scene": "李の木の下に立つ人", "motif": "tree", "common": false, "distractors": ["冠を直す", "実を取る", "帽子をかぶる"], "cat": "kotowaza"}, {"id": "k54", "text": "藪をつついて蛇を出す", "reading": "やぶをつついてへびをだす", "front": "藪をつついて", "back": "蛇を出す", "meaning": "余計なことをして、かえって災いを招く", "origin": "藪を棒でつついて蛇を驚かせて出す場面をたとえたものである。", "scene": "藪から出てくる蛇", "motif": "snake", "common": false, "distractors": ["兎を出す", "鳥を出す", "蛇を眠らせる"], "cat": "kotowaza"}, {"id": "k55", "text": "暖簾に腕押し", "reading": "のれんにうでおし", "front": "暖簾に", "back": "腕押し", "meaning": "手応えがなく、やっても効果がないこと", "origin": "暖簾を腕で押しても手応えがない様子をたとえたものである。", "scene": "暖簾を押す腕", "motif": "cloth", "common": false, "distractors": ["腕相撲", "肩押し", "手押し"], "cat": "kotowaza"}, {"id": "k56", "text": "糠に釘", "reading": "ぬかにくぎ", "front": "糠に", "back": "釘", "meaning": "手応えがなく、働きかけても効果がないこと", "origin": "柔らかい糠に釘を打っても効かない様子をたとえたものである。", "scene": "糠に打たれた釘", "motif": "nail", "common": false, "distractors": ["針", "杭", "棒"], "cat": "kotowaza"}, {"id": "k57", "text": "豆腐にかすがい", "reading": "とうふにかすがい", "front": "豆腐に", "back": "かすがい", "meaning": "手応えがなく、効果が期待できないこと", "origin": "柔らかい豆腐に金属の留め具を打つ場面をたとえたものである。", "scene": "豆腐に刺さる留め具", "motif": "food", "common": false, "distractors": ["釘", "針", "箸"], "cat": "kotowaza"}, {"id": "k58", "text": "後の祭り", "reading": "あとのまつり", "front": "後の", "back": "祭り", "meaning": "時期を過ぎてしまい、もう取り返しがつかないこと", "origin": "祭りが終わった後に山車が来ても遅いという場面が背景にあるとされるが、諸説ある。", "scene": "終わった祭りの会場", "motif": "drum", "common": false, "distractors": ["祭りの前", "祭りの最中", "後の宴"], "cat": "kotowaza"}, {"id": "k59", "text": "高嶺の花", "reading": "たかねのはな", "front": "高嶺の", "back": "花", "meaning": "手が届かず、あこがれるだけのもの", "origin": "高い山の峰に咲く花は見るだけで手に取れないというたとえである。", "scene": "高い山に咲く花", "motif": "mountain", "common": false, "distractors": ["雲", "雪", "鳥"], "cat": "kotowaza"}, {"id": "k60", "text": "雀百まで踊り忘れず", "reading": "すずめひゃくまでおどりわすれず", "front": "雀百まで", "back": "踊り忘れず", "meaning": "幼い頃に身についた習慣は、年を取っても抜けない", "origin": "雀が跳ねる様子を踊りにたとえたもので、由来は諸説ある。", "scene": "跳ねる雀", "motif": "bird", "common": false, "distractors": ["歌忘れず", "踊り忘れる", "飛び忘れず"], "cat": "kotowaza"}, {"id": "k61", "text": "亀の甲より年の功", "reading": "かめのこうよりとしのこう", "front": "亀の甲より", "back": "年の功", "meaning": "年長者の経験は、長寿の亀の甲羅より価値がある", "origin": "長生きの象徴である亀と、年の経験を比べた表現である。", "scene": "長生きの亀と老人", "motif": "turtle", "common": false, "distractors": ["年の甲", "亀の功", "若さの力"], "cat": "kotowaza"}, {"id": "k62", "text": "虎穴に入らずんば虎子を得ず", "reading": "こけつにいらずんばこじをえず", "front": "虎穴に入らずんば", "back": "虎子を得ず", "meaning": "危険を冒さなければ、大きな成果は得られない", "origin": "中国の古典『後漢書』の班超の言葉に由来するとされる。", "scene": "虎の巣穴と子虎", "motif": "tiger", "common": false, "distractors": ["虎子を得る", "虎を得ず", "宝を得ず"], "cat": "kotowaza"}, {"id": "k63", "text": "漁夫の利", "reading": "ぎょふのり", "front": "漁夫の", "back": "利", "meaning": "争う二者の間で、第三者が利益を得ること", "origin": "中国の古典『戦国策』にある、シギとハマグリの争いを漁師が利用する話に由来する。", "scene": "貝と鳥を見つける漁師", "motif": "fish", "common": false, "distractors": ["得", "損", "網"], "cat": "kotowaza"}, {"id": "k64", "text": "釈迦に説法", "reading": "しゃかにせっぽう", "front": "釈迦に", "back": "説法", "meaning": "その道の専門家に、素人が教えるような無駄なこと", "origin": "仏教の開祖である釈迦に仏の教えを説く場面をたとえたものである。", "scene": "説法を聞く釈迦", "motif": "bell", "common": false, "distractors": ["念仏", "説教", "教え"], "cat": "kotowaza"}, {"id": "k65", "text": "灯台下暗し", "reading": "とうだいもとくらし", "front": "灯台", "back": "下暗し", "meaning": "身近なことは、かえって気づきにくい", "origin": "灯台の真下は光が届かず暗いという様子をたとえたもので、由来は諸説ある。", "scene": "灯台と暗い足元", "motif": "lighthouse", "common": false, "distractors": ["下明るし", "上暗し", "下遠し"], "cat": "kotowaza"}, {"id": "k66", "text": "木を見て森を見ず", "reading": "きをみてもりをみず", "front": "木を見て", "back": "森を見ず", "meaning": "細部にとらわれて、全体が見えていない", "origin": "一本の木だけ見て森全体を見ない場面をたとえたものである。", "scene": "一本の木と広い森", "motif": "tree", "common": false, "distractors": ["森を見る", "山を見ず", "木を切る"], "cat": "kotowaza"}, {"id": "k67", "text": "触らぬ神に祟りなし", "reading": "さわらぬかみにたたりなし", "front": "触らぬ神に", "back": "祟りなし", "meaning": "余計な関わりを持たなければ、災いを受けずに済む", "origin": "神に触れなければ祟られないという考え方をたとえたものである。", "scene": "静かな神社", "motif": "shrine", "common": false, "distractors": ["祟りあり", "恵みなし", "罰なし"], "cat": "kotowaza"}, {"id": "k68", "text": "悪事千里を走る", "reading": "あくじせんりをはしる", "front": "悪事", "back": "千里を走る", "meaning": "悪い行いのうわさは、遠くまで早く広まる", "origin": "中国の古典にみられる考え方で、悪いうわさの広まりの速さを表す。", "scene": "遠くへ広まるうわさ", "motif": "road", "common": false, "distractors": ["千里を歩く", "百里を走る", "千里を飛ぶ"], "cat": "kotowaza"}, {"id": "k69", "text": "壁に耳あり障子に目あり", "reading": "かべにみみありしょうじにめあり", "front": "壁に耳あり", "back": "障子に目あり", "meaning": "どこで誰が聞いたり見たりしているか分からないので、言動に注意すべきだ", "origin": "壁や障子の向こうに人がいるかもしれないという警戒を表したものである。", "scene": "壁と障子", "motif": "house", "common": false, "distractors": ["障子に耳あり", "壁に目あり", "窓に目あり"], "cat": "kotowaza"}, {"id": "k70", "text": "能ある鷹は爪を隠す", "reading": "のうあるたかはつめをかくす", "front": "能ある鷹は", "back": "爪を隠す", "meaning": "実力のある者は、それをむやみにひけらかさない", "origin": "狩りの上手な鷹が普段は爪を隠しているという観察が背景にあるとされる。", "scene": "爪を隠した鷹", "motif": "bird", "common": false, "distractors": ["爪を見せる", "羽を隠す", "嘴を隠す"], "cat": "kotowaza"}, {"id": "k71", "text": "雉も鳴かずば打たれまい", "reading": "きじもなかずばうたれまい", "front": "雉も鳴かずば", "back": "打たれまい", "meaning": "余計なことを言わなければ、災いを受けずに済んだのに", "origin": "鳴き声で居場所を知らせる雉が猟師に打たれる場面をたとえたものである。", "scene": "鳴く雉", "motif": "bird", "common": false, "distractors": ["打たれる", "逃げまい", "捕まるまい"], "cat": "kotowaza"}, {"id": "k72", "text": "出る杭は打たれる", "reading": "でるくいはうたれる", "front": "出る杭は", "back": "打たれる", "meaning": "目立つ者は、周りから非難や攻撃を受けやすい", "origin": "飛び出た杭が金づちで打たれる様子をたとえたものである。", "scene": "飛び出た杭と金づち", "motif": "nail", "common": false, "distractors": ["抜かれる", "伸びる", "守られる"], "cat": "kotowaza"}, {"id": "k73", "text": "寄らば大樹の陰", "reading": "よらばたいじゅのかげ", "front": "寄らば", "back": "大樹の陰", "meaning": "頼るなら、力のある大きな存在に頼るのがよい", "origin": "大きな木の陰が雨や日差しを防ぐ場面をたとえたものである。", "scene": "大きな木の陰", "motif": "tree", "common": false, "distractors": ["大樹の枝", "小樹の陰", "大山の陰"], "cat": "kotowaza"}, {"id": "k74", "text": "虎の威を借る狐", "reading": "とらのいをかるきつね", "front": "虎の威を借る", "back": "狐", "meaning": "力のある者の権威を借りて威張る小物", "origin": "中国の古典『戦国策』にある、虎の後ろを歩く狐の話に由来する。", "scene": "虎の後ろを歩く狐", "motif": "fox", "common": false, "distractors": ["狼", "兎", "狸"], "cat": "kotowaza"}, {"id": "k75", "text": "蛇の道は蛇", "reading": "じゃのみちはへび", "front": "蛇の道は", "back": "蛇", "meaning": "その道のことは、その道の専門家がよく知っている", "origin": "蛇の通る道は蛇が知っているというたとえで、由来は諸説ある。", "scene": "道を進む蛇", "motif": "snake", "common": false, "distractors": ["蛙", "虫", "鳥"], "cat": "kotowaza"}, {"id": "k76", "text": "二階から目薬", "reading": "にかいからめぐすり", "front": "二階から", "back": "目薬", "meaning": "遠回りで、効果がほとんど期待できないやり方", "origin": "二階から目薬をさそうとする無理な場面をたとえたものである。", "scene": "二階から落ちる目薬のしずく", "motif": "house", "common": false, "distractors": ["水", "薬", "手紙"], "cat": "kotowaza"}, {"id": "k77", "text": "仏作って魂入れず", "reading": "ほとけつくってたましいいれず", "front": "仏作って", "back": "魂入れず", "meaning": "形だけ整えて、肝心な中身が入っていない", "origin": "仏像を作っても魂を入れなければ意味がないという考え方をたとえたものである。", "scene": "仏像を作る職人", "motif": "castle", "common": false, "distractors": ["魂入れる", "目入れず", "心入れず"], "cat": "kotowaza"}, {"id": "k78", "text": "絵に描いた餅", "reading": "えにかいたもち", "front": "絵に描いた", "back": "餅", "meaning": "見た目は立派でも、実際には役に立たないもの", "origin": "絵の餅は食べられないというたとえで、由来は諸説ある。", "scene": "絵に描かれた餅", "motif": "rice", "common": false, "distractors": ["団子", "ごはん", "花"], "cat": "kotowaza"}, {"id": "k79", "text": "月とすっぽん", "reading": "つきとすっぽん", "front": "月と", "back": "すっぽん", "meaning": "二つのものが比べものにならないほど違うこと", "origin": "丸い形は似ていても月とすっぽんでは大違いだというたとえで、由来は諸説ある。", "scene": "月とすっぽん", "motif": "moon", "common": false, "distractors": ["亀", "星", "太陽"], "cat": "kotowaza"}, {"id": "k80", "text": "案ずるより産むが易し", "reading": "あんずるよりうむがやすし", "front": "案ずるより", "back": "産むが易し", "meaning": "心配するより、実際にやってみるほうが案外容易だ", "origin": "出産への不安と実際の経験を比べた表現で、由来は諸説ある。", "scene": "心配する人と赤ちゃん", "motif": "baby", "common": false, "distractors": ["産むが難し", "考えるが易し", "休むが易し"], "cat": "kotowaza"}, {"id": "y01", "text": "一石二鳥", "reading": "いっせきにちょう", "front": "一石", "back": "二鳥", "meaning": "一つの行為で二つの利益を得ること", "origin": "英語の慣用句「kill two birds with one stone」の訳語として広まったとされる。日本古来の故事ではない。", "scene": "一つの石で二羽の鳥", "motif": "stone", "common": true, "distractors": ["三鳥", "二兎", "一鳥"], "cat": "yoji"}, {"id": "y02", "text": "一期一会", "reading": "いちごいちえ", "front": "一期", "back": "一会", "meaning": "一生に一度きりの出会いを大切にすること", "origin": "茶道の心得で、山上宗二の『山上宗二記』などに茶会は一生に一度のものという考えが見え、井伊直弼が『茶湯一会集』で広めた。", "scene": "一度きりの茶会の出会い", "motif": "tea", "common": true, "distractors": ["一生", "二会"], "cat": "yoji"}, {"id": "y03", "text": "一心同体", "reading": "いっしんどうたい", "front": "一心", "back": "同体", "meaning": "心も体も一つであるように、強く結びついていること", "origin": "出典は特定できない。仏教語の「一心」と「同体」を組み合わせた表現とみられる。", "scene": "二人が心を一つにする", "motif": "heart", "common": true, "distractors": ["同心", "一体", "異体"], "cat": "yoji"}, {"id": "y04", "text": "一生懸命", "reading": "いっしょうけんめい", "front": "一生", "back": "懸命", "meaning": "命がけで、真剣に取り組むこと", "origin": "中世の武士が一つの所領を命がけで守った「一所懸命」が転じた言葉。", "scene": "命がけで走る姿", "motif": "fire", "common": true, "distractors": ["一所", "必死"], "cat": "yoji"}, {"id": "y05", "text": "以心伝心", "reading": "いしんでんしん", "front": "以心", "back": "伝心", "meaning": "言葉によらず、心から心へ通じ合うこと", "origin": "禅宗の言葉で、教えは文字によらず師から弟子へ心で伝えるとする考えによる。", "scene": "言葉なしに通じる心", "motif": "heart", "common": true, "distractors": ["同心", "伝言"], "cat": "yoji"}, {"id": "y06", "text": "意気投合", "reading": "いきとうごう", "front": "意気", "back": "投合", "meaning": "気持ちや考えがぴったり合って仲良くなること", "origin": "出典は特定できない。「意気」と、ぴたりと合う意の「投合」を組み合わせた表現。", "scene": "二人の気持ちがぴたりと合う", "motif": "hand", "common": true, "distractors": ["合体", "合意"], "cat": "yoji"}, {"id": "y07", "text": "四面楚歌", "reading": "しめんそか", "front": "四面", "back": "楚歌", "meaning": "周囲が敵ばかりで、孤立して助けがないこと", "origin": "『史記』項羽本紀。垓下で漢軍に囲まれた項羽が、四方から故郷・楚の歌を聞き、楚の民まで敵に降ったと思い絶望した。", "scene": "四方から聞こえる敵の歌", "motif": "bell", "common": true, "distractors": ["敵歌", "漢歌"], "cat": "yoji"}, {"id": "y08", "text": "馬耳東風", "reading": "ばじとうふう", "front": "馬耳", "back": "東風", "meaning": "人の意見や忠告を聞き流して気にしないこと", "origin": "李白の詩に「東風の馬耳を射るが如し」とある句による。馬の耳に春風が吹いても馬は気にしないことから。", "scene": "馬の耳を吹き抜ける風", "motif": "horse", "common": true, "distractors": ["西風", "春風"], "cat": "yoji"}, {"id": "y09", "text": "塞翁之馬", "reading": "さいおうのうま", "front": "塞翁", "back": "之馬", "meaning": "幸不幸は予測できず、入れ替わるものだということ", "origin": "『淮南子』人間訓。国境の翁の馬が逃げて名馬を連れ帰り、息子が落馬して兵役を免れるなど、禍福が次々入れ替わった。", "scene": "逃げて戻る国境の馬", "motif": "horse", "common": true, "distractors": ["之牛", "翁馬"], "cat": "yoji"}, {"id": "y10", "text": "温故知新", "reading": "おんこちしん", "front": "温故", "back": "知新", "meaning": "昔のことを学び直して、新しい知識や見方を得ること", "origin": "『論語』為政篇。「故きを温ねて新しきを知れば、以て師と為るべし」とある。", "scene": "古い本から新しい発見", "motif": "book", "common": true, "distractors": ["新知", "故知"], "cat": "yoji"}, {"id": "y11", "text": "切磋琢磨", "reading": "せっさたくま", "front": "切磋", "back": "琢磨", "meaning": "互いに励まし合い、学問や修養に努めること", "origin": "『詩経』衛風・淇奥。骨や角を切り磨き、玉や石を刻み磨くように修養する様子をたとえた。", "scene": "玉を磨き合う", "motif": "gem", "common": true, "distractors": ["琢玉", "研磨"], "cat": "yoji"}, {"id": "y12", "text": "自業自得", "reading": "じごうじとく", "front": "自業", "back": "自得", "meaning": "自分の行いの結果を自分で受けること", "origin": "仏教の考えで、自分の作った業（行い）の報いを自分が受けることをいう。", "scene": "自分に返ってくる行い", "motif": "mirror", "common": true, "distractors": ["自滅", "他得"], "cat": "yoji"}, {"id": "y13", "text": "因果応報", "reading": "いんがおうほう", "front": "因果", "back": "応報", "meaning": "善い行いには善い、悪い行いには悪い報いがあること", "origin": "仏教の因果の教えによる。原因（因）に応じて結果（果）が報いとして現れる。", "scene": "種をまいて実を刈る", "motif": "seed", "common": true, "distractors": ["果報", "報恩"], "cat": "yoji"}, {"id": "y14", "text": "弱肉強食", "reading": "じゃくにくきょうしょく", "front": "弱肉", "back": "強食", "meaning": "強い者が弱い者を倒して栄えること", "origin": "唐の韓愈の文に「弱の肉は強の食」とある表現に由来するとされ、近代に進化のたとえとして広まった。", "scene": "強い獣が弱い獣を襲う", "motif": "tiger", "common": true, "distractors": ["肉食", "共食"], "cat": "yoji"}, {"id": "y15", "text": "適者生存", "reading": "てきしゃせいぞん", "front": "適者", "back": "生存", "meaning": "環境に適した者が生き残ること", "origin": "進化論を説明するためにハーバート・スペンサーが作った「survival of the fittest」の訳語。", "scene": "環境に合った生き物が残る", "motif": "tree", "common": true, "distractors": ["適応", "共存"], "cat": "yoji"}, {"id": "y16", "text": "千載一遇", "reading": "せんざいいちぐう", "front": "千載", "back": "一遇", "meaning": "千年に一度ほどの、めったにないよい機会", "origin": "出典は特定できない。千年（千載）に一度出会うほどの機会という意味の表現。", "scene": "千年に一度の出会い", "motif": "star", "common": true, "distractors": ["千年", "一会"], "cat": "yoji"}, {"id": "y17", "text": "絶体絶命", "reading": "ぜったいぜつめい", "front": "絶体", "back": "絶命", "meaning": "逃げ場のない、どうにもならない危機", "origin": "陰陽道で凶とされた日「絶体日・絶命日」に由来するとの説があるが、諸説ある。", "scene": "逃げ場のない崖っぷち", "motif": "cliff", "common": true, "distractors": ["死命", "延命"], "cat": "yoji"}, {"id": "y18", "text": "危機一髪", "reading": "ききいっぱつ", "front": "危機", "back": "一髪", "meaning": "髪の毛一本ほどの差で危機に陥りそうな、きわどい場面", "origin": "中国の古典に「一髪を引いて千鈞を引く」など危うさを髪一本にたとえる表現があり、そこから生まれたとみられる。", "scene": "髪一本でつながる危機", "motif": "hair", "common": true, "distractors": ["髪毛", "一瞬"], "cat": "yoji"}, {"id": "y19", "text": "起死回生", "reading": "きしかいせい", "front": "起死", "back": "回生", "meaning": "絶望的な状況から一気に立て直すこと", "origin": "出典は特定できない。死にかけた者を生き返らせる意の漢語表現が転じたもの。", "scene": "倒れた者が立ち上がる", "motif": "sun", "common": true, "distractors": ["蘇生", "再生"], "cat": "yoji"}, {"id": "y20", "text": "大器晩成", "reading": "たいきばんせい", "front": "大器", "back": "晩成", "meaning": "大きな才能を持つ者は、遅く大成すること", "origin": "『老子』第41章に「大器は晩成す」とある。大きな器は仕上がるのに時間がかかるという教え。", "scene": "大きな器がゆっくり仕上がる", "motif": "vessel", "common": true, "distractors": ["大成", "早成"], "cat": "yoji"}, {"id": "y21", "text": "一挙両得", "reading": "いっきょりょうとく", "front": "一挙", "back": "両得", "meaning": "一つの行為で二つの利益を得ること", "origin": "中国の古典に「一挙して両得す」という表現が見える。一石二鳥と同じ意味。", "scene": "一度の動きで二つの得", "motif": "hand", "common": true, "distractors": ["両立", "両損"], "cat": "yoji"}, {"id": "y22", "text": "二束三文", "reading": "にそくさんもん", "front": "二束", "back": "三文", "meaning": "値段がとても安いこと、価値が低いこと", "origin": "江戸時代、二束で三文という安売りの値段表示から生まれたとされるが、何の品かは諸説ある。", "scene": "二束で三文の安売り", "motif": "coin", "common": true, "distractors": ["三束", "十文"], "cat": "yoji"}, {"id": "y23", "text": "三日坊主", "reading": "みっかぼうず", "front": "三日", "back": "坊主", "meaning": "長続きせず、すぐ飽きてやめてしまうこと", "origin": "出典は特定できない。出家しても三日で還俗するような人をたとえた日本の表現。", "scene": "三日でやめる修行", "motif": "bell", "common": true, "distractors": ["修行", "和尚"], "cat": "yoji"}, {"id": "y24", "text": "四苦八苦", "reading": "しくはっく", "front": "四苦", "back": "八苦", "meaning": "たいへん苦労すること", "origin": "仏教でいう生・老・病・死の四苦に、さらに四つの苦しみを加えた八苦から。", "scene": "苦しみに耐える姿", "motif": "rain", "common": true, "distractors": ["苦労", "苦行"], "cat": "yoji"}, {"id": "y25", "text": "五里霧中", "reading": "ごりむちゅう", "front": "五里", "back": "霧中", "meaning": "方針が立たず、どうしてよいか分からないこと", "origin": "『後漢書』張楷伝。張楷が五里四方に霧を起こす術を持ち、弟子が学ぼうとして道に迷った故事による。", "scene": "霧の中で道に迷う", "motif": "fog", "common": true, "distractors": ["迷路", "雲中"], "cat": "yoji"}, {"id": "y26", "text": "七転八起", "reading": "しちてんはっき", "front": "七転", "back": "八起", "meaning": "何度失敗してもくじけず立ち上がること", "origin": "「七転び八起き」という日本のことわざから。だるまの姿にもたとえられる。", "scene": "何度転んでも起き上がる", "motif": "doll", "common": true, "distractors": ["八転", "八倒"], "cat": "yoji"}, {"id": "y27", "text": "八方美人", "reading": "はっぽうびじん", "front": "八方", "back": "美人", "meaning": "誰にでも愛想よく振る舞い、敵を作らない人", "origin": "もとはどこから見ても美しい人を指し、転じて誰にでもよい顔をする人をいうようになった。", "scene": "四方八方に笑顔", "motif": "flower", "common": true, "distractors": ["美女", "佳人"], "cat": "yoji"}, {"id": "y28", "text": "九死一生", "reading": "きゅうしいっしょう", "front": "九死", "back": "一生", "meaning": "何度も死にそうな危険を切り抜けて助かること", "origin": "『楚辞』離騒に屈原が「九死すとも猶ほ未だ悔いず」と詠んだ句など、九死の表現が古くからある。", "scene": "危険を抜けて生き残る", "motif": "bridge", "common": true, "distractors": ["九命", "一命"], "cat": "yoji"}, {"id": "y29", "text": "十人十色", "reading": "じゅうにんといろ", "front": "十人", "back": "十色", "meaning": "好みや考えは人それぞれ違うこと", "origin": "出典は特定できない。十人いれば十通りの色（個性）があるという日本の表現。", "scene": "十人十通りの色", "motif": "rainbow", "common": true, "distractors": ["多色", "一色"], "cat": "yoji"}, {"id": "y30", "text": "百発百中", "reading": "ひゃっぱつひゃくちゅう", "front": "百発", "back": "百中", "meaning": "狙いが必ず当たること、予想が必ず当たること", "origin": "『史記』周本紀などに、名射手・養由基が百歩離れた柳の葉を百発百中で射た故事が見える。", "scene": "矢が必ず的に当たる", "motif": "arrow", "common": true, "distractors": ["的中", "命中"], "cat": "yoji"}, {"id": "y31", "text": "千差万別", "reading": "せんさばんべつ", "front": "千差", "back": "万別", "meaning": "さまざまに違いがあること", "origin": "出典は特定できない。千の差、万の別があるという漢語表現。", "scene": "色とりどりの違い", "motif": "leaf", "common": true, "distractors": ["万差", "差別"], "cat": "yoji"}, {"id": "y32", "text": "一刀両断", "reading": "いっとうりょうだん", "front": "一刀", "back": "両断", "meaning": "物事をきっぱり決断すること", "origin": "中国の禅書や朱子の語録などに「一刀両断」の表現が見える。一太刀で真っ二つに切る意から。", "scene": "一太刀で真っ二つ", "motif": "sword", "common": true, "distractors": ["両刀", "切断"], "cat": "yoji"}, {"id": "y33", "text": "単刀直入", "reading": "たんとうちょくにゅう", "front": "単刀", "back": "直入", "meaning": "前置きなしに、すぐに本題に入ること", "origin": "禅語で『景徳伝灯録』などに見える。一本の刀で敵陣に切り込む意から転じた。", "scene": "まっすぐ本題へ切り込む", "motif": "sword", "common": true, "distractors": ["直言", "直進"], "cat": "yoji"}, {"id": "y34", "text": "電光石火", "reading": "でんこうせっか", "front": "電光", "back": "石火", "meaning": "動きが稲妻や火花のように非常に速いこと", "origin": "仏教経典などに、稲妻の光と石を打つ火花のはかなさ・速さをたとえる表現が見える。", "scene": "稲妻と火花の速さ", "motif": "lightning", "common": true, "distractors": ["火花", "雷鳴"], "cat": "yoji"}, {"id": "y35", "text": "風林火山", "reading": "ふうりんかざん", "front": "風林", "back": "火山", "meaning": "戦いにおける四つの心構え", "origin": "『孫子』軍争篇の「疾きこと風の如く、徐かなること林の如く、侵掠すること火の如く、動かざること山の如し」を武田信玄が旗印にした。", "scene": "風と林と火と山", "motif": "mountain", "common": true, "distractors": ["山林", "林山"], "cat": "yoji"}, {"id": "y36", "text": "花鳥風月", "reading": "かちょうふうげつ", "front": "花鳥", "back": "風月", "meaning": "自然の美しい景色や風物", "origin": "出典は特定できない。花・鳥・風・月という自然の美を並べた日本の表現。", "scene": "花と鳥と風と月", "motif": "flower", "common": true, "distractors": ["風花", "雪月"], "cat": "yoji"}, {"id": "y37", "text": "春夏秋冬", "reading": "しゅんかしゅうとう", "front": "春夏", "back": "秋冬", "meaning": "一年の四季", "origin": "四季の順を並べた言葉で、出典は特定できない。", "scene": "巡る四つの季節", "motif": "sun", "common": true, "distractors": ["冬夏", "夏冬"], "cat": "yoji"}, {"id": "y38", "text": "喜怒哀楽", "reading": "きどあいらく", "front": "喜怒", "back": "哀楽", "meaning": "喜び・怒り・悲しみ・楽しみという人の感情", "origin": "『中庸』に「喜怒哀楽の未だ発せざる、之を中と謂う」とある。", "scene": "四つの表情", "motif": "mask", "common": true, "distractors": ["哀愁", "怒哀"], "cat": "yoji"}, {"id": "y39", "text": "試行錯誤", "reading": "しこうさくご", "front": "試行", "back": "錯誤", "meaning": "試しては失敗し、繰り返しながら正解に近づくこと", "origin": "英語の「trial and error」の訳語で、心理学者のソーンダイクの学習研究などで広まった。", "scene": "試して直して繰り返す", "motif": "key", "common": true, "distractors": ["錯覚", "試作"], "cat": "yoji"}, {"id": "y40", "text": "右往左往", "reading": "うおうさおう", "front": "右往", "back": "左往", "meaning": "慌ててあちこち動き回ること", "origin": "出典は特定できない。右へ左へ行ったり来たりする様子を表す表現。", "scene": "慌てて右へ左へ", "motif": "road", "common": true, "distractors": ["往復", "往来"], "cat": "yoji"}, {"id": "y41", "text": "自由自在", "reading": "じゆうじざい", "front": "自由", "back": "自在", "meaning": "思いのままに、制限なくできること", "origin": "仏教で「自由」は煩悩から離れた境地を指し、そこから思いのままという意になった。", "scene": "思いのままに飛ぶ鳥", "motif": "bird", "common": true, "distractors": ["自適", "自立"], "cat": "yoji"}, {"id": "y42", "text": "無我夢中", "reading": "むがむちゅう", "front": "無我", "back": "夢中", "meaning": "我を忘れて一つのことに没頭すること", "origin": "出典は特定できない。「無我」と「夢中」を組み合わせた日本の表現。", "scene": "我を忘れて没頭する", "motif": "fire", "common": true, "distractors": ["夢想", "熱中"], "cat": "yoji"}, {"id": "y43", "text": "一心不乱", "reading": "いっしんふらん", "front": "一心", "back": "不乱", "meaning": "心を一つに集中して、乱れないこと", "origin": "『阿弥陀経』に「一心不乱」の語が見える。念仏に心を集中する修行の言葉。", "scene": "心を一点に集める", "motif": "candle", "common": true, "distractors": ["不変", "不動"], "cat": "yoji"}, {"id": "y44", "text": "心機一転", "reading": "しんきいってん", "front": "心機", "back": "一転", "meaning": "気持ちを切り替えて、新たに始めること", "origin": "出典は特定できない。心の働き（心機）が一度に転じる意の表現。", "scene": "気持ちを切り替える", "motif": "wind", "common": true, "distractors": ["一新", "転機"], "cat": "yoji"}, {"id": "y45", "text": "不言実行", "reading": "ふげんじっこう", "front": "不言", "back": "実行", "meaning": "あれこれ言わずに、黙って実行すること", "origin": "出典は特定できない。言葉より実行を重んじる日本の表現。", "scene": "黙ってやり遂げる", "motif": "hammer", "common": true, "distractors": ["実践", "有言"], "cat": "yoji"}, {"id": "y46", "text": "言行一致", "reading": "げんこういっち", "front": "言行", "back": "一致", "meaning": "言葉と行動が一致していること", "origin": "出典は特定できない。『論語』など言葉と行いの一致を説く教えの流れをくむ表現。", "scene": "言葉と行動がそろう", "motif": "mirror", "common": true, "distractors": ["合致", "言動"], "cat": "yoji"}, {"id": "y47", "text": "一目瞭然", "reading": "いちもくりょうぜん", "front": "一目", "back": "瞭然", "meaning": "一目見ただけで、はっきり分かること", "origin": "出典は特定できない。一目で明らか（瞭然）という漢語表現。", "scene": "一目ではっきり分かる", "motif": "eye", "common": true, "distractors": ["明白", "明瞭"], "cat": "yoji"}, {"id": "y48", "text": "前代未聞", "reading": "ぜんだいみもん", "front": "前代", "back": "未聞", "meaning": "今まで聞いたことがないほど珍しいこと", "origin": "出典は特定できない。前の時代にも聞いたことがないという意の表現。", "scene": "聞いたことのない出来事", "motif": "bell", "common": true, "distractors": ["未知", "未見"], "cat": "yoji"}, {"id": "y49", "text": "空前絶後", "reading": "くうぜんぜつご", "front": "空前", "back": "絶後", "meaning": "過去にも未来にも例がないほど珍しいこと", "origin": "出典は特定できない。前が空しく後が絶える、つまり前後に例がない意。", "scene": "前後に例のない記録", "motif": "star", "common": true, "distractors": ["前絶", "前後"], "cat": "yoji"}, {"id": "y50", "text": "唯一無二", "reading": "ゆいいつむに", "front": "唯一", "back": "無二", "meaning": "ただ一つだけで、他に二つとないこと", "origin": "仏教経典『法華経』などに「唯一無二」の表現が見える。", "scene": "ただ一つの宝物", "motif": "gem", "common": true, "distractors": ["無双", "無三"], "cat": "yoji"}, {"id": "y51", "text": "画竜点睛", "reading": "がりょうてんせい", "front": "画竜", "back": "点睛", "meaning": "物事を完成させる最後の大切な仕上げ", "origin": "『歴代名画記』。画家・張僧繇が金陵の安楽寺に竜を描き、最後に瞳を入れると竜が天に昇ったという故事。", "scene": "竜の目に瞳を入れる", "motif": "dragon", "common": false, "distractors": ["眼睛", "点眼"], "cat": "yoji"}, {"id": "y52", "text": "画蛇添足", "reading": "がだてんそく", "front": "画蛇", "back": "添足", "meaning": "余計なことをして、かえって失敗すること", "origin": "『戦国策』斉策。蛇を早く描く競争で勝った者が余分に足を描き、酒を失った故事。いわゆる蛇足。", "scene": "蛇に余分な足を描く", "motif": "snake", "common": false, "distractors": ["足跡", "添手"], "cat": "yoji"}, {"id": "y53", "text": "漁夫之利", "reading": "ぎょふのり", "front": "漁夫", "back": "之利", "meaning": "二者が争う間に、第三者が利益を得ること", "origin": "『戦国策』燕策。シギとハマグリが争い、どちらも動けなくなったところを漁夫に両方捕らえられた故事。", "scene": "争う二匹を捕る漁夫", "motif": "fish", "common": false, "distractors": ["之魚", "漁利"], "cat": "yoji"}, {"id": "y54", "text": "臥薪嘗胆", "reading": "がしんしょうたん", "front": "臥薪", "back": "嘗胆", "meaning": "目的のために苦労に耐え、努力を続けること", "origin": "『史記』越王句践世家。呉王夫差が薪の上に寝て父の仇を忘れず、越王句践が胆を嘗めて敗北の屈辱を忘れなかった二つの故事を合わせた言葉。", "scene": "薪に寝て胆を嘗める", "motif": "fire", "common": false, "distractors": ["胆力", "嘗薪"], "cat": "yoji"}, {"id": "y55", "text": "朝三暮四", "reading": "ちょうさんぼし", "front": "朝三", "back": "暮四", "meaning": "目先の違いにとらわれ、結局同じなのに気づかないこと。転じて考えが変わりやすいこと", "origin": "『荘子』斉物論。猿飼いが橡の実を朝三つ夕四つと言うと猿が怒り、朝四つ夕三つに変えると喜んだ故事。", "scene": "朝三つ夕四つの橡の実", "motif": "monkey", "common": false, "distractors": ["暮朝", "暮三"], "cat": "yoji"}, {"id": "y56", "text": "守株待兎", "reading": "しゅしゅたいと", "front": "守株", "back": "待兎", "meaning": "古いやり方にこだわり、偶然の幸運を待ち続けること", "origin": "『韓非子』五蠹篇。切り株にぶつかって死んだ兎を拾った農夫が、畑仕事をやめて株のそばで待ち続けた故事。", "scene": "切り株のそばで兎を待つ", "motif": "rabbit", "common": false, "distractors": ["待人", "待馬"], "cat": "yoji"}, {"id": "y57", "text": "井底之蛙", "reading": "せいていのあ", "front": "井底", "back": "之蛙", "meaning": "狭い世界しか知らず、広い世間を知らないこと", "origin": "『荘子』秋水篇。井戸の底の蛙が海の亀に自分の住処を自慢し、海の広さを知らされて驚いた故事。", "scene": "井戸の底から空を見る蛙", "motif": "frog", "common": false, "distractors": ["之亀", "井蛙"], "cat": "yoji"}, {"id": "y58", "text": "呉越同舟", "reading": "ごえつどうしゅう", "front": "呉越", "back": "同舟", "meaning": "仲の悪い者同士が、同じ場所や状況にいること", "origin": "『孫子』九地篇。敵対する呉と越の人が同じ舟に乗り、嵐に遭えば互いに助け合うというたとえ。", "scene": "敵同士が同じ舟に乗る", "motif": "boat", "common": false, "distractors": ["同乗", "同船"], "cat": "yoji"}, {"id": "y59", "text": "背水之陣", "reading": "はいすいのじん", "front": "背水", "back": "之陣", "meaning": "後がない覚悟で、決死の戦いに臨むこと", "origin": "『史記』淮陰侯列伝。韓信が井陘の戦いで川を背に陣を敷き、兵に死にものぐるいで戦わせて勝った故事。", "scene": "川を背に陣を敷く", "motif": "river", "common": false, "distractors": ["之水", "背陣"], "cat": "yoji"}, {"id": "y60", "text": "破釜沈舟", "reading": "はふちんしゅう", "front": "破釜", "back": "沈舟", "meaning": "退路を断って、決死の覚悟で事に当たること", "origin": "『史記』項羽本紀。項羽が鉅鹿の戦いで釜を壊し舟を沈め、三日分の食料だけ持って決戦に臨んだ故事。", "scene": "釜を壊し舟を沈める", "motif": "boat", "common": false, "distractors": ["沈没", "沈釜"], "cat": "yoji"}, {"id": "y61", "text": "完璧帰趙", "reading": "かんぺききちょう", "front": "完璧", "back": "帰趙", "meaning": "借りた物を無事に返すこと。完璧の語源", "origin": "『史記』藺相如伝。趙の名玉「和氏の璧」を秦に渡す交渉で、藺相如が玉を傷つけず無事に趙へ持ち帰った故事。", "scene": "名玉を無事に持ち帰る", "motif": "gem", "common": false, "distractors": ["帰還", "帰秦"], "cat": "yoji"}, {"id": "y62", "text": "鶏口牛後", "reading": "けいこうぎゅうご", "front": "鶏口", "back": "牛後", "meaning": "大きな集団の末席より、小さな集団の長になる方がよいこと", "origin": "『戦国策』韓策。蘇秦が韓王に「鶏の口となるとも牛の後となるなかれ」と説いた言葉。", "scene": "鶏の口と牛の尻", "motif": "chicken", "common": false, "distractors": ["牛尾", "牛口"], "cat": "yoji"}, {"id": "y63", "text": "虎視眈眈", "reading": "こしたんたん", "front": "虎視", "back": "眈眈", "meaning": "機会をうかがって、じっと狙っていること", "origin": "『易経』頤の卦に「虎視眈眈」とある。虎が獲物をじっと見つめる様子から。", "scene": "虎が獲物をじっと見る", "motif": "tiger", "common": false, "distractors": ["虎眼", "耽耽"], "cat": "yoji"}, {"id": "y64", "text": "竜頭蛇尾", "reading": "りゅうとうだび", "front": "竜頭", "back": "蛇尾", "meaning": "初めは勢いがよいが、終わりは振るわないこと", "origin": "禅書に竜の頭と蛇の尾のたとえが見えるとされるが、出典は諸説ある。", "scene": "竜の頭に蛇の尾", "motif": "dragon", "common": false, "distractors": ["竜尾", "蛇頭"], "cat": "yoji"}, {"id": "y65", "text": "対牛弾琴", "reading": "たいぎゅうだんきん", "front": "対牛", "back": "弾琴", "meaning": "相手の理解を考えずに、立派な話をしても無駄なこと", "origin": "『弘明集』など。公明儀が牛に向かって琴を弾いても牛は草を食べ続けたという故事。", "scene": "牛の前で琴を弾く", "motif": "cow", "common": false, "distractors": ["琴線", "弾笛"], "cat": "yoji"}, {"id": "y66", "text": "杞人憂天", "reading": "きじんゆうてん", "front": "杞人", "back": "憂天", "meaning": "取り越し苦労をすること", "origin": "『列子』天瑞篇。杞の国の人が天が崩れ落ちるのではないかと心配して眠れなくなった故事。いわゆる杞憂。", "scene": "天が落ちると心配する", "motif": "cloud", "common": false, "distractors": ["憂慮", "憂地"], "cat": "yoji"}, {"id": "y67", "text": "愚公移山", "reading": "ぐこういざん", "front": "愚公", "back": "移山", "meaning": "根気よく努力すれば、大きなことも成し遂げられること", "origin": "『列子』湯問篇。愚公という老人が子孫とともに、家の前の二つの山を少しずつ運び去ろうとした故事。", "scene": "山を少しずつ運ぶ老人", "motif": "mountain", "common": false, "distractors": ["移転", "移海"], "cat": "yoji"}, {"id": "y68", "text": "螳螂之斧", "reading": "とうろうのおの", "front": "螳螂", "back": "之斧", "meaning": "弱い者が自分の力をわきまえず、強い者に立ち向かうこと", "origin": "『荘子』人間世篇。カマキリが車輪の前に立ちはだかり、前足を振り上げて止めようとしたたとえ。", "scene": "車輪に立ち向かうカマキリ", "motif": "wheel", "common": false, "distractors": ["之鎌", "螳斧"], "cat": "yoji"}, {"id": "y69", "text": "捲土重来", "reading": "けんどちょうらい", "front": "捲土", "back": "重来", "meaning": "一度敗れた者が、勢いを盛り返して再びやって来ること", "origin": "杜牧の詩「題烏江亭」に、項羽が江東へ渡れば「捲土重来未だ知るべからず」と詠んだ句による。", "scene": "土煙を巻いて戻って来る", "motif": "wind", "common": false, "distractors": ["重出", "再来"], "cat": "yoji"}, {"id": "y70", "text": "優勝劣敗", "reading": "ゆうしょうれっぱい", "front": "優勝", "back": "劣敗", "meaning": "優れた者が勝ち、劣った者が負けること", "origin": "進化論の「自然淘汰」を表す言葉として明治期に広まった。適者生存と対をなす表現。", "scene": "勝者と敗者が分かれる", "motif": "trophy", "common": false, "distractors": ["劣勢", "優敗"], "cat": "yoji"}, {"id": "y71", "text": "六根清浄", "reading": "ろっこんしょうじょう", "front": "六根", "back": "清浄", "meaning": "眼・耳・鼻・舌・身・意の六つの感覚が清らかなこと", "origin": "仏教の言葉で『法華経』などに見える。富士登山の掛け声としても知られる。", "scene": "六つの感覚が澄み渡る", "motif": "mountain", "common": false, "distractors": ["清水", "清心"], "cat": "yoji"}, {"id": "y72", "text": "万里一空", "reading": "ばんりいっくう", "front": "万里", "back": "一空", "meaning": "心を一つに定め、迷わず進むこと。世界は一つにつながっていること", "origin": "宮本武蔵の書画に残る言葉とされる。解釈には諸説ある。", "scene": "万里に広がる一つの空", "motif": "sky", "common": false, "distractors": ["一天", "一色"], "cat": "yoji"}, {"id": "y73", "text": "明鏡止水", "reading": "めいきょうしすい", "front": "明鏡", "back": "止水", "meaning": "心に曇りがなく、澄み切っていること", "origin": "『荘子』徳充符篇。人は流れる水ではなく、静止した水に姿を映すというたとえから。", "scene": "曇りのない鏡と静かな水", "motif": "mirror", "common": false, "distractors": ["鏡面", "流水"], "cat": "yoji"}, {"id": "y74", "text": "縦横無尽", "reading": "じゅうおうむじん", "front": "縦横", "back": "無尽", "meaning": "思いのままに、自由自在に振る舞うこと", "origin": "禅語に由来するとされるが、出典は特定できない。縦にも横にも限りがない意。", "scene": "縦横に自由に駆ける", "motif": "wind", "common": false, "distractors": ["無双", "無限"], "cat": "yoji"}, {"id": "y75", "text": "天真爛漫", "reading": "てんしんらんまん", "front": "天真", "back": "爛漫", "meaning": "飾り気がなく、無邪気なこと", "origin": "出典は特定できない。生まれつきの純真さ（天真）があふれる（爛漫）意の表現。", "scene": "無邪気に笑う子ども", "motif": "flower", "common": false, "distractors": ["真心", "爛熟"], "cat": "yoji"}, {"id": "y76", "text": "和気藹藹", "reading": "わきあいあい", "front": "和気", "back": "藹藹", "meaning": "穏やかで和やかな雰囲気が満ちていること", "origin": "出典は特定できない。和やかな気（和気）が盛んに満ちる様子を表す。", "scene": "和やかな空気に包まれる", "motif": "sun", "common": false, "distractors": ["和風", "和合"], "cat": "yoji"}, {"id": "y77", "text": "泰然自若", "reading": "たいぜんじじゃく", "front": "泰然", "back": "自若", "meaning": "落ち着いて、少しも動じないこと", "origin": "出典は特定できない。泰然として自若、つまりゆったり落ち着いた様子を表す。", "scene": "嵐の中でも落ち着く", "motif": "rock", "common": false, "distractors": ["泰平", "自在"], "cat": "yoji"}, {"id": "y78", "text": "悠々自適", "reading": "ゆうゆうじてき", "front": "悠々", "back": "自適", "meaning": "俗事を離れ、のんびりと自分の生活を楽しむこと", "origin": "出典は特定できない。陶淵明のような隠遁生活の理想を表す表現として使われる。", "scene": "のんびり釣りをする", "motif": "river", "common": false, "distractors": ["悠然", "自得"], "cat": "yoji"}, {"id": "y79", "text": "疑心暗鬼", "reading": "ぎしんあんき", "front": "疑心", "back": "暗鬼", "meaning": "疑いの心があると、何でもないものまで恐ろしく見えること", "origin": "『列子』説符篇。斧をなくした男が隣の子を疑い、歩き方まで盗んだ者のように見えたが、斧が見つかると何とも思わなくなった故事。", "scene": "疑いが鬼を生む", "motif": "ghost", "common": false, "distractors": ["心配", "暗雲"], "cat": "yoji"}, {"id": "y80", "text": "一刻千金", "reading": "いっこくせんきん", "front": "一刻", "back": "千金", "meaning": "わずかな時間にも大きな価値があること", "origin": "蘇軾の詩「春夜」に「春宵一刻値千金」とある句による。春の夜のひとときは千金に値するという意。", "scene": "千金に値するひととき", "motif": "clock", "common": false, "distractors": ["千円", "万金"], "cat": "yoji"}];
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const LS_SEL='kotowaza-yoji-selection-v1', LS_SET='kotowaza-yoji-settings-v1';
+let settings={mode:'flash',cat:'both',order:'step',shuffle:1,auto:0,voice:1};
+try{Object.assign(settings,JSON.parse(localStorage.getItem(LS_SET)||'{}'))}catch(e){}
+let selected=new Set();
+try{const s=JSON.parse(localStorage.getItem(LS_SEL)||'null'); if(Array.isArray(s)) selected=new Set(s);}catch(e){}
+if(!selected.size) DATA.forEach(d=>{if(d.common)selected.add(d.id)});
+function saveSel(){localStorage.setItem(LS_SEL,JSON.stringify([...selected]))}
+function saveSet(){localStorage.setItem(LS_SET,JSON.stringify(settings))}
+function show(id){$$('.screen').forEach(s=>s.classList.toggle('on',s.id===id))}
+function pool(){return DATA.filter(d=>selected.has(d.id)&&(settings.cat==='both'||d.cat===settings.cat))}
+function refreshHome(){
+  $$('#modeRow .bigbtn').forEach(b=>b.classList.toggle('sel',b.dataset.mode===settings.mode));
+  $$('#catRow .bigbtn').forEach(b=>b.classList.toggle('sel',b.dataset.cat===settings.cat));
+  const k=DATA.filter(d=>d.cat==='kotowaza'&&selected.has(d.id)).length;
+  const y=DATA.filter(d=>d.cat==='yoji'&&selected.has(d.id)).length;
+  $('#cntK').textContent=k+'語';$('#cntY').textContent=y+'語';$('#cntB').textContent=(k+y)+'語';
+  const n=pool().length;
+  $('#homeCount').textContent=n?('選んだ語 '+n+'語'):'語が選ばれていません';
+  $('#startBtn').disabled=!n;
+}
+$$('#modeRow .bigbtn').forEach(b=>b.onclick=()=>{settings.mode=b.dataset.mode;saveSet();refreshHome()});
+$$('#catRow .bigbtn').forEach(b=>b.onclick=()=>{settings.cat=b.dataset.cat;saveSet();refreshHome()});
+$('#goSelect').onclick=()=>{buildSelect();show('scrSelect')};
+$('#goSettings').onclick=()=>{refreshSettings();show('scrSettings')};
+$$('[data-back]').forEach(b=>b.onclick=()=>{refreshHome();show('scrHome')});
+/* 語選択 */
+function buildSelect(){
+  const mk=(cat,el)=>{el.innerHTML='';DATA.filter(d=>d.cat===cat).forEach(d=>{
+    const l=document.createElement('label');
+    l.innerHTML='<input type="checkbox" '+(selected.has(d.id)?'checked':'')+'><span>'+d.text+'</span><span class="rd">'+d.reading+'</span>'+(d.common?'':'<span class="hard">難しい</span>');
+    l.querySelector('input').onchange=e=>{e.target.checked?selected.add(d.id):selected.delete(d.id);saveSel();refreshSelCount()};
+    el.appendChild(l);});};
+  mk('kotowaza',$('#listK'));mk('yoji',$('#listY'));refreshSelCount();
+}
+function refreshSelCount(){$$('.selCount').forEach(e=>e.textContent='選んだ語 '+selected.size+' / '+DATA.length+'語');
+  $('.selStart').disabled=!pool().length;$('.selStart').style.opacity=pool().length?1:.4}
+$('#presetCommon').onclick=()=>{selected=new Set(DATA.filter(d=>d.common).map(d=>d.id));saveSel();buildSelect()};
+$('#presetAll').onclick=()=>{selected=new Set(DATA.map(d=>d.id));saveSel();buildSelect()};
+$('#presetNone').onclick=()=>{selected=new Set();saveSel();buildSelect()};
+$('.selStart').onclick=()=>start();
+/* 設定 */
+function refreshSettings(){
+  $$('#orderRow .setbtn').forEach(b=>b.classList.toggle('sel',b.dataset.order===settings.order));
+  $$('#shuffleRow .setbtn').forEach(b=>b.classList.toggle('sel',+b.dataset.shuffle===settings.shuffle));
+  $$('#autoRow .setbtn').forEach(b=>b.classList.toggle('sel',+b.dataset.auto===settings.auto));
+  $$('#voiceRow .setbtn').forEach(b=>b.classList.toggle('sel',+b.dataset.voice===settings.voice));
+}
+$$('#orderRow .setbtn').forEach(b=>b.onclick=()=>{settings.order=b.dataset.order;saveSet();refreshSettings()});
+$$('#shuffleRow .setbtn').forEach(b=>b.onclick=()=>{settings.shuffle=+b.dataset.shuffle;saveSet();refreshSettings()});
+$$('#autoRow .setbtn').forEach(b=>b.onclick=()=>{settings.auto=+b.dataset.auto;saveSet();refreshSettings()});
+$$('#voiceRow .setbtn').forEach(b=>b.onclick=()=>{settings.voice=+b.dataset.voice;saveSet();refreshSettings()});
+/* カード */
+let deck=[],idx=0,stage=0,score=0,answered=false,autoTimer=null;
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function start(){deck=pool().slice();if(settings.shuffle)shuffle(deck);idx=0;score=0;show('scrCard');render(true)}
+$('#startBtn').onclick=start;
+$('#againBtn').onclick=start;
+$('#endHomeBtn').onclick=()=>{refreshHome();show('scrHome')};
+$('#goHome').onclick=()=>{stopAuto();speechSynthesis.cancel();refreshHome();show('scrHome')};
+$('#voiceBtn').onclick=()=>{settings.voice=settings.voice?0:1;saveSet();syncVoiceBtn()};
+function syncVoiceBtn(){$('#voiceBtn').textContent=settings.voice?'🔊':'🔇';$('#voiceBtn').classList.toggle('off',!settings.voice)}
+function cur(){return deck[idx]}
+function speak(text,done){
+  if(!settings.voice||!('speechSynthesis' in window)){done&&done();return}
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);u.lang='ja-JP';u.rate=.95;
+  let fired=false;const fin=()=>{if(!fired){fired=true;done&&done()}};
+  u.onend=fin;u.onerror=fin;setTimeout(fin,Math.max(2500,text.length*450));
+  speechSynthesis.speak(u);
+}
+function stopAuto(){if(autoTimer){clearTimeout(autoTimer);autoTimer=null}}
+function scheduleAuto(){
+  stopAuto();
+  if(settings.mode!=='flash'||!settings.auto)return;
+  autoTimer=setTimeout(()=>advance(),settings.auto*1000);
+}
+function phraseHTML(d,showBack){
+  const blank='？'.repeat(Math.max(2,[...d.back].length));
+  return d.front+(showBack?'<span class="back">'+d.back+'</span>':'<span class="blank">'+blank+'</span>');
+}
+function fitPhrase(d){
+  const len=[...d.text].length;
+  $('#phrase').style.fontSize=(d.cat==='yoji'?78:(len<=8?76:len<=12?62:len<=16?50:42))+'px';
+}
+function render(first){
+  stopAuto();speechSynthesis.cancel();
+  const d=cur();answered=false;
+  stage=(settings.mode==='quiz')?1:(settings.order==='hintFirst'?1:0);
+  $('#cardProgress').textContent=(idx+1)+' / '+deck.length;
+  $('#cardCat').textContent=d.cat==='kotowaza'?'ことわざ':'四字熟語';
+  $('#barfill').style.width=((idx)/deck.length*100)+'%';
+  $('#prevBtn').disabled=idx===0;
+  syncVoiceBtn();
+  const img=$('#sceneImg');
+  img.classList.add('noanim');
+  img.src='images/'+d.motif+'.jpg';
+  img.onerror=()=>{img.style.visibility='hidden'};
+  img.onload=()=>{img.style.visibility=''};
+  $('#sceneText').textContent='情景：'+d.scene;
+  $('#verdict').textContent='';$('#verdict').className='';
+  $('#reading').textContent='';$('#meaning').textContent='';
+  fitPhrase(d);
+  $('#card').classList.toggle('quiz',settings.mode==='quiz');
+  if(settings.mode==='quiz'){renderQuiz(d)}else{$('#choices').className='';$('#choices').innerHTML='';renderFlash(d)}
+  requestAnimationFrame(()=>img.classList.remove('noanim'));
+}
+function hintVisible(){
+  if(settings.mode==='quiz')return true;
+  if(settings.order==='hintFirst')return true;
+  if(settings.order==='noHint')return stage>=2;
+  return stage>=1;
+}
+function renderFlash(d){
+  const showBack=stage>=2, hint=hintVisible();
+  $('#sceneImg').classList.toggle('hidden',!hint);
+  $('#sceneText').classList.toggle('hidden',!hint);
+  $('#phrase').innerHTML=phraseHTML(d,showBack);
+  $('#tapHint').textContent=showBack?'':(stage===0?'タップでヒント':'タップで答え');
+  $('#mainBtn2').textContent=showBack?'次へ →':(stage===0?'ヒントを見る':'答えを見る');
+  if(showBack){
+    $('#reading').textContent=d.reading;
+    $('#meaning').textContent=d.meaning;
+    speak(d.text+'。'+d.meaning,()=>{if(settings.auto)autoTimer=setTimeout(advance,350)});
+  }else scheduleAuto();
+}
+function renderQuiz(d){
+  $('#sceneImg').classList.remove('hidden');
+  $('#sceneText').classList.remove('hidden');
+  $('#phrase').innerHTML=phraseHTML(d,false);
+  $('#tapHint').textContent='続きはどれ？';
+  $('#mainBtn2').textContent='答えを見る';
+  const wrongs=shuffle((d.distractors||[]).filter(x=>x!==d.back).slice()).slice(0,2);
+  while(wrongs.length<2){const o=DATA[Math.floor(Math.random()*DATA.length)].back;if(o!==d.back&&!wrongs.includes(o))wrongs.push(o)}
+  const opts=shuffle([d.back,...wrongs]);
+  const box=$('#choices');box.innerHTML='';box.className='on';
+  opts.forEach(o=>{
+    const b=document.createElement('button');b.className='choice';b.textContent=o;
+    b.onclick=()=>answerQuiz(d,b,o);
+    box.appendChild(b);
+  });
+}
+function answerQuiz(d,btn,pick){
+  if(answered)return;answered=true;
+  const ok=pick===d.back;if(ok)score++;
+  $$('#choices .choice').forEach(b=>{b.disabled=true;
+    if(b.textContent===d.back)b.classList.add('correct');
+    else if(b===btn)b.classList.add('wrong');});
+  $('#phrase').innerHTML=phraseHTML(d,true);
+  const v=$('#verdict');v.textContent=ok?'○ せいかい！':'× ざんねん… 答えは「'+d.back+'」';v.className=ok?'ok':'ng';
+  $('#reading').textContent=d.reading;
+  $('#meaning').textContent=d.meaning;
+  $('#tapHint').textContent='';
+  $('#mainBtn2').textContent='次へ →';
+  speak(d.text+'。'+d.meaning);
+}
+function advance(){
+  stopAuto();
+  const d=cur();
+  if(settings.mode==='quiz'){
+    if(!answered){ /* 答えを見る */ const btns=$$('#choices .choice');const correct=btns.find(b=>b.textContent===d.back);answerQuiz(d,correct,d.back);score--;return; }
+    next();return;
+  }
+  if(stage<2){stage++;renderFlash(d)}else next();
+}
+function next(){
+  stopAuto();speechSynthesis.cancel();
+  if(idx>=deck.length-1){
+    $('#barfill').style.width='100%';
+    $('#endScore').textContent=settings.mode==='quiz'?('正解 '+score+' / '+deck.length+'問'):deck.length+'語を見ました';
+    show('scrEnd');return;
+  }
+  idx++;render();
+}
+$('#mainBtn2').onclick=advance;
+$('#card').onclick=e=>{if(settings.mode==='flash')advance()};
+$('#prevBtn').onclick=()=>{if(idx>0){idx--;render()}};
+$('#detailBtn').onclick=()=>{
+  const d=cur();
+  $('#dTitle').textContent=d.text;$('#dRead').textContent=d.reading;
+  $('#dMeaning').textContent=d.meaning;$('#dOrigin').textContent=d.origin;
+  $('#detailPanel').classList.add('on');
+};
+$('#detailClose').onclick=()=>$('#detailPanel').classList.remove('on');
+document.addEventListener('keydown',e=>{
+  if(!$('#scrCard').classList.contains('on'))return;
+  if(e.key===' '||e.key==='Enter'){e.preventDefault();advance()}
+  else if(e.key==='ArrowRight')advance();
+  else if(e.key==='ArrowLeft'&&idx>0){idx--;render()}
+  else if(e.key==='Escape')$('#detailPanel').classList.remove('on');
+});
+/* ステージ拡縮 */
+function fit(){
+  const vv=window.visualViewport;
+  const w=vv?vv.width:innerWidth,h=vv?vv.height:innerHeight;
+  const s=Math.min(w/1280,h/720);
+  $('#stage').style.transform='translate(-50%,-50%) scale('+s+')';
+}
+addEventListener('resize',fit);
+if(window.visualViewport)visualViewport.addEventListener('resize',fit);
+fit();refreshHome();
+</script>
+</body>
+</html>
