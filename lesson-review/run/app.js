@@ -32,12 +32,14 @@ function managerHelp() {
 function controls() {
   const offline = !navigator.onLine;
   const working = state.checking || state.busy;
-  $("recording").disabled = !state.ready || !offline || working;
-  $("end").disabled = !state.wave && !working;
+  const capturing = groupRecorder.busy;
+  groupRecorder.update(state.ready && offline && !working);
+  $("recording").disabled = !state.ready || !offline || working || capturing;
+  $("end").disabled = !state.wave && !working && !capturing;
   $("prepare").disabled = embedded || offline || working || state.packageReady || !activeWorker();
   $("purge").hidden = embedded || !state.packageReady;
-  $("purge").disabled = working || Boolean(state.wave);
-  for (const id of ["start", "finish", "start-here", "finish-here", "transcribe"]) $(id).disabled = working;
+  $("purge").disabled = working || capturing || Boolean(state.wave);
+  for (const id of ["start", "finish", "start-here", "finish-here", "transcribe"]) $(id).disabled = working || capturing;
   display("network", true);
   status("network", offline ? "オフライン" : "録音を開くにはネットを切断してください。");
 }
@@ -252,10 +254,17 @@ async function boot() {
   }
 }
 
+function pauseAudio() {
+  lastPlayEnd = null;
+  $("audio").pause();
+  recordedPlayer.pause();
+}
+
 function stopAudio() {
   const player = $("audio");
-  lastPlayEnd = null;
-  player.pause();
+  pauseAudio();
+  recordedPlayer.clear();
+  display("audio", false);
   player.removeAttribute("src");
   player.load();
   if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
@@ -279,6 +288,7 @@ function discardRecording() {
 }
 
 function resetSession() {
+  groupRecorder.reset();
   state.active += 1;
   clearInterval(inferenceTimer);
   state.busy = false;
@@ -309,7 +319,9 @@ window.addEventListener("pagehide", resetSession);
 window.addEventListener("pageshow", event => { if (event.persisted) void checkPackage(); });
 
 $("recording").addEventListener("change", async () => {
+  if (groupRecorder.busy) return;
   const selected = $("recording").files[0];
+  groupRecorder.reset();
   discardRecording();
   resetContext();
   if (!selected || navigator.onLine || !state.ready) return;
@@ -328,22 +340,13 @@ $("recording").addEventListener("change", async () => {
     if (!current()) return;
     const wave = mp3 ? await parseMp3(bytes, current) : parseWave(bytes);
     if (!current()) return;
-    state.wave = wave;
-    state.audioUrl = URL.createObjectURL(new Blob([wave.view.buffer], { type: "audio/wav" }));
-    $("audio").src = state.audioUrl;
-    $("start").value = 0;
-    $("finish").value = wave.duration;
-    for (const id of ["start", "finish"]) $(id).max = wave.duration;
-    status("file-status", "読み込み済み " + clock(wave.duration));
-    display("clip", true);
-    display("context", true);
-    controls();
+    useWave(wave, "読み込み済み " + clock(wave.duration));
   } catch (error) {
     if (take === state.take) status("file-status", error instanceof DOMException ? "ファイルを読み込めませんでした。" : error.message);
   }
 });
 for (const id of ["start", "finish"]) {
-  $(id + "-here").addEventListener("click", () => { $(id).value = seconds($("audio").currentTime); });
+  $(id + "-here").addEventListener("click", () => { $(id).value = seconds(recordedPlayer.loaded ? recordedPlayer.currentTime : $("audio").currentTime); });
 }
 
 let inferenceTimer;
@@ -355,13 +358,17 @@ $("audio").addEventListener("timeupdate", () => {
   }
 });
 function playRange(start, end) {
+  const from = Math.max(0, start - 1);
+  const to = Math.min(state.wave.duration, end + 1);
+  if (recordedPlayer.loaded) return recordedPlayer.play(from, to);
   const player = $("audio");
-  player.currentTime = Math.max(0, start - 1);
-  lastPlayEnd = Math.min(state.wave.duration, end + 1);
+  player.currentTime = from;
+  lastPlayEnd = to;
   return player.play();
 }
 
 function stopInference(message) {
+  pauseAudio();
   state.active += 1;
   state.busy = false;
   forgetWorker();
@@ -378,7 +385,7 @@ $("cancel").addEventListener("click", () => {
 });
 
 $("transcribe").addEventListener("click", async () => {
-  if (!state.wave || state.busy || navigator.onLine) return;
+  if (!state.wave || state.busy || groupRecorder.busy || navigator.onLine) return;
   const start = Math.round($("start").valueAsNumber * SAMPLE_RATE);
   const finish = Math.round($("finish").valueAsNumber * SAMPLE_RATE);
   if (!Number.isFinite(start) || !Number.isFinite(finish) || start < 0 || finish <= start || finish > state.wave.samples) {
@@ -432,6 +439,47 @@ $("transcribe").addEventListener("click", async () => {
       display("processing", false);
       controls();
     }
+  }
+});
+
+function useWave(wave, message, recordedHere = false) {
+  state.wave = wave;
+  if (recordedHere) {
+    recordedPlayer.load(wave);
+  } else {
+    state.audioUrl = URL.createObjectURL(new Blob([wave.view.buffer], { type: "audio/wav" }));
+    $("audio").src = state.audioUrl;
+    display("audio", true);
+  }
+  $("start").value = 0;
+  $("finish").value = wave.duration;
+  for (const id of ["start", "finish"]) $(id).max = wave.duration;
+  status("file-status", message);
+  display("clip", true);
+  display("context", true);
+  controls();
+}
+
+const recordedPlayer = setupRecordedPlayer();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") pauseAudio();
+});
+
+const groupRecorder = setupGroupRecorder({
+  begin() {
+    discardRecording();
+    resetContext();
+    status("file-status", "");
+    controls();
+  },
+  accept(wave, capped) {
+    const message = capped ? "5分の上限で録音を停止しました。" : "録音を停止しました。";
+    useWave(wave, message + " 原音を聞いて確かめてください。", true);
+    $("recorded-play").focus();
+  },
+  changed() {
+    if (groupRecorder.busy) pauseAudio();
+    controls();
   }
 });
 

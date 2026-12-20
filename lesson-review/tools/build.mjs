@@ -5,18 +5,20 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../run/", import.meta.url));
 const hash = (bytes, encoding = "hex") => createHash("sha256").update(bytes).digest(encoding);
-const scripts = ["audio.js", "app.js", "review.js"];
+const scripts = ["audio.js", "group-recorder.js", "recorded-player.js", "app.js", "review.js"];
 const shell = ["index.html", "style.css", ...scripts, "worker.js"];
 const mime = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm",
   ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8"
 };
-const assets = (await readdir(resolve(root, "assets"), { recursive: true, withFileTypes: true }))
-  .filter(item => item.isFile()).map(item => relative(root, resolve(item.parentPath, item.name)).replaceAll("\\", "/")).sort();
+const assetRoot = resolve(process.env.LESSON_ASSET_ROOT || resolve(root, "assets"));
+const assets = (await readdir(assetRoot, { recursive: true, withFileTypes: true }))
+  .filter(item => item.isFile()).map(item => "assets/" + relative(assetRoot, resolve(item.parentPath, item.name)).replaceAll("\\", "/")).sort();
 const items = new Map();
 for (const name of [...shell, ...assets]) {
-  const bytes = await readFile(resolve(root, name));
+  const source = name.startsWith("assets/") ? resolve(assetRoot, name.slice(7)) : resolve(root, name);
+  const bytes = await readFile(source);
   if (name.endsWith(".partial") || bytes.length >= 100 * 1048576) throw new Error("Invalid asset: " + name);
   items.set(name, bytes);
 }
@@ -25,7 +27,7 @@ const files = Array.from(items, ([name, bytes]) => ({
   runtime: name === "worker.js" || /^assets\/(model|runtime)\//.test(name)
 }));
 const id = hash(JSON.stringify(files)).slice(0, 16);
-const release = "const RELEASE = " + JSON.stringify({ version: "0.1.3", id, files }, null, 2) + ";\n";
+const release = "const RELEASE = " + JSON.stringify({ version: "0.1.4", id, files }, null, 2) + ";\n";
 await writeFile(resolve(root, "release.js"), release);
 const sw = await readFile(resolve(root, "sw-source.js"), "utf8");
 const bootstrap = Object.fromEntries(["index.html", "style.css", ...scripts, "release.js"].map(name =>
