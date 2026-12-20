@@ -8128,13 +8128,16 @@ body.modal-open{overflow:hidden;}
         if(!time)return null;
         return period ? [period[0]==='午前'?'tokei-parts/am':'tokei-ampm/pm-answer',...time] : time;
       }
+      const recordedMinuteOffsets=new Set([5,15,20,30,40,45]);
       function questionRecordings(){
-        // 分の前後は「5分前」などのまとまった録音が揃うまで設問全体を従来どおり読む。
-        if(current.unit!=='hour')return null;
-        const base=clockRecordings(fmtCurrent(current.baseH,current.baseM,true));
+        const hour=current.unit==='hour';
+        // 10分前後は発音を統一した録音が揃うまで、選択肢を含む設問全体を読み上げる。
+        if(!hour && !recordedMinuteOffsets.has(current.delta))return null;
+        const base=clockRecordings(fmtCurrent(current.baseH,current.baseM,current.useAmPm));
         const choices=current.choices.map(clockRecordings);
         if(!base || choices.some(parts=>!parts))return null;
-        return [baClip('base'),...base,baClip(current.dir==='before'?'hour-before':'hour-after'),baClip('ask-period'),
+        const offset=hour ? 'hour-'+current.dir : 'minute-'+current.delta+'-'+current.dir;
+        return [baClip('base'),...base,baClip(offset),baClip(current.useAmPm?'ask-period':'ask'),
           'tokei-parts/options',...choices.flat()];
       }
       function feedbackRecordings(kind){
@@ -8263,7 +8266,7 @@ body.modal-open{overflow:hidden;}
         }
       }
       function showMaster(){
-        delete questionText.dataset.recordings;
+        questionText.dataset.recordings=['master','master-achievement','master-restart'].map(baClip).join(' ');
         delete feedbackEl.dataset.recordings;
         questionText.innerHTML='🎉 <strong>時間の「前・後」マスター！</strong><br><span style="font-size:.78em;">分の問題も、1時間の問題も、午前・午後をまたぐ問題もできたね。</span>';
         choiceGrid.innerHTML='';
@@ -9262,7 +9265,6 @@ body.modal-open{overflow:hidden;}
       if(!opts.length)return '';
       return '。えらぶものは、'+opts.join('、')+'。';
     }
-    const beforeAfterRecordedSteps=new Set([1,2,3,4,5,6,7,8,9,10,11,12,13,15]);
     function ampmNarration(prompt,feedback){
       const resolved=feedback?.el.dataset.recording;
       const id=resolved || prompt?.el.dataset.recording;
@@ -9324,16 +9326,17 @@ body.modal-open{overflow:hidden;}
       const beforeAfter=changed.find(item=>item.el.id==='baNarrationText');
       if(beforeAfter){
         const {recording,recordedText}=beforeAfter.el.dataset;
-        if(beforeAfterRecordedSteps.has(+recording) && beforeAfter.el.textContent===recordedText){
+        if(+recording>=1 && +recording<=15 && beforeAfter.el.textContent===recordedText){
           AppAudio.speak(beforeAfter.text,{recordings:['tokei-before-after/step-'+recording],rate:.94,delay:35});
           return;
         }
       }
-      const baFeedback=changed.find(item=>item.el.id==='baFeedback' && item.el.dataset.recordings);
+      const baFeedback=changed.find(item=>item.el.id==='baFeedback');
       const baQuestion=changed.find(item=>item.el.id==='baQuestionText' && item.el.dataset.recordings);
-      const baPractice=baFeedback || baQuestion;
+      const baPractice=baFeedback?.el.dataset.recordings ? baFeedback : baQuestion;
       if(baPractice){
-        const text=baFeedback ? baFeedback.text : baQuestion.text+optionTextFor(baQuestion.el);
+        const text=baPractice===baFeedback ? baFeedback.text :
+          [baQuestion.text+optionTextFor(baQuestion.el),baFeedback?.text].filter(Boolean).join('。');
         AppAudio.speak(text,{recordings:baPractice.el.dataset.recordings.split(' '),rate:.94,delay:35});
         return;
       }
