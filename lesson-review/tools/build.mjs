@@ -13,21 +13,28 @@ const mime = {
   ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8"
 };
 const assetRoot = resolve(process.env.LESSON_ASSET_ROOT || resolve(root, "assets"));
-const assets = (await readdir(assetRoot, { recursive: true, withFileTypes: true }))
-  .filter(item => item.isFile()).map(item => "assets/" + relative(assetRoot, resolve(item.parentPath, item.name)).replaceAll("\\", "/")).sort();
+const reuseAssets = process.argv.includes("--reuse-assets");
+const standalone = process.argv.includes("--standalone");
+if (reuseAssets && standalone) throw new Error("Standalone packaging requires the actual assets");
+const prior = reuseAssets ? JSON.parse((await readFile(resolve(root, "release.js"), "utf8")).trim()
+  .replace(/^const RELEASE = |;$/g, "")) : null;
+const assets = prior ? prior.files.filter(file => file.name.startsWith("assets/")).map(file => file.name) :
+  (await readdir(assetRoot, { recursive: true, withFileTypes: true }))
+    .filter(item => item.isFile()).map(item => "assets/" + relative(assetRoot, resolve(item.parentPath, item.name)).replaceAll("\\", "/")).sort();
+if (!assets.length) throw new Error("Missing assets");
 const items = new Map();
-for (const name of [...shell, ...assets]) {
+for (const name of [...shell, ...(reuseAssets ? [] : assets)]) {
   const source = name.startsWith("assets/") ? resolve(assetRoot, name.slice(7)) : resolve(root, name);
   const bytes = await readFile(source);
   if (name.endsWith(".partial") || bytes.length >= 100 * 1048576) throw new Error("Invalid asset: " + name);
   items.set(name, bytes);
 }
-const files = Array.from(items, ([name, bytes]) => ({
+const files = [...Array.from(items, ([name, bytes]) => ({
   name, bytes: bytes.length, sha256: hash(bytes), type: mime[extname(name)] ?? "application/octet-stream",
   runtime: name === "worker.js" || /^assets\/(model|runtime)\//.test(name)
-}));
+})), ...(prior?.files.filter(file => file.name.startsWith("assets/")) ?? [])];
 const id = hash(JSON.stringify(files)).slice(0, 16);
-const release = "const RELEASE = " + JSON.stringify({ version: "0.1.4", id, files }, null, 2) + ";\n";
+const release = "const RELEASE = " + JSON.stringify({ version: "0.1.5", id, files }, null, 2) + ";\n";
 await writeFile(resolve(root, "release.js"), release);
 const sw = await readFile(resolve(root, "sw-source.js"), "utf8");
 const bootstrap = Object.fromEntries(["index.html", "style.css", ...scripts, "release.js"].map(name =>
@@ -35,7 +42,7 @@ const bootstrap = Object.fromEntries(["index.html", "style.css", ...scripts, "re
 await writeFile(resolve(root, "sw.js"), release + "const RELEASE_SCRIPT = " + JSON.stringify(release) + ";\n" +
   "const BOOTSTRAP = " + JSON.stringify(bootstrap) + ";\n" + sw);
 
-if (process.argv.includes("--standalone")) {
+if (standalone) {
   const bundledScript = [release, ...scripts.map(name => String(items.get(name)))].join("\n");
   const css = String(items.get("style.css"));
   if (/<\/script/i.test(bundledScript) || /<\/style/i.test(css)) throw new Error("Unsafe inline packaging");

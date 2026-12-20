@@ -8,7 +8,7 @@ const cacheName = "lesson-review:" + releaseRoot.pathname + ":" + RELEASE.versio
 const packageBytes = RELEASE.files.reduce((sum, file) => sum + file.bytes, 0);
 const packageSize = (packageBytes / 1048576).toFixed(1) + " MiB";
 const state = {
-  assets: [], worker: null, source: null, wave: null, audioUrl: null, busy: false,
+  assets: [], worker: null, source: null, wave: null, busy: false,
   ready: false, checking: false, packageReady: false, hadCompleteMarker: false, active: 0, take: 0, segments: [], clip: null,
   pending: null
 };
@@ -35,7 +35,8 @@ function controls() {
   const capturing = groupRecorder.busy;
   groupRecorder.update(state.ready && offline && !working);
   $("recording").disabled = !state.ready || !offline || working || capturing;
-  $("end").disabled = !state.wave && !working && !capturing;
+  $("end").disabled = !state.wave && !working && !capturing && !$("mic-consent").checked;
+  $("show-recorder").disabled = state.busy;
   $("prepare").disabled = embedded || offline || working || state.packageReady || !activeWorker();
   $("purge").hidden = embedded || !state.packageReady;
   $("purge").disabled = working || capturing || Boolean(state.wave);
@@ -178,11 +179,11 @@ function preparePackage() {
   if (embedded || !navigator.onLine || state.checking || state.packageReady || !activeWorker()) return;
   state.checking = true;
   controls();
-  status("package-status", "同じ配布元から " + packageSize + " を取得しています。");
+  status("package-status", "オフライン資材（" + packageSize + "）を準備しています。");
   sendToServiceWorker("prepare", message => {
     if (message.type === "progress") {
       const percent = Math.floor(message.bytes / packageBytes * 100);
-      status("package-status", "取得中 " + percent + "% ／ " + message.completed + " / " + message.total + " ファイル");
+      status("package-status", "準備中 " + percent + "% ／ " + message.completed + " / " + message.total + " ファイル");
       return;
     }
     state.checking = false;
@@ -218,7 +219,8 @@ async function boot() {
     " ／ 版 " + RELEASE.version + " ／ 資材 " + packageSize);
   if (embedded) {
     status("setup-instruction", "アプリと日本語モデルはこのファイルに同梱されています。ネットを切って使ってください。");
-    $("web-entry").hidden = true;
+    switchView(true, false);
+    $("show-recorder").hidden = true;
     $("teacher-guide").hidden = true;
     $("prepare").hidden = true;
     await checkPackage();
@@ -254,26 +256,9 @@ async function boot() {
   }
 }
 
-function pauseAudio() {
-  lastPlayEnd = null;
-  $("audio").pause();
-  recordedPlayer.pause();
-}
-
-function stopAudio() {
-  const player = $("audio");
-  pauseAudio();
-  recordedPlayer.clear();
-  display("audio", false);
-  player.removeAttribute("src");
-  player.load();
-  if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
-  state.audioUrl = null;
-}
-
 function discardRecording() {
   state.take += 1;
-  stopAudio();
+  recordedPlayer.clear();
   state.wave = null;
   state.clip = null;
   state.segments = [];
@@ -288,6 +273,7 @@ function discardRecording() {
 }
 
 function resetSession() {
+  status("session-status", "");
   groupRecorder.reset();
   state.active += 1;
   clearInterval(inferenceTimer);
@@ -305,7 +291,8 @@ function resetSession() {
 $("end").addEventListener("click", () => {
   if (state.checking && !state.wave && !state.worker) return;
   resetSession();
-  status("file-status", "セッションを消去しました。");
+  status("session-status", "セッションを消去しました。");
+  $("teacher-title").focus();
   void checkPackage();
 });
 
@@ -321,7 +308,7 @@ window.addEventListener("pageshow", event => { if (event.persisted) void checkPa
 $("recording").addEventListener("change", async () => {
   if (groupRecorder.busy) return;
   const selected = $("recording").files[0];
-  groupRecorder.reset();
+  groupRecorder.clearTake();
   discardRecording();
   resetContext();
   if (!selected || navigator.onLine || !state.ready) return;
@@ -346,29 +333,16 @@ $("recording").addEventListener("change", async () => {
   }
 });
 for (const id of ["start", "finish"]) {
-  $(id + "-here").addEventListener("click", () => { $(id).value = seconds(recordedPlayer.loaded ? recordedPlayer.currentTime : $("audio").currentTime); });
+  $(id + "-here").addEventListener("click", () => { $(id).value = seconds(recordedPlayer.currentTime); });
 }
 
 let inferenceTimer;
-let lastPlayEnd = null;
-$("audio").addEventListener("timeupdate", () => {
-  if (lastPlayEnd !== null && $("audio").currentTime >= lastPlayEnd) {
-    $("audio").pause();
-    lastPlayEnd = null;
-  }
-});
 function playRange(start, end) {
-  const from = Math.max(0, start - 1);
-  const to = Math.min(state.wave.duration, end + 1);
-  if (recordedPlayer.loaded) return recordedPlayer.play(from, to);
-  const player = $("audio");
-  player.currentTime = from;
-  lastPlayEnd = to;
-  return player.play();
+  return recordedPlayer.play(Math.max(0, start - 1), Math.min(state.wave.duration, end + 1));
 }
 
 function stopInference(message) {
-  pauseAudio();
+  recordedPlayer.pause();
   state.active += 1;
   state.busy = false;
   forgetWorker();
@@ -444,13 +418,7 @@ $("transcribe").addEventListener("click", async () => {
 
 function useWave(wave, message, recordedHere = false) {
   state.wave = wave;
-  if (recordedHere) {
-    recordedPlayer.load(wave);
-  } else {
-    state.audioUrl = URL.createObjectURL(new Blob([wave.view.buffer], { type: "audio/wav" }));
-    $("audio").src = state.audioUrl;
-    display("audio", true);
-  }
+  recordedPlayer.load(wave, recordedHere);
   $("start").value = 0;
   $("finish").value = wave.duration;
   for (const id of ["start", "finish"]) $(id).max = wave.duration;
@@ -460,9 +428,31 @@ function useWave(wave, message, recordedHere = false) {
   controls();
 }
 
-const recordedPlayer = setupRecordedPlayer();
+function switchView(teacher, focus = true) {
+  if (!teacher && state.busy) return;
+  const changed = $("teacher-view").hidden === teacher;
+  if (changed) {
+    recordedPlayer.pause();
+    display("teacher-view", teacher);
+    display("recorder-view", !teacher);
+    $("show-recorder").setAttribute("aria-pressed", String(!teacher));
+    $("show-teacher").setAttribute("aria-pressed", String(teacher));
+    if (teacher) groupRecorder.leave();
+    controls();
+  }
+  if (focus) $(teacher ? "teacher-title" : "mic-title").focus();
+}
+
+$("show-recorder").addEventListener("click", () => switchView(false));
+$("show-teacher").addEventListener("click", () => switchView(true));
+$("mic-handoff").addEventListener("click", () => {
+  switchView(true, false);
+  $("recorded-title").focus();
+});
+
+const recordedPlayer = setupRecordedPlayer(controls);
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") pauseAudio();
+  if (document.visibilityState === "hidden") recordedPlayer.pause();
 });
 
 const groupRecorder = setupGroupRecorder({
@@ -475,10 +465,30 @@ const groupRecorder = setupGroupRecorder({
   accept(wave, capped) {
     const message = capped ? "5分の上限で録音を停止しました。" : "録音を停止しました。";
     useWave(wave, message + " 原音を聞いて確かめてください。", true);
-    $("recorded-play").focus();
+  },
+  preview() {
+    if (navigator.onLine || !$("teacher-view").hidden || !recordedPlayer.loaded) return;
+    if (recordedPlayer.playing) {
+      recordedPlayer.pause();
+      return;
+    }
+    status("mic-message", "");
+    const wave = state.wave;
+    void recordedPlayer.play(0, Math.min(wave.duration, 10)).catch(() => {
+      if (state.wave === wave && !navigator.onLine && $("teacher-view").hidden) {
+        status("mic-message", "きけませんでした。先生を よぼう。");
+      }
+    });
+  },
+  redo() {
+    groupRecorder.clearTake();
+    discardRecording();
+    resetContext();
+    status("file-status", "");
+    controls();
   },
   changed() {
-    if (groupRecorder.busy) pauseAudio();
+    if (groupRecorder.busy) recordedPlayer.pause();
     controls();
   }
 });

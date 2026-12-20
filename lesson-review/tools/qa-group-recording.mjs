@@ -112,10 +112,12 @@ async function test() {
   };
   const noTracks = () => page.waitForFunction(() => qa.tracks.every(track => track.readyState === "ended"));
   async function record() {
+    await $("show-teacher").click();
     await $("mic-consent").check();
+    await $("show-recorder").click();
     await $("mic-start").click();
   }
-  const active = () => text("mic-phase", "録音中");
+  const active = () => text("mic-phase", "ろくおんちゅう");
   const setMode = mode => page.evaluate(mode => { qa.mode = mode; }, mode);
 
   if (live) {
@@ -149,29 +151,32 @@ async function test() {
   assert.equal(storage.entries.length, 1);
   assert.equal(await page.evaluate(() => qa.calls), 0);
   assert(await $("mic-start").isDisabled());
+  await $("show-teacher").click();
   await $("mic-group").fill("7");
   await $("mic-consent").focus();
   await page.keyboard.press("Space");
   assert.equal(await page.evaluate(() => qa.calls), 0);
+  await $("show-recorder").click();
   await page.keyboard.press("Tab");
   assert(await $("mic-start").evaluate(element => element === document.activeElement));
   await page.keyboard.press("Enter");
   await active();
-  assert(await $("mic-stop").evaluate(element => element === document.activeElement));
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  for (const id of ["mic-phase", "mic-time", "mic-stop", "mic-cancel"]) {
+  assert(await $("mic-start").evaluate(element => element === document.activeElement));
+  for (const id of ["mic-phase", "mic-time", "mic-start", "mic-cancel"]) {
     const box = await $(id).boundingBox();
     assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= 320 && box.y + box.height <= 480, id);
   }
   assert(await $("recording").isDisabled());
   await page.screenshot({ path: resolve(build, "recording-320px.png") });
   await text("mic-time", navigationOnly ? "00:02" : "00:25", 35000);
-  await $("mic-stop").click();
+  await $("mic-start").click();
   await noTracks();
   await text("file-status", "原音を聞いて");
-  assert.equal(await $("audio").getAttribute("src"), null);
-  assert(await $("audio").isHidden());
   assert.equal(await page.evaluate(() => qa.audioUrls), 0);
+  await $("mic-start").click();
+  await page.waitForFunction(() => qa.activeSources === 1);
+  await $("mic-handoff").click();
+  await page.waitForFunction(() => qa.activeSources === 0);
   const player = page.getByRole("region", { name: "この端末で録音した原音" });
   if (navigationOnly) {
     await $("recorded-play").click();
@@ -276,7 +281,6 @@ async function test() {
   await page.waitForFunction(() => qa.activeSources === 1);
   await $("end").click();
   await ready();
-  assert.equal(await $("audio").getAttribute("src"), null);
   assert.equal(await $("mic-group").inputValue(), "");
   assert.equal(await $("note").inputValue(), "");
   assert.equal(await $("turns").textContent(), "");
@@ -290,19 +294,20 @@ async function test() {
     await text("mic-status", expected);
     await text("mic-status", "録音ファイル");
     assert(await $("recording").isEnabled());
-    assert(await $("mic-live").isHidden());
+    assert(await $("mic-cancel").isHidden());
   }
   for (const button of ["mic-cancel", "end"]) {
     await setMode("delay");
     await record();
-    await text("mic-phase", "許可を待っています");
+    await text("mic-phase", "マイクを まっています");
+    if (button === "end") await $("show-teacher").click();
     await $(button).click();
     await ready();
     const prior = await page.evaluate(() => qa.tracks.length);
     await page.evaluate(() => qa.resume());
     await page.waitForFunction(prior => qa.tracks.length === prior + 1, prior);
     await noTracks();
-    assert(await $("mic-live").isHidden());
+    assert(await $("mic-cancel").isHidden());
     assert(await $("clip").isHidden());
   }
   await setMode("normal");
@@ -320,9 +325,11 @@ async function test() {
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
     document.dispatchEvent(new Event("visibilitychange"));
     delete document.visibilityState;
+    document.dispatchEvent(new Event("visibilitychange"));
   });
   await noTracks();
   assert(await $("clip").isHidden());
+  assert(await $("mic-start").isEnabled());
 
   if (!realLimit) await page.clock.install();
   await record();
@@ -335,6 +342,7 @@ async function test() {
   const cappedSeconds = Number(await $("finish").inputValue());
   assert(cappedSeconds > (realLimit ? 298 : 0) && cappedSeconds <= 300);
   console.log(JSON.stringify({ phase: "automatic stop", realLimit, cappedSeconds }));
+  await $("show-teacher").click();
   await $("end").click();
   await ready();
 
@@ -343,11 +351,11 @@ async function test() {
     await text("file-status", "読み込み済み");
     const duration = Number(await $("finish").inputValue());
     assert(duration >= 180 && duration < 181, name);
-    assert.match(await $("audio").getAttribute("src"), /^blob:/);
-    assert(await $("audio").isVisible());
-    await $("audio").evaluate(audio => audio.play());
-    await page.waitForFunction(() => document.getElementById("audio").currentTime > 0.1);
-    await $("audio").evaluate(audio => audio.pause());
+    assert(await $("recorded-player").isVisible());
+    await $("recorded-play").click();
+    await page.waitForFunction(() => recordedPlayer.currentTime > 0.1);
+    await $("recorded-stop").click();
+    assert.equal(await page.evaluate(() => qa.audioUrls), 0);
   }
   await $("finish").fill("26");
   await $("transcribe").click();

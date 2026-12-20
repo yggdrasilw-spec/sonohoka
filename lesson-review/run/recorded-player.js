@@ -1,4 +1,4 @@
-function setupRecordedPlayer() {
+function setupRecordedPlayer(playbackChanged) {
   const seek = $("recorded-position");
   let wave;
   let context;
@@ -26,6 +26,7 @@ function setupRecordedPlayer() {
   function pause() {
     request += 1;
     cancelAnimationFrame(frame);
+    const wasPlaying = Boolean(source);
     if (source) {
       position = currentTime();
       source.onended = null;
@@ -35,6 +36,7 @@ function setupRecordedPlayer() {
     }
     status("recorded-status", "");
     render();
+    if (wasPlaying) playbackChanged();
   }
 
   async function play(from, to = wave?.duration) {
@@ -70,6 +72,7 @@ function setupRecordedPlayer() {
     source = node;
     status("recorded-status", "再生中");
     render();
+    playbackChanged();
   }
 
   function playFrom(from) {
@@ -96,13 +99,15 @@ function setupRecordedPlayer() {
   });
 
   return {
+    get playing() { return Boolean(source); },
     get loaded() { return Boolean(wave); },
     get currentTime() { return currentTime(); },
     play,
     pause,
-    load(recording) {
+    load(recording, recordedHere) {
       wave = recording;
       seek.max = recording.duration;
+      status("recorded-title", recordedHere ? "この端末で録音した原音" : "録音ファイルの原音");
       display("recorded-player", true);
       render();
     },

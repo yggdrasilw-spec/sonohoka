@@ -26,24 +26,45 @@ self.addEventListener("fetch", event => {
   })());
 });
 
+async function validAsset(bytes, asset) {
+  if (bytes.byteLength !== asset.bytes) return false;
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const hex = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, "0")).join("");
+  return hex === asset.sha256;
+}
+
 async function prepare(port) {
   if (preparing) return port.postMessage({ type: "busy" });
   preparing = (async () => {
     try {
       await caches.delete(cacheName);
       const cache = await caches.open(cacheName);
+      const family = "lesson-review:" + scope.pathname + ":";
+      const prior = [];
+      for (const name of await caches.keys()) {
+        if (name === cacheName || !name.startsWith(family)) continue;
+        const candidate = await caches.open(name);
+        if (await candidate.match(readyKey)) prior.push(candidate);
+      }
       let completed = 0;
       let bytesSaved = 0;
       for (const asset of RELEASE.files) {
         const url = key(asset.name);
-        const download = await fetch(url, {
-          redirect: "error", cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(180000)
-        });
-        if (!download.ok) throw new Error("download");
-        const bytes = await download.arrayBuffer();
-        const hash = await crypto.subtle.digest("SHA-256", bytes);
-        const hex = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, "0")).join("");
-        if (bytes.byteLength !== asset.bytes || hex !== asset.sha256) throw new Error("integrity");
+        let bytes;
+        for (const candidate of prior) {
+          const response = await candidate.match(url);
+          if (!response || Number(response.headers.get("Content-Length")) !== asset.bytes) continue;
+          const cached = await response.arrayBuffer();
+          if (await validAsset(cached, asset)) { bytes = cached; break; }
+        }
+        if (!bytes) {
+          const download = await fetch(url, {
+            redirect: "error", cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(180000)
+          });
+          if (!download.ok) throw new Error("download");
+          bytes = await download.arrayBuffer();
+          if (!await validAsset(bytes, asset)) throw new Error("integrity");
+        }
         await cache.put(url, new Response(bytes, {
           headers: { "Content-Type": asset.type, "Content-Length": String(asset.bytes) }
         }));

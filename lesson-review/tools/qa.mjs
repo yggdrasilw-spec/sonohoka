@@ -209,8 +209,10 @@ try {
     const entryRequestIndex = app.open.length;
     await entry.click();
     await app.page.waitForURL(url);
+    assert(await app.page.locator("#mic-title").isVisible());
+    await app.page.locator("#show-teacher").click();
     if (usePublic) {
-      await app.text("h1", "試用版");
+      await app.text("#teacher-title", "ふりかえり");
       await app.text("#recording-notice", "必要な同意手続き");
       await app.text("#recording-notice", "元の録音ファイルは端末に残ります");
     }
@@ -245,6 +247,7 @@ try {
       await context.setOffline(true);
     }
     await app.page.reload();
+    await app.page.locator("#show-teacher").click();
     await app.ready();
 
     await app.clip("reject-short.wav");
@@ -331,7 +334,7 @@ try {
       await app.page.locator("#role-" + i).selectOption(i === 1 ? "児童" : "先生");
       await app.page.locator(".turn").nth(i).getByRole("button", { name: "この区間の原音を再生" }).click();
       await app.text(".turn:nth-child(" + (i + 1) + ") p[role=status]", "再生しました");
-      assert(Math.abs(await app.page.locator("#audio").evaluate(audio => audio.currentTime) - (start - 1)) < 2);
+      assert(Math.abs(await app.page.evaluate(() => recordedPlayer.currentTime) - (start - 1)) < 2);
     }
 
     await app.page.locator("#confirm").click();
@@ -370,7 +373,7 @@ try {
     }), "Cache Storage must contain the exact static release bodies");
 
     await app.page.locator("#end").click();
-    assert.equal(await app.page.locator("#audio").getAttribute("src"), null);
+    assert(await app.page.locator("#recorded-player").isHidden());
     assert.equal(await app.page.locator("#recording").inputValue(), "");
     assert.equal(await app.page.locator("#goal").inputValue(), "");
     assert.equal(await app.page.locator("#note").inputValue(), "");
@@ -399,6 +402,7 @@ try {
     if (!observeOnline && !usePublic) {
       block = false;
       await context.setOffline(false);
+      await app.page.locator("#show-teacher").click();
       await app.page.locator("#prepare").click();
       await app.text("#package-status", "準備済み");
       assert(await app.page.locator("#recording").isDisabled());
