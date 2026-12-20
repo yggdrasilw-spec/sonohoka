@@ -16,8 +16,8 @@ let block = false;
 let failAssetOnce = process.argv.includes("--fail-first");
 const observeOnline = process.argv.includes("--observe-online");
 const useTls = process.argv.includes("--https");
-const usePublic = process.argv.includes("--public");
 const verifyZip = process.argv.includes("--public-zip");
+const usePublic = verifyZip || process.argv.includes("--public");
 const blockedOnly = process.argv.includes("--policy-only") || process.argv.includes("--capacity-only");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".mjs": "text/javascript", ".wasm": "application/wasm" };
 async function serveStatic(request, response) {
@@ -205,9 +205,15 @@ try {
     assert.equal(await app.page.evaluate(() => navigator.serviceWorker.controller), null);
     const entry = app.page.locator('a[href="lesson-review/run/"]');
     assert.match(await entry.textContent(), /ブラウザで開く/);
+    if (usePublic) assert.match(await entry.locator("xpath=ancestor::article").textContent(), /試用版[\s\S]*児童の成績や教員の評価/);
     const entryRequestIndex = app.open.length;
     await entry.click();
     await app.page.waitForURL(url);
+    if (usePublic) {
+      await app.text("h1", "試用版");
+      await app.text("#recording-notice", "必要な同意手続き");
+      await app.text("#recording-notice", "元の録音ファイルは端末に残ります");
+    }
     if (usePublic) app.errors.length = 0;
     assert.equal(context.pages().length, 1);
     assert(await app.page.locator("#recording").isDisabled());
@@ -265,6 +271,10 @@ try {
     const fixture = process.argv.includes("--independent") ? "mock-lesson-independent.wav" :
       process.argv.includes("--five-minutes") ? "mock-lesson-300.wav" : "mock-lesson-180.wav";
     const millis = await app.useRecording(fixture, process.argv.includes("--full") ? null : 42);
+    if (usePublic) {
+      await app.text("#review-title", "試用版");
+      await app.text("#review", "候補の拾い漏れや誤認識");
+    }
     const subtitles = await app.page.locator("#source-0 option").allTextContents();
     assert.match(subtitles.join(" "), fixture.includes("independent") ? /カード|長さ|形/ : /[十1][二2]|グループ|いくつ/);
     await app.text("#result-status", "候補 1");
