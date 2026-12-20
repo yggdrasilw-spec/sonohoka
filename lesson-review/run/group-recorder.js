@@ -4,6 +4,8 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
   const consent = $("mic-consent");
   const group = $("mic-group");
   const cancel = $("mic-cancel");
+  const redoButton = $("mic-redo");
+  const redoDialog = $("mic-redo-dialog");
   const format = "audio/webm;codecs=opus";
   const fallback = " 下の「録音ファイル」から選べます。";
   const limitMs = 300_000;
@@ -52,6 +54,7 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
     display("mic-cancel", Boolean(job));
     display("mic-redo", phase === "done" && !state.busy);
     display("mic-handoff", phase === "done");
+    display("mic-handoff-hint", phase === "done");
     if (!job) status("mic-time", clock(duration ?? 0));
   }
 
@@ -63,6 +66,7 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
   }
 
   function discard(message = "", childMessage = "") {
+    if (redoDialog.open) redoDialog.close();
     const active = job;
     job = null;
     if (active) {
@@ -206,7 +210,12 @@ function setupGroupRecorder({ begin, accept, changed, preview, redo }) {
   consent.addEventListener("change", changed);
   group.addEventListener("input", changed);
   cancel.addEventListener("click", () => abort("録音を中止しました。"));
-  $("mic-redo").addEventListener("click", () => {
+  redoButton.addEventListener("click", () => redoDialog.showModal());
+  $("mic-redo-back").addEventListener("click", () => redoDialog.close());
+  redoDialog.addEventListener("close", () => {
+    if (!redoButton.hidden && $("teacher-view").hidden) redoButton.focus();
+  });
+  $("mic-redo-confirm").addEventListener("click", () => {
     redo();
     (start.disabled ? $("mic-title") : start).focus();
   });

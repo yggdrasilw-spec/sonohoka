@@ -108,6 +108,7 @@ function setupRecordedPlayer(playbackChanged) {
       wave = recording;
       seek.max = recording.duration;
       status("recorded-title", recordedHere ? "この端末で録音した原音" : "録音ファイルの原音");
+      display("recorded-handoff-hint", recordedHere);
       display("recorded-player", true);
       render();
     },

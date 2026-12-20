@@ -173,11 +173,18 @@ async function test() {
   await noTracks();
   await text("file-status", "原音を聞いて");
   assert.equal(await page.evaluate(() => qa.audioUrls), 0);
+  await $("mic-redo").press("Enter");
+  assert(await $("mic-redo-back").evaluate(element => element === document.activeElement));
+  await page.keyboard.press("Enter");
+  await $("mic-redo-dialog").waitFor({ state: "hidden" });
+  assert.equal(await page.evaluate(() => qa.calls), 1);
+  assert(await $("mic-handoff-hint").isVisible());
   await $("mic-start").click();
   await page.waitForFunction(() => qa.activeSources === 1);
   await $("mic-handoff").click();
   await page.waitForFunction(() => qa.activeSources === 0);
   const player = page.getByRole("region", { name: "この端末で録音した原音" });
+  assert(await $("recorded-handoff-hint").isVisible());
   if (navigationOnly) {
     await $("recorded-play").click();
     await page.waitForFunction(() => qa.activeSources === 1);

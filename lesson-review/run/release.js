@@ -1,18 +1,18 @@
 const RELEASE = {
-  "version": "0.1.5",
-  "id": "4abefb7fe4c245a0",
+  "version": "0.1.6",
+  "id": "45f92a353e95cc27",
   "files": [
     {
       "name": "index.html",
-      "bytes": 11390,
-      "sha256": "d59fb0ceb06adaaccbc1efad7c815efc3312ceff453c86f731734bde82fb2d62",
+      "bytes": 12213,
+      "sha256": "0006585e4ff52eb2ddf7b4f3e30c95fcb8f257c4d178fcaf80b005a6064f89ad",
       "type": "text/html; charset=utf-8",
       "runtime": false
     },
     {
       "name": "style.css",
-      "bytes": 5203,
-      "sha256": "ed4ef6b324ed09910088e3938af477c444931907fec214a4e37338b1469f4e5b",
+      "bytes": 5578,
+      "sha256": "fc6910def5dadd7a14e2768a45930d9f7c0f4261efeb88ed7cc28378d9940f7d",
       "type": "text/css; charset=utf-8",
       "runtime": false
     },
@@ -25,15 +25,15 @@ const RELEASE = {
     },
     {
       "name": "group-recorder.js",
-      "bytes": 10306,
-      "sha256": "2049ed1880c8892076fcca04560009d162c6aeba29c7de282b1a3cb9a0c9eb8b",
+      "bytes": 10762,
+      "sha256": "da99863fa1ec98a57983f48d05bffc3eab351b7e5f951ba5206d1fd3b2243f75",
       "type": "text/javascript",
       "runtime": false
     },
     {
       "name": "recorded-player.js",
-      "bytes": 3752,
-      "sha256": "10ad7a94f950a8c75454aa89d6178c4bfc22bbff17ca4a9f514a412c28ddfb02",
+      "bytes": 3806,
+      "sha256": "12a1ac4cd4210af5cd62a696fe17bc11cd590fd2af5e0acc093b3f520b3808fe",
       "type": "text/javascript",
       "runtime": false
     },
