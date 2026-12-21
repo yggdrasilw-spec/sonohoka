@@ -1,0 +1,4017 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>かけ算 文しょうだい ずかいラボ</title>
+<style>
+  :root {
+    --bg: #FBF9F4;
+    --surface: #FFFFFF;
+    --surface-sub: #F3EFE6;
+    --border: #E2DACB;
+    --text: #1E293B;
+    --text-sub: #475569;
+    --primary: #2563EB;
+    --primary-hover: #1D4ED8;
+    --primary-soft: #EFF6FF;
+
+    /* 色覚多様性配慮トークン（色＋形＋文字を併用） */
+    --unit-color: #0284C7;      /* 1つ分：青・実線・● */
+    --unit-bg: #E0F2FE;
+    --count-color: #DB2777;     /* いくつ分：ピンク・破線・■ */
+    --count-bg: #FCE7F3;
+    --total-color: #CA8A04;     /* ぜんぶ：黄 */
+    --total-bg: #FEF9C3;
+    --total-text: #854D0E;
+    --ok-color: #15803D;        /* 正答：緑・◎ */
+    --ok-bg: #DCFCE7;
+    --warn-color: #C2410C;      /* 注意/誤答：アンバー赤・！ */
+    --warn-bg: #FEF3C7;
+    --err-color: #BE123C;
+    --err-bg: #FFE4E6;
+
+    --radius: 14px;
+    --radius-sm: 10px;
+    --shadow: 0 2px 10px rgba(30, 41, 59, 0.06);
+    --font: 'UD Digi Kyokasho N-R', 'Hiragino Maru Gothic ProN', 'BIZ UDPGothic', 'Yu Gothic', sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: #E9E2D0;
+    color: var(--text);
+    font-family: var(--font);
+    line-height: 1.5;
+    overflow: hidden;
+  }
+
+  /* 1280x720 固定ステージ・同倍率縮小（レターボックス、ドロワーも内包） */
+  #viewport {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 30%, #F5EFE0, #E3D9C2);
+  }
+  #stage {
+    position: relative;
+    width: 1280px;
+    height: 720px;
+    flex: 0 0 auto;
+    transform-origin: center center;
+    background: var(--bg);
+    overflow: hidden;
+    box-shadow: 0 8px 32px rgba(30, 41, 59, 0.18);
+  }
+
+  body.no-furigana rt {
+    display: none;
+  }
+
+  ruby {
+    ruby-align: center;
+  }
+  rt {
+    font-size: 0.56em;
+    color: var(--text-sub);
+    font-weight: 400;
+  }
+
+  button {
+    font-family: inherit;
+    cursor: pointer;
+    border: none;
+    background: none;
+    color: inherit;
+    transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  button:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  button:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 720px;
+    overflow: hidden;
+  }
+
+  /* 上部ヘッダー（固定56px） */
+  .app-header {
+    height: 56px;
+    min-height: 56px;
+    background: var(--surface);
+    border-bottom: 2px solid var(--border);
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    z-index: 20;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .app-logo {
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .app-logo-badge {
+    background: var(--primary);
+    color: #fff;
+    padding: 2px 8px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+  }
+
+  .btn-back {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-sub);
+    border: 2px solid var(--border);
+    font-weight: 700;
+    font-size: 0.92rem;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .btn-back:hover {
+    background: #E9E2D4;
+  }
+
+  .header-title {
+    font-weight: 800;
+    font-size: 1rem;
+    max-width: 238px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 学習ステップ進捗バー */
+  .step-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+    overflow-x: auto;
+  }
+  .step-pill {
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 4px 6px;
+    border-radius: 999px;
+    background: var(--surface-sub);
+    color: var(--text-sub);
+    border: 1.5px solid transparent;
+    white-space: nowrap;
+    cursor: pointer;
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .step-pill.active {
+    background: var(--primary);
+    color: #fff;
+  }
+  .step-pill.done {
+    background: var(--ok-bg);
+    color: var(--ok-color);
+    border-color: #86EFAC;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .mode-toggle {
+    display: inline-flex;
+    background: var(--surface-sub);
+    border: 2px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 2px;
+    height: 44px;
+  }
+  .mode-btn {
+    padding: 0 10px;
+    border-radius: 7px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text-sub);
+    white-space: nowrap;
+  }
+  .mode-btn.active {
+    background: var(--surface);
+    color: var(--primary);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+  }
+  .mode-btn.teacher-active {
+    background: #FEF3C7;
+    color: #B45309;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+  }
+
+  .btn-icon {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-sub);
+    border: 2px solid var(--border);
+    font-weight: 700;
+    font-size: 0.88rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .btn-icon:hover {
+    background: #E9E2D4;
+  }
+  .btn-icon.speaking {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+    color: var(--primary);
+  }
+
+  /* メイン領域 */
+  .main-container {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ========== ホーム画面 ========== */
+  .home-view {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 20px 24px;
+    max-width: 1260px;
+    width: 100%;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .compare-banner {
+    background: linear-gradient(135deg, #EFF6FF 0%, #FFF7ED 100%);
+    border: 2.5px solid #93C5FD;
+    border-radius: var(--radius);
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    box-shadow: var(--shadow);
+  }
+  .compare-banner-text h2 {
+    margin: 0 0 4px;
+    font-size: 1.15rem;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .compare-banner-text p {
+    margin: 0;
+    font-size: 0.92rem;
+    color: var(--text-sub);
+  }
+  .btn-primary {
+    min-height: 52px;
+    padding: 0 20px;
+    border-radius: var(--radius-sm);
+    background: var(--primary);
+    color: #fff;
+    font-weight: 800;
+    font-size: 1rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow: 0 3px 0 #1D4ED8;
+    white-space: nowrap;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--primary-hover);
+  }
+
+  .sheet-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  .sheet-section {
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 2px dashed var(--border);
+    padding-bottom: 8px;
+  }
+  .sheet-title {
+    font-size: 1.08rem;
+    font-weight: 800;
+    margin: 0;
+  }
+  .sheet-badge {
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+  .sheet-badge.upcoming {
+    background: var(--surface-sub);
+    color: var(--text-sub);
+  }
+
+  .problem-cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .p-card {
+    text-align: left;
+    background: var(--bg);
+    border: 2px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+    min-height: 132px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+    position: relative;
+  }
+  .p-card:hover {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+  }
+  .p-card.cleared {
+    border-color: #86EFAC;
+    background: #F0FDF4;
+  }
+  .p-card.upcoming {
+    background: #F8FAFC;
+    border-style: dashed;
+    opacity: 0.88;
+  }
+  .p-card.upcoming:hover {
+    border-color: #94A3B8;
+    background: #F1F5F9;
+  }
+
+  .p-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .p-num {
+    font-weight: 800;
+    font-size: 0.95rem;
+    color: var(--primary);
+  }
+  .p-card.upcoming .p-num {
+    color: var(--text-sub);
+  }
+  .p-status {
+    font-size: 0.75rem;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .p-status.ok {
+    background: var(--ok-bg);
+    color: var(--ok-color);
+  }
+  .p-status.trap {
+    background: var(--warn-bg);
+    color: var(--warn-color);
+  }
+  .p-status.soon {
+    background: #E2E8F0;
+    color: #475569;
+  }
+  .p-card-title {
+    font-weight: 800;
+    font-size: 1.14rem;
+    color: var(--text);
+  }
+  .p-card-desc {
+    font-size: 0.9rem;
+    color: var(--text-sub);
+    line-height: 1.35;
+  }
+
+  .inline-notice {
+    background: var(--warn-bg);
+    border: 2px solid #FDBA74;
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    font-size: 0.9rem;
+    color: #9A3412;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  /* ========== 特別コーナー：くらべてみよう ========== */
+  .compare-view {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 20px 20px;
+    max-width: 1280px;
+    width: 100%;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .rules-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .rule-card {
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-shadow: var(--shadow);
+  }
+  .rule-card.mul { border-color: var(--unit-color); background: #F0F9FF; }
+  .rule-card.add { border-color: #D97706; background: #FFFBEB; }
+  .rule-card.sub { border-color: #E11D48; background: #FFF1F2; }
+  .rule-symbol {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    font-size: 1.7rem;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: #fff;
+  }
+  .rule-card.mul .rule-symbol { background: var(--unit-color); }
+  .rule-card.add .rule-symbol { background: #D97706; }
+  .rule-card.sub .rule-symbol { background: #E11D48; }
+  .rule-body h3 {
+    margin: 0 0 2px;
+    font-size: 1rem;
+  }
+  .rule-body p {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-sub);
+  }
+
+  .compare-tabs {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .c-tab {
+    min-height: 46px;
+    padding: 0 18px;
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    border: 2px solid var(--border);
+    font-weight: 800;
+    font-size: 0.95rem;
+  }
+  .c-tab.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+
+  .compare-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    flex: 1;
+  }
+  .compare-box {
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: var(--shadow);
+  }
+  .compare-q {
+    font-size: 1.05rem;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .compare-svg-wrap {
+    background: var(--bg);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px;
+    display: flex;
+    justify-content: center;
+  }
+  .compare-svg-wrap svg {
+    width: 100%;
+    max-height: 190px;
+    height: auto;
+  }
+  .op-choice-row {
+    display: flex;
+    gap: 8px;
+  }
+  .op-btn-sm {
+    flex: 1;
+    min-height: 48px;
+    border-radius: var(--radius-sm);
+    border: 2px solid var(--border);
+    background: var(--surface);
+    font-size: 1.15rem;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+  .op-btn-sm:hover {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+  }
+  .op-btn-sm.correct {
+    background: var(--ok-bg);
+    border-color: var(--ok-color);
+    color: var(--ok-color);
+  }
+  .op-btn-sm.wrong {
+    background: var(--err-bg);
+    border-color: var(--err-color);
+    color: var(--err-color);
+  }
+  .compare-fb {
+    min-height: 48px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 0.92rem;
+    font-weight: 700;
+    background: var(--surface-sub);
+    color: var(--text-sub);
+  }
+  .compare-fb.ok {
+    background: var(--ok-bg);
+    color: var(--ok-color);
+    border: 1.5px solid #86EFAC;
+  }
+  .compare-fb.err {
+    background: var(--warn-bg);
+    color: var(--warn-color);
+    border: 1.5px solid #FDBA74;
+  }
+
+  /* ========== 学習画面 ========== */
+  .study-view {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* 問題文サブバー（常時固定） */
+  .problem-bar {
+    background: #FFFDF9;
+    border-bottom: 2px solid var(--border);
+    padding: 10px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .problem-text {
+    font-size: 1.22rem;
+    font-weight: 700;
+    line-height: 1.7;
+    margin: 0;
+    flex: 1;
+  }
+  .hl-unit {
+    background: var(--unit-bg);
+    color: #0369A1;
+    border-bottom: 3px solid var(--unit-color);
+    padding: 1px 5px;
+    border-radius: 5px;
+  }
+  .hl-count {
+    background: var(--count-bg);
+    color: #BE185D;
+    border-bottom: 3px dashed var(--count-color);
+    padding: 1px 5px;
+    border-radius: 5px;
+  }
+  .hl-ask {
+    background: var(--total-bg);
+    color: var(--total-text);
+    border-bottom: 3px solid var(--total-color);
+    padding: 1px 5px;
+    border-radius: 5px;
+  }
+
+  /* 左右2分割（左62%・右38%） */
+  .study-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: 12px;
+    padding: 12px 14px;
+    overflow: hidden;
+  }
+
+  .stage-col {
+    flex: 0 0 62%;
+    min-width: 0;
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+
+  .stage-toolbar {
+    padding: 8px 12px;
+    background: var(--surface-sub);
+    border-bottom: 1.5px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .stage-toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .tool-btn {
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 2px solid var(--border);
+    font-size: 0.84rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .tool-btn:hover {
+    border-color: var(--primary);
+  }
+  .tool-btn.active {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+    color: var(--primary);
+  }
+  .tool-btn.warn-active {
+    background: var(--warn-bg);
+    border-color: var(--warn-color);
+    color: var(--warn-color);
+  }
+
+  .svg-stage-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    position: relative;
+    background: #FFFFFF;
+  }
+  .svg-stage-wrap svg {
+    width: 100%;
+    height: 100%;
+    max-width: 760px;
+    max-height: 360px;
+  }
+
+  /* モーフィング操作バー */
+  .morph-bar {
+    padding: 8px 14px;
+    background: #F8FAFC;
+    border-top: 1.5px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .morph-bar-label {
+    font-size: 0.84rem;
+    font-weight: 800;
+    color: var(--text-sub);
+    white-space: nowrap;
+  }
+  .morph-slider {
+    flex: 1;
+    height: 10px;
+    accent-color: var(--primary);
+    cursor: pointer;
+  }
+
+  /* 右パネル */
+  .panel-col {
+    flex: 1;
+    min-width: 0;
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+
+  .panel-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .panel-step-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .step-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+  .panel-q {
+    font-size: 1.12rem;
+    font-weight: 800;
+    margin: 0;
+    line-height: 1.5;
+  }
+  .panel-desc {
+    font-size: 0.95rem;
+    color: var(--text-sub);
+    margin: 0;
+    line-height: 1.6;
+  }
+
+  /* なに算カード */
+  .op-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .op-card {
+    min-height: 60px;
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    border: 2.5px solid var(--border);
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+  }
+  .op-card:hover {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+  }
+  .op-card.selected-ok {
+    border-color: var(--ok-color);
+    background: var(--ok-bg);
+  }
+  .op-card.selected-err {
+    border-color: var(--err-color);
+    background: var(--err-bg);
+  }
+  .op-sym {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 2px solid var(--border);
+    font-size: 1.5rem;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .op-label-main {
+    font-size: 1rem;
+    font-weight: 800;
+    display: block;
+  }
+  .op-label-sub {
+    font-size: 0.82rem;
+    color: var(--text-sub);
+    display: block;
+  }
+
+  /* インラインフィードバック＆ヒント */
+  .fb-box {
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    font-size: 0.94rem;
+    line-height: 1.55;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .fb-box.ok {
+    background: var(--ok-bg);
+    border: 2px solid #4ADE80;
+    color: #14532D;
+  }
+  .fb-box.warn {
+    background: var(--warn-bg);
+    border: 2px solid #FB923C;
+    color: #9A3412;
+  }
+  .fb-box.info {
+    background: var(--primary-soft);
+    border: 2px solid #93C5FD;
+    color: #1E3A8A;
+  }
+  .fb-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 800;
+    gap: 6px;
+  }
+
+  .btn-hint {
+    align-self: flex-start;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: var(--radius-sm);
+    background: #FEF9C3;
+    border: 2px solid #FACC15;
+    color: #854D0E;
+    font-weight: 800;
+    font-size: 0.88rem;
+  }
+
+  /* 立式スロットUI */
+  .eq-slots-wrap {
+    background: var(--bg);
+    border: 2px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .eq-slot-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .eq-slot-lbl {
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 6px;
+  }
+  .eq-slot-lbl.u { background: var(--unit-bg); color: var(--unit-color); }
+  .eq-slot-lbl.c { background: var(--count-bg); color: var(--count-color); }
+  .eq-slot-lbl.a { background: var(--total-bg); color: var(--total-text); }
+
+  .eq-slot {
+    min-width: 66px;
+    height: 54px;
+    border-radius: 10px;
+    border: 2.5px solid var(--border);
+    background: var(--surface);
+    font-size: 1.45rem;
+    font-weight: 900;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 8px;
+  }
+  .eq-slot.u { border-color: var(--unit-color); }
+  .eq-slot.c { border-color: var(--count-color); border-style: dashed; }
+  .eq-slot.a { border-color: var(--total-color); min-width: 78px; }
+  .eq-slot.active {
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.28);
+    background: var(--primary-soft);
+  }
+  .eq-sign {
+    font-size: 1.5rem;
+    font-weight: 900;
+    margin-top: 18px;
+  }
+  .eq-unit-text {
+    font-size: 1rem;
+    font-weight: 800;
+    margin-top: 18px;
+    color: var(--total-text);
+  }
+
+  .num-cards-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .num-card-btn {
+    min-width: 58px;
+    min-height: 48px;
+    padding: 0 14px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 2px solid var(--primary);
+    color: var(--primary);
+    font-size: 1.25rem;
+    font-weight: 900;
+  }
+  .num-card-btn:hover {
+    background: var(--primary-soft);
+  }
+
+  .keypad {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+  }
+  .key-btn {
+    min-height: 48px;
+    border-radius: 9px;
+    background: var(--surface-sub);
+    border: 2px solid var(--border);
+    font-size: 1.15rem;
+    font-weight: 800;
+  }
+  .key-btn:hover {
+    background: #E9E2D4;
+  }
+  .key-btn.del {
+    background: var(--err-bg);
+    border-color: #FDA4AF;
+    color: var(--err-color);
+    font-size: 0.9rem;
+  }
+
+  /* せつめいモード用バー */
+  .teacher-bar {
+    background: #FFFBEB;
+    border: 2px dashed #F59E0B;
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .teacher-bar-title {
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #B45309;
+  }
+  .teacher-btn-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .btn-teacher {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 8px;
+    background: #FEF3C7;
+    border: 2px solid #F59E0B;
+    color: #92400E;
+    font-weight: 800;
+    font-size: 0.86rem;
+  }
+
+  /* まとめカード */
+  .summary-eq {
+    background: var(--ok-bg);
+    border: 2px solid #4ADE80;
+    border-radius: var(--radius-sm);
+    padding: 12px;
+    text-align: center;
+  }
+  .summary-eq-main {
+    font-size: 1.5rem;
+    font-weight: 900;
+    color: #14532D;
+  }
+  .summary-ans {
+    font-size: 1.25rem;
+    font-weight: 900;
+    color: var(--ok-color);
+    margin-top: 2px;
+  }
+  .trap-card {
+    background: var(--warn-bg);
+    border: 2px solid #FB923C;
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+  }
+  .trap-card h4 {
+    margin: 0 0 6px;
+    font-size: 0.98rem;
+    color: #9A3412;
+  }
+  .trap-card p {
+    margin: 0;
+    font-size: 0.92rem;
+    color: #7C2D12;
+    line-height: 1.55;
+  }
+
+  /* 右パネル下部固定フッター */
+  .panel-footer {
+    padding: 10px 14px;
+    background: var(--surface-sub);
+    border-top: 1.5px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .btn-secondary {
+    min-height: 52px;
+    padding: 0 14px;
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    border: 2px solid var(--border);
+    font-weight: 800;
+    font-size: 0.92rem;
+  }
+  .btn-next {
+    flex: 1;
+    min-height: 56px;
+    padding: 0 18px;
+    border-radius: var(--radius-sm);
+    background: var(--primary);
+    color: #fff;
+    font-weight: 800;
+    font-size: 1.05rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow: 0 3px 0 #1D4ED8;
+  }
+  .btn-next:hover:not(:disabled) {
+    background: var(--primary-hover);
+  }
+
+  /* 設定ドロワー */
+  .drawer-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.35);
+    z-index: 40;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  .drawer-backdrop.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .drawer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 340px;
+    max-width: 90vw;
+    background: var(--surface);
+    border-left: 2px solid var(--border);
+    z-index: 50;
+    transform: translateX(100%);
+    transition: transform 0.22s ease;
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open {
+    transform: translateX(0);
+  }
+  .drawer-head {
+    height: 56px;
+    padding: 0 16px;
+    border-bottom: 2px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 800;
+    font-size: 1.05rem;
+  }
+  .drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .setting-item {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .setting-label {
+    font-weight: 800;
+    font-size: 0.95rem;
+  }
+  .toggle-pill {
+    min-width: 74px;
+    min-height: 44px;
+    border-radius: 999px;
+    background: #CBD5E1;
+    color: var(--text);
+    font-weight: 800;
+    font-size: 0.9rem;
+    padding: 0 14px;
+  }
+  .toggle-pill.on {
+    background: var(--primary);
+    color: #fff;
+  }
+  .speed-group {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .speed-btn {
+    min-height: 44px;
+    border-radius: 8px;
+    border: 2px solid var(--border);
+    background: var(--surface-sub);
+    font-weight: 700;
+    font-size: 0.88rem;
+  }
+  .speed-btn.active {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+    color: var(--primary);
+  }
+  .btn-danger {
+    min-height: 48px;
+    border-radius: var(--radius-sm);
+    background: var(--err-bg);
+    border: 2px solid #FDA4AF;
+    color: var(--err-color);
+    font-weight: 800;
+  }
+  .speech-status {
+    font-size: 0.82rem;
+    color: var(--text-sub);
+    background: var(--surface-sub);
+    padding: 8px 10px;
+    border-radius: 8px;
+  }
+
+  .inline-compare-svg {
+    margin-top: 6px;
+    background: #FFFFFF;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 6px;
+  }
+  .inline-compare-svg svg { width: 100%; height: auto; display: block; }
+  .phase-badge {
+    align-self: flex-start;
+    font-size: 0.9rem;
+    font-weight: 800;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: var(--ok-bg);
+    color: var(--ok-color);
+    border: 1.5px solid #86EFAC;
+  }
+
+  /* SVG アニメーション用 */
+  @keyframes popIn {
+    0% { opacity: 0; transform: scale(0.75); }
+    70% { opacity: 1; transform: scale(1.04); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  @keyframes slideUp {
+    0% { opacity: 0; transform: translateY(18px); }
+    100% { opacity: 1; transform: translateY(0); }
+  }
+  .svg-pop {
+    animation: popIn 0.35s ease forwards;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .svg-up {
+    animation: slideUp 0.32s ease forwards;
+  }
+
+</style>
+</head>
+<body>
+<div id="viewport">
+<div id="stage">
+<div id="app">
+  <!-- 上部固定ヘッダー -->
+  <header class="app-header">
+    <div class="header-left" id="headerLeft"></div>
+    <div class="header-right">
+      <div class="mode-toggle" role="group" aria-label="モード切替">
+        <button class="mode-btn" id="btnModeStudent" onclick="setMode('student')">じぶんでとく</button>
+        <button class="mode-btn" id="btnModeTeacher" onclick="setMode('teacher')">せつめいモード</button>
+      </div>
+      <button class="btn-icon" id="btnGlobalSpeak" onclick="toggleGlobalSpeak()">🔊 よみあげ</button>
+      <button class="btn-icon" onclick="openDrawer()" aria-label="せってい">⚙️ せってい</button>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="main-container" id="mainContainer"></main>
+</div>
+
+<!-- 設定ドロワー -->
+<div class="drawer-backdrop" id="drawerBackdrop" onclick="closeDrawer()"></div>
+<aside class="drawer" id="settingsDrawer" aria-label="せってい">
+  <div class="drawer-head">
+    <span>⚙️ せってい</span>
+    <button class="btn-icon" onclick="closeDrawer()" style="min-width:40px;min-height:40px;">✕</button>
+  </div>
+  <div class="drawer-body">
+    <div class="setting-item">
+      <div class="setting-row">
+        <span class="setting-label">ふりがな</span>
+        <button class="toggle-pill" id="toggleFurigana" onclick="toggleSetting('furigana')">ON</button>
+      </div>
+    </div>
+    <div class="setting-item">
+      <span class="setting-label">よみあげの はやさ</span>
+      <div class="speed-group">
+        <button class="speed-btn" id="spd075" onclick="setSpeechRate(0.75)">ゆっくり</button>
+        <button class="speed-btn" id="spd095" onclick="setSpeechRate(0.95)">ふつう</button>
+        <button class="speed-btn" id="spd115" onclick="setSpeechRate(1.15)">はやめ</button>
+      </div>
+    </div>
+    <div class="setting-item">
+      <div class="setting-row">
+        <span class="setting-label">じどう よみあげ</span>
+        <button class="toggle-pill" id="toggleAutoRead" onclick="toggleSetting('autoRead')">OFF</button>
+      </div>
+    </div>
+    <div class="speech-status" id="speechStatusText"></div>
+    <hr style="border:none;border-top:1.5px solid var(--border);width:100%;">
+    <div class="setting-item">
+      <span class="setting-label">がくしゅうの きろく</span>
+      <button class="btn-danger" id="btnResetProgress" onclick="handleResetProgress()">クリアきろくを リセット</button>
+      <div id="resetConfirmArea" style="display:none;background:var(--warn-bg);padding:10px;border-radius:8px;font-size:0.86rem;">
+        <div style="font-weight:800;margin-bottom:8px;">ほんとうに けしますか？</div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn-danger" style="flex:1;min-height:40px;" onclick="confirmResetProgress()">はい、けす</button>
+          <button class="btn-secondary" style="flex:1;min-height:40px;" onclick="cancelResetProgress()">やめる</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</aside>
+</div>
+</div>
+
+<script>
+/* =========================================================
+   1. 状態・設定・localStorage管理
+   ========================================================= */
+const STORAGE_KEY = 'kakezan_zukai_lab_v2';
+
+const state = {
+  view: 'home', // 'home' | 'compare' | 'study'
+  mode: 'student', // 'student' | 'teacher'
+  currentProblemId: null,
+  step: 0, // 0:よむ, 1:え, 2:ず, 3:なにざん, 4:しき, 5:まとめ
+  stageMode: 'concrete', // 'concrete' | 'semi' | 'compare_err'
+  showLabels: true,
+  errCompareType: null, // 'add' | 'reverse' | null
+  opSelected: null,
+  opFeedback: null,
+  hintOpen: false,
+  eqValues: { unit: '', count: '', ans: '' },
+  activeSlot: 'unit', // 'unit' | 'count' | 'ans'
+  eqFeedback: null,
+  eqSolved: false,
+  op2Selected: null,
+  op2Feedback: null,
+  eq2Values: { a: '', b: '', ans: '' },
+  eq2Slot: 'a',
+  eq2Feedback: null,
+  eq2Solved: false,
+  playedConcrete: false,
+  playedSemi: false,
+  morphT: 0, // 0.0 (具体物) 〜 1.0 (横向きテープ図)
+  compareTab: 0,
+  compareState: {
+    '0_a': null, '0_b': null,
+    '1_a': null, '1_b': null
+  },
+  settings: {
+    furigana: true,
+    speechRate: 0.95,
+    autoRead: true
+  },
+  progress: {
+    cleared: [],
+    compareCleared: false
+  }
+};
+
+let activeTimers = [];
+let currentSpeakText = '';
+let isSpeaking = false;
+let jaVoice = null;
+let lastRenderedProblemId = null;
+let lastStageKey = null;
+let morphRafId = null;
+let lastAutoReadKey = '';
+let lastSpeakAt = 0;
+
+function clearTimers() {
+  activeTimers.forEach(id => clearTimeout(id));
+  activeTimers = [];
+}
+
+function cancelMorphAnim() {
+  if (morphRafId !== null) {
+    cancelAnimationFrame(morphRafId);
+    morphRafId = null;
+  }
+}
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function addTimer(fn, ms) {
+  const id = setTimeout(fn, ms);
+  activeTimers.push(id);
+  return id;
+}
+
+function loadStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (data.settings) Object.assign(state.settings, data.settings);
+    if (data.progress) Object.assign(state.progress, data.progress);
+  } catch (e) {
+    // オフラインやプライベートブラウズでも安全に継続
+  }
+}
+
+function saveStorage() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      settings: state.settings,
+      progress: state.progress
+    }));
+  } catch (e) {}
+}
+
+/* =========================================================
+   2. Web Speech API 読み上げエンジン
+   ========================================================= */
+const hasSpeech = typeof window !== 'undefined' && 'speechSynthesis' in window;
+
+function initVoices() {
+  if (!hasSpeech) return;
+  const voices = window.speechSynthesis.getVoices();
+  jaVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('ja')) || null;
+}
+
+if (hasSpeech) {
+  initVoices();
+  window.speechSynthesis.onvoiceschanged = initVoices;
+}
+
+function stopSpeech() {
+  if (hasSpeech) {
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+  }
+  isSpeaking = false;
+  updateSpeakButtonUI();
+}
+
+function speakText(text) {
+  if (!hasSpeech || !text) return;
+  lastSpeakAt = Date.now();
+  stopSpeech();
+  try {
+    const uttr = new SpeechSynthesisUtterance(text);
+    uttr.lang = 'ja-JP';
+    uttr.rate = state.settings.speechRate;
+    if (jaVoice) uttr.voice = jaVoice;
+    uttr.onstart = () => {
+      isSpeaking = true;
+      updateSpeakButtonUI();
+    };
+    uttr.onend = () => {
+      isSpeaking = false;
+      updateSpeakButtonUI();
+    };
+    uttr.onerror = () => {
+      isSpeaking = false;
+      updateSpeakButtonUI();
+    };
+    window.speechSynthesis.speak(uttr);
+  } catch (e) {
+    isSpeaking = false;
+    updateSpeakButtonUI();
+  }
+}
+
+function toggleGlobalSpeak() {
+  if (isSpeaking) {
+    stopSpeech();
+  } else {
+    speakText(currentSpeakText || 'かけ算 文しょうだい ずかいラボへ ようこそ。');
+  }
+}
+
+function updateSpeakButtonUI() {
+  const btn = document.getElementById('btnGlobalSpeak');
+  if (!btn) return;
+  if (!hasSpeech) {
+    btn.disabled = true;
+    btn.textContent = '🔇 よみあげ非対応';
+    return;
+  }
+  if (isSpeaking) {
+    btn.classList.add('speaking');
+    btn.textContent = '⏹ とめる';
+  } else {
+    btn.classList.remove('speaking');
+    btn.textContent = '🔊 よみあげ';
+  }
+}
+
+/* =========================================================
+   3. 問題データ定義（きほん編①〜④ ＋ チャレンジ編①〜④）
+   ========================================================= */
+const PROBLEMS_14 = [
+  {
+    id: '14-1',
+    sheet: 'きほん編',
+    num: '①',
+    shortTitle: '計算ドリル',
+    badge: 'きほん',
+    isTrap: false,
+    textRuby: 'さとしさんは、<ruby>計算<rt>けいさん</rt></ruby>ドリルを<span class="hl-target-u">1<ruby>日<rt>にち</rt></ruby>に5もん</span>ずつします。<span class="hl-target-c">8<ruby>日間<rt>にちかん</rt></ruby></span>では<span class="hl-target-a"><ruby>何<rt>なん</rt></ruby>もん</span>できますか。',
+    textPlain: 'さとしさんは、けいさんドリルを1にちに5もんずつします。8にちかんではなんもんできますか。',
+    unitVal: 5,
+    countVal: 8,
+    ansVal: 40,
+    unitName: 'もん',
+    countName: 'にちぶん',
+    unitDesc: '1にちに 5もん',
+    countDesc: '8にちぶん',
+    numCards: [5, 8, 1, 10],
+    correctOp: 'mul',
+    opHint: '1にちめも 5もん、2にちめも 5もん… まいにち「おなじ 5もん」ずつ ふえていくね。',
+    opErrAdd: '「5もん」と「8にち」は ちがう ものだから、そのまま たすことは できないよ。',
+    opErrSub: 'ドリルは まいにち ふえていくから、へる（ひき算）では ないよ。',
+    eqHint: 'きかれているのは「何もん」だね。だから、1にち分の「5（もん）」を さきに かくよ！',
+    reverseMsg: '8 × 5 だと「1にちに 8もんを 5にちかん」の ず に なっちゃうよ！こたえは おなじ40でも、もんだいの いみが ちがうんだ。',
+    trapTitle: 'まちがいやすい ポイント：たし算（5＋8）に しない！',
+    trapBody: 'もんだいに でてきた 5と8を そのまま たして 5＋8＝13 に してしまいがち。「1にちに5もん」が 8にちぶん あるから、5×8 だね。'
+  },
+  {
+    id: '14-2',
+    sheet: 'きほん編',
+    num: '②',
+    shortTitle: 'つみ木の高さ',
+    badge: '⚠️ ぎゃくのわな',
+    isTrap: true,
+    textRuby: 'つみ<ruby>木<rt>き</rt></ruby>を<span class="hl-target-c">9こ</span>つみます。1このつみ<ruby>木<rt>き</rt></ruby>の<ruby>高<rt>たか</rt></ruby>さは<span class="hl-target-u">3cm</span>です。ぜん<ruby>体<rt>たい</rt></ruby>の<ruby>高<rt>たか</rt></ruby>さは<span class="hl-target-a"><ruby>何<rt>なん</rt></ruby>cm</span>になりますか。',
+    textPlain: 'つみきを9こつみます。1このつみきのたかさは3センチメートルです。ぜんたいのたかさはなんセンチメートルになりますか。',
+    unitVal: 3,
+    countVal: 9,
+    ansVal: 27,
+    unitName: 'cm',
+    countName: 'こぶん',
+    unitDesc: '1この高さ 3cm',
+    countDesc: '9こぶん',
+    numCards: [3, 9, 1, 6],
+    correctOp: 'mul',
+    opHint: 'どの つみ木も おなじ「3cm」の高さ。それが 9こ つみあがるよ。',
+    opErrAdd: '「9こ」と「3cm」は たんいが ちがうから、たし算（9＋3）では もとめられないよ。',
+    opErrSub: 'つみ木を つんで 高く なるから、ひき算（9－3）では ないよ。',
+    eqHint: 'もんだいに「9」が さきに でてくるけど、きかれているのは「何cm」！1この高さ「3cm」が 1つぶんだよ。',
+    reverseMsg: '9 × 3 だと「高さ9cmの すごく大きいつみ木が 3こ」に なっちゃうよ！もんだいは「3cmが 9こ」だから 3 × 9 だね。',
+    trapTitle: 'まちがいやすい ポイント：9×3 に しない！（ぎゃくのわな）',
+    trapBody: 'もんだいぶんに「9こ」が さきに かいてあるので、9×3 と かきやすいよ。きかれている「cm（高さ）」の 3cm を さきに かいて 3×9 に しよう！'
+  },
+  {
+    id: '14-3',
+    sheet: 'きほん編',
+    num: '③',
+    shortTitle: 'シャツのボタン',
+    badge: '⚠️ ぎゃくのわな',
+    isTrap: true,
+    textRuby: 'シャツが<span class="hl-target-c">8まい</span>あります。1まいにボタンが<span class="hl-target-u">6こ</span>ずつついています。ボタンはぜんぶで<span class="hl-target-a"><ruby>何<rt>なん</rt></ruby>こ</span>ありますか。',
+    textPlain: 'シャツが8まいあります。1まいにボタンが6こずつついています。ボタンはぜんぶでなんこありますか。',
+    unitVal: 6,
+    countVal: 8,
+    ansVal: 48,
+    unitName: 'こ',
+    countName: 'まいぶん',
+    unitDesc: '1まいに 6こ',
+    countDesc: '8まいぶん',
+    numCards: [6, 8, 1, 4],
+    correctOp: 'mul',
+    opHint: 'どのシャツにも「おなじ 6こ」ずつ ボタンが ついているね。',
+    opErrAdd: '「8まい」と「6こ」は ちがう ものだから、8＋6 では ボタンの かずに ならないよ。',
+    opErrSub: 'ぜんぶの ボタンの かずを しらべるから、ひき算では ないよ。',
+    eqHint: 'きかれているのは「ボタンが 何こ」だね！1まいにつく「6こ」を 1つぶんに しよう。',
+    reverseMsg: '8 × 6 だと「ボタンが 8こずつ ついた シャツが 6まい」に なっちゃうよ！きかれているのは ボタンの「6こ」が 8まいぶんだよ。',
+    trapTitle: 'まちがいやすい ポイント：8×6 に しない！（ぎゃくのわな）',
+    trapBody: '「シャツが8まい」が さきに でてくるけど、きかれているのは「ボタンが何こ」。1まいのボタンの数「6こ」を さきに かいて 6×8 に しよう！'
+  },
+  {
+    id: '14-4',
+    sheet: 'きほん編',
+    num: '④',
+    shortTitle: 'ジュースの量',
+    badge: 'たんい dL',
+    isTrap: false,
+    textRuby: '<span class="hl-target-u">7dL</span><ruby>入<rt>い</rt></ruby>りのジュースを<span class="hl-target-c">3<ruby>本<rt>ほん</rt></ruby></span><ruby>買<rt>か</rt></ruby>うと、ぜんぶで<span class="hl-target-a"><ruby>何<rt>なん</rt></ruby>dL</span>になりますか。',
+    textPlain: '7デシリットルいりのジュースを3ぼんかうと、ぜんぶでなんデシリットルになりますか。',
+    unitVal: 7,
+    countVal: 3,
+    ansVal: 21,
+    unitName: 'dL',
+    countName: 'ぼんぶん',
+    unitDesc: '1ぽん 7dL',
+    countDesc: '3ぼんぶん',
+    numCards: [7, 3, 10, 1],
+    correctOp: 'mul',
+    opHint: '1ぽんめも 7dL、2ほんめも 7dL、3ぼんめも 7dL。「おなじ 7dL」が 3ぼんぶん あるよ。',
+    opErrAdd: '「7dL」と「3ぼん」は ちがう たんいだよ。3ぼん あったら 7dLが 3つぶんに なるね。',
+    opErrSub: '3ぼん かって ふえるから、ひき算では ないよ。',
+    eqHint: 'きかれているのは「何dL」。1ぽんの りょう「7dL」が 3ぼんぶんだから…？',
+    reverseMsg: '3 × 7 だと「3dLの 小さいジュースが 7ほん」に なっちゃうよ！7dLが 3ぼんだから 7 × 3 だね。',
+    trapTitle: 'まちがいやすい ポイント：7＋3 に しない！',
+    trapBody: 'dL（デシリットル）は こ数より イメージしにくいけど、テープずで「7dLが 3つぶん」と みると 7×3 だね。'
+  }
+];
+
+const PROBLEMS_15 = [
+  {
+    id: '15-1',
+    num: '①',
+    title: 'ペンキのかん（6ばい）',
+    badge: '⚠️ ばいの わな',
+    isTwoStep: false,
+    textRuby: '<span class="hl-target-u">4L</span>の ペンキが <ruby>入<rt>はい</rt></ruby>る <ruby>小<rt>ちい</rt></ruby>さい かんが あります。<ruby>大<rt>おお</rt></ruby>きい かんには <ruby>小<rt>ちい</rt></ruby>さい かんの <span class="hl-target-c">6ばい</span>の ペンキが <ruby>入<rt>はい</rt></ruby>ります。<ruby>大<rt>おお</rt></ruby>きい かんには ペンキが <span class="hl-target-a"><ruby>何<rt>なん</rt></ruby>L</span> <ruby>入<rt>はい</rt></ruby>りますか。',
+    textPlain: '4リットルの ペンキが はいる ちいさい かんが あります。おおきい かんには ちいさい かんの 6ばいの ペンキが はいります。おおきい かんには ペンキが なんリットル はいりますか。',
+    unitVal: 4, countVal: 6, ansVal: 24,
+    unitName: 'L', unitDesc: '小さいかん 4L', countDesc: '6ばい（6つぶん）',
+    cards1: [4, 6, 1, 10],
+    op1Hint: '「6ばい」は、小さいかんの「4L」が 6つぶん（6ぱいぶん）ある という いみだよ。',
+    op1ErrAdd: '「6ばい」は「6L ふえる」じゃないよ！4＋6＝10L だと 2はい半くらいしか 入らないんだ。',
+    op1ErrSub: '大きいかんは 小さいかんより たくさん 入るから、へらない（ひき算じゃない）よ。',
+    eq1Hint: '1つぶんは 小さいかんの「4L」。それが「6ばい（6つぶん）」あるから…？',
+    reverseMsg: '6L の かんが 4こぶん に なっちゃうよ！1つぶんは 小さいかんの 4L だね。',
+    trapTitle: '「6ばい」は ＋6 じゃなくて ×6！',
+    trapBody: '「6ばい」を「6L ふえる（4＋6）」と まちがえやすいよ。「おなじ 4L が 6つぶん（4×6）」と テープずで イメージしよう！'
+  },
+  {
+    id: '15-2',
+    num: '②',
+    title: '長いリボン（もとの長さ）',
+    badge: '⚠️ ぎゃく・わける',
+    isTwoStep: false,
+    textRuby: '<ruby>長<rt>なが</rt></ruby>い リボンを おなじ <ruby>長<rt>なが</rt></ruby>さずつ <span class="hl-target-c">9<ruby>本<rt>ほん</rt></ruby></span>に <ruby>分<rt>わ</rt></ruby>けると 1<ruby>本<rt>ほん</rt></ruby>の <ruby>長<rt>なが</rt></ruby>さは <span class="hl-target-u">8cm</span>に なります。もとの <ruby>長<rt>なが</rt></ruby>い リボンは <span class="hl-target-a"><ruby>何<rt>なん</rt></ruby>cm</span>ですか。',
+    textPlain: 'ながい リボンを おなじ ながさずつ 9ほんに わけると 1ぽんの ながさは 8センチメートルに なります。もとの ながい リボンは なんセンチメートル ですか。',
+    unitVal: 8, countVal: 9, ansVal: 72,
+    unitName: 'cm', unitDesc: '1本の長さ 8cm', countDesc: '9本ぶん',
+    cards1: [8, 9, 1, 7],
+    op1Hint: '分けた 9本を ぜんぶ くっつけると、もとの 長さに もどるよ！おなじ 8cm が 9本ぶん あるね。',
+    op1ErrAdd: '8cm と 9本は ちがう 単位（たんい）だよ。そのまま たすことは できないね。',
+    op1ErrSub: '「分ける」と 書いてあるけど、きかれているのは「もとの ぜんぶの 長さ」！9本を くっつけるから、へらないよ。',
+    eq1Hint: 'もんだいに「9」が さきに 出るけど、きかれているのは「何cm」。1本の長さ「8cm」が 1つぶんだよ！',
+    reverseMsg: '1本が 9cm の リボンが 8本ぶん に なっちゃうよ！1本の 長さは 8cm だね。',
+    trapTitle: '「分ける」につられて ひき算にしない＆8が先！',
+    trapBody: '「もとの 長さ」を きかれたら、分けたぶんを ぜんぶ くっつける（かけ算）。9が さきに 出ても、1本の長さ 8cm を さきに かいて 8×9 に しよう！'
+  },
+  {
+    id: '15-3',
+    num: '③',
+    title: 'ノートのあつさ（× のあと ＋）',
+    badge: '★ 2だんかい',
+    isTwoStep: true,
+    textRuby: 'あつさ <span class="hl-target-u">5mm</span>の ノートを <span class="hl-target-c">7さつ</span>と、8mmの ノートを 1さつ つみます。ぜんぶで <ruby>高<rt>たか</rt></ruby>さは <span class="hl-target-a"><ruby>何<rt>なん</rt></ruby>mm</span>に なりますか。',
+    textPlain: 'あつさ 5ミリメートルの ノートを 7さつと、8ミリメートルの ノートを 1さつ つみます。ぜんぶで たかさは なんミリメートルに なりますか。',
+    unitVal: 5, countVal: 7, ansVal: 35,
+    unitName: 'mm', unitDesc: 'おなじ 5mm（青枠）', countDesc: '7さつぶん（＋ちがう8mm）',
+    cards1: [5, 7, 8, 1],
+    op1Hint: 'まず 第1だんかい！おなじ あつさ「5mm」の ノート 7さつぶん（青枠）を もとめよう。',
+    op1ErrAdd: '5mm が 7さつ あるよ。おなじ かず が 7つぶん だから、まず かけ算（×）だね。',
+    op1ErrSub: 'ノートを つんで 高く なるから、ひき算では ないよ。',
+    eq1Hint: '第1だんかい：あつさ 5mm が 7さつぶん だから、5 × 7 を けいさんしよう！',
+    reverseMsg: '7mm の ノートが 5さつ に なっちゃうよ！1さつの あつさは 5mm だね。',
+    // 第2段階
+    step2Op: 'add',
+    step2Val: 8,
+    step2Ans: 43,
+    step2Commutative: true,
+    cards2: [35, 8, 5, 7],
+    op2Title: '35mm に、ちがう あつさ 8mm を 1さつ あわせるよ！',
+    op2Hint: '35mm と 8mm は ちがう かず だね。ちがう かず を あわせるのは なに算？',
+    op2ErrMul: '8mm は 5mm と おなじ あつさじゃないから、いっしょに × できないよ！ちがう かず を あわせるときは「＋」だよ。',
+    op2ErrOther: 'ノートを さらに 1さつ のせて 高く なるから、ひき算（－）じゃないよ。',
+    eq2Hint: '第1だんかいで 出た「35mm」に、あつい ノート「8mm」を たそう！',
+    trapTitle: 'ぜんぶを いっぺんに かけ算に しない！',
+    trapBody: '「おなじ あつさ（5mm×7＝35）」は かけ算、「ちがう あつさ（35＋8＝43）」を あわせるときは たし算の 2だんかいで かんがえよう！'
+  },
+  {
+    id: '15-4',
+    num: '④',
+    title: 'はこのキャラメル（× のあと －）',
+    badge: '★ 2だんかい',
+    isTwoStep: true,
+    textRuby: 'はこに キャラメルが <span class="hl-target-u">3こ</span>ずつ <span class="hl-target-c">5れつ</span> <ruby>入<rt>はい</rt></ruby>っています。4こ <ruby>食<rt>た</rt></ruby>べると、<span class="hl-target-a"><ruby>何<rt>なん</rt></ruby>こ</span> のこりますか。',
+    textPlain: 'はこに キャラメルが 3こずつ 5れつ はいっています。4こ たべると、なんこ のこりますか。',
+    unitVal: 3, countVal: 5, ansVal: 15,
+    unitName: 'こ', unitDesc: '1れつ 3こ', countDesc: '5れつぶん（あとで4こ食べる）',
+    cards1: [3, 5, 4, 1],
+    op1Hint: 'まず 第1だんかい！食べるまえの ぜんぶの かず（3こずつ 5れつ）を もとめよう。',
+    op1ErrAdd: '3こ と 5れつ は ちがう 単位だよ。おなじ 3こ が 5れつぶん だから かけ算（×）だね。',
+    op1ErrSub: 'ひき算する まえに、まずは はじめに ぜんぶで 何こ あったか かけ算で だそう！',
+    eq1Hint: '第1だんかい：1れつ 3こ が 5れつぶん だから、3 × 5 を けいさんしよう！',
+    reverseMsg: '5こずつ 3れつ に なっちゃうよ！1れつは 3こ だね。',
+    // 第2段階
+    step2Op: 'sub',
+    step2Val: 4,
+    step2Ans: 11,
+    step2Commutative: false,
+    cards2: [15, 4, 5, 3],
+    op2Title: 'はじめに 15こ あって、4こ 食べるよ。のこりは？',
+    op2Hint: '4こ 食べると かずが へるよね！へるときは なに算？',
+    op2ErrMul: '食べると かずが へるから ひき算（－）だよ！かけ算じゃないね。',
+    op2ErrOther: '食べると かずが へるから ひき算（－）だよ！たし算じゃないね。',
+    eq2Hint: 'はじめに あった「15こ」から、食べた「4こ」を ひこう！',
+    trapTitle: '3×5＝15 で おわりに しない！',
+    trapBody: '食べた 4こを ひく（15－4＝11）まで やろう！「5れつ」から「4こ」を ひく まちがいにも ちゅういしてね。'
+  }
+];
+
+/* チャレンジ編データを共通の形にそろえる */
+const COUNT_NAMES_15 = { '15-1': 'ばい', '15-2': '本', '15-3': 'さつ', '15-4': 'れつ' };
+PROBLEMS_15.forEach(p => {
+  p.sheet = 'チャレンジ編';
+  p.shortTitle = p.title;
+  p.countName = COUNT_NAMES_15[p.id];
+  p.numCards = p.cards1;
+  p.opHint = p.op1Hint;
+  p.opErrAdd = p.op1ErrAdd;
+  p.opErrSub = p.op1ErrSub;
+  p.eqHint = p.eq1Hint;
+});
+
+const ALL_PROBLEMS = [...PROBLEMS_14, ...PROBLEMS_15];
+
+function getSteps(prob) {
+  if (prob.isTwoStep) {
+    return [
+      { id: 0, label: 'よむ' },
+      { id: 1, label: 'え' },
+      { id: 2, label: 'ず' },
+      { id: 3, label: 'なに算①' },
+      { id: 4, label: 'しき①' },
+      { id: 5, label: 'なに算②' },
+      { id: 6, label: 'しき②' },
+      { id: 7, label: 'まとめ' }
+    ];
+  }
+  return [
+    { id: 0, label: 'よむ' },
+    { id: 1, label: 'え' },
+    { id: 2, label: 'ず' },
+    { id: 3, label: 'なにざん' },
+    { id: 4, label: 'しき' },
+    { id: 5, label: 'まとめ' }
+  ];
+}
+function lastStepOf(prob) { return getSteps(prob).length - 1; }
+function isSummaryStep() {
+  const prob = getCurrentProblem();
+  return state.view === 'study' && state.step === lastStepOf(prob);
+}
+
+/* =========================================================
+   4. SVG レンダラ群（連続モーフィング・横向きテープ図・誤答比較）
+   ========================================================= */
+/* テープ図の量の帯：角ブラケットを「両端の細い延長線＋細い弧」に変換する */
+function tapeArcs(svg) {
+  return svg.replace(
+    /d="M ([\d.]+) ([\d.]+) L \1 ([\d.]+) L ([\d.]+) \3 L \4 \2"/g,
+    (all, x1, y1, y2, x2) => {
+      const a = Number(x1), b = Number(x2), top = Number(y1), arc = Number(y2);
+      const mid = ((a + b) / 2).toFixed(1);
+      const dir = arc < top ? -1 : 1; // 弧はテープと反対側へ膨らむ
+      const endY = (arc - dir * 4).toFixed(1);
+      const ctrlY = (arc + dir * 10).toFixed(1);
+      return `d="M ${a} ${top} L ${a} ${endY} Q ${mid} ${ctrlY} ${b} ${endY} L ${b} ${top}"`;
+    }
+  );
+}
+
+function renderProblemSVG(prob, mode, showLabels, errType, animate = false, t = 0) {
+  if (mode === 'compare_err' && errType) {
+    return renderErrorCompareSVG(prob, errType);
+  }
+  const morphVal = mode === 'concrete' ? t : (mode === 'semi' ? t : 1);
+  let svg = '';
+  switch (prob.id) {
+    case '14-1': svg = svgDrillMorph(morphVal, showLabels, animate); break;
+    case '14-2': svg = svgBlocksMorph(morphVal, showLabels, animate); break;
+    case '14-3': svg = svgShirtsMorph(morphVal, showLabels, animate); break;
+    case '14-4': svg = svgJuiceMorph(morphVal, showLabels, animate); break;
+    case '15-1': svg = svgPaint(morphVal, showLabels, animate); break;
+    case '15-2': svg = svgRibbon(morphVal, showLabels, animate); break;
+    case '15-3': svg = svgNotebook(morphVal, showLabels, animate); break;
+    case '15-4': svg = svgCaramel(morphVal, showLabels, animate); break;
+    default: svg = '';
+  }
+  svg = tapeArcs(svg);
+  // まとめでは全体量の「？」を答えに置き換える（チャレンジ編と同じ扱い）
+  if (isSummaryStep() && !prob.isTwoStep && prob.id.startsWith('14-')) {
+    svg = svg.replace('ぜんぶで ？', `ぜんぶで ${prob.ansVal}`);
+  }
+  return svg;
+}
+
+/* --- きほん① ドリル（5×8=40もん）：2×4用紙 → 横向きテープ図 --- */
+function svgDrillMorph(t, showLabels, animate = false) {
+  const parts = [];
+  const labelOp = showLabels ? 1 : 0;
+  const title = t < 0.5
+    ? '1にちに 5もんずつ、8にちかん つづけると…'
+    : '横むき テープず に へんしん！（5もん が 8にちぶん）';
+  parts.push(`<text x="380" y="28" text-anchor="middle" font-size="17" font-weight="800" fill="#1E293B">${title}</text>`);
+
+  const tapeStartX = 76;
+  const tapeW = 76; // 76 * 8 = 608px (76..684)
+  const tapeY = 148;
+  const tapeH = 88;
+
+  for (let i = 0; i < 8; i++) {
+    const col = i % 4;
+    const row = Math.floor(i / 4);
+    const x0 = 64 + col * 164;
+    const y0 = 48 + row * 140;
+    const w0 = 136;
+    const h0 = 122;
+
+    const x1 = tapeStartX + i * tapeW;
+    const y1 = tapeY;
+    const w1 = tapeW;
+    const h1 = tapeH;
+
+    const x = lerp(x0, x1, t);
+    const y = lerp(y0, y1, t);
+    const w = lerp(w0, w1, t);
+    const h = lerp(h0, h1, t);
+    const rx = lerp(10, 0, t);
+
+    const paperOp = Math.max(0, 1 - t * 1.4);
+    const tapeOp = Math.min(1, t * 1.4);
+    const animAttr = animate ? `class="svg-pop" style="animation-delay:${(i * 0.12).toFixed(2)}s;opacity:0;"` : '';
+
+    // 5つの問題（横線＋赤丸 → テープ内の整列○ドット5こ）
+    let dots = '';
+    for (let q = 0; q < 5; q++) {
+      // 具体物位置
+      const lx0 = x0 + 14;
+      const ly0 = y0 + 36 + q * 16;
+      const cx0 = x0 + 114;
+      const cy0 = ly0 + 4;
+
+      // テープ内整列位置（上段3こ・下段2こ）
+      const dCol = q < 3 ? q : (q - 3 + 0.5);
+      const dRow = q < 3 ? 0 : 1;
+      const cx1 = x1 + 18 + dCol * 20;
+      const cy1 = y1 + 26 + dRow * 22;
+
+      const cx = lerp(cx0, cx1, t);
+      const cy = lerp(cy0, cy1, t);
+      const r = lerp(5.5, 6.8, t);
+
+      if (paperOp > 0.02) {
+        dots += `<rect x="${lerp(lx0, x1 + 10, t)}" y="${lerp(ly0, cy1 - 3, t)}" width="${lerp(82, 0, t)}" height="8" rx="3" fill="#E0F2FE" opacity="${paperOp}"/>`;
+      }
+      dots += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${t > 0.4 ? '#0284C7' : 'none'}" fill-opacity="${t}" stroke="${t > 0.5 ? '#0284C7' : '#EF4444'}" stroke-width="2"/>`;
+    }
+
+    parts.push(`
+      <g ${animAttr}>
+        <!-- 用紙背景 → テープ区間 -->
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${t > 0.5 ? '#F0F9FF' : '#FFFDF9'}" stroke="${t > 0.5 ? '#0284C7' : '#CBD5E1'}" stroke-width="${lerp(2.2, 2.5, t)}"/>
+        <!-- 用紙ヘッダー（フェードアウト） -->
+        <rect x="${x}" y="${y}" width="${w}" height="${lerp(24, 0, t)}" rx="${rx}" fill="#FCE7F3" opacity="${paperOp}"/>
+        <text x="${x + w / 2}" y="${y + 17}" text-anchor="middle" font-size="12" font-weight="800" fill="#BE185D" opacity="${paperOp}">${i + 1}にちめ</text>
+        ${dots}
+        <!-- テープ内「5」ラベル（フェードイン） -->
+        <text x="${x + w / 2}" y="${y + h - 10}" text-anchor="middle" font-size="14" font-weight="900" fill="#0369A1" opacity="${tapeOp}">5</text>
+        <!-- 上部の「1日め〜8日め」ラベル（テープ時） -->
+        <text x="${x + w / 2}" y="${y - 10}" text-anchor="middle" font-size="12" font-weight="800" fill="#DB2777" opacity="${tapeOp * labelOp}">${i + 1}日</text>
+      </g>
+    `);
+  }
+
+  // 横向きテープ図のブラケット＆ラベル
+  const brOp = Math.max(0, (t - 0.55) / 0.45) * labelOp;
+  if (brOp > 0.01) {
+    parts.push(`
+      <g opacity="${brOp}">
+        <!-- 上：全体ブラケット -->
+        <path d="M ${tapeStartX} 114 L ${tapeStartX} 96 L ${tapeStartX + tapeW * 8} 96 L ${tapeStartX + tapeW * 8} 114" fill="none" stroke="#CA8A04" stroke-width="3"/>
+        <rect x="255" y="60" width="250" height="30" rx="8" fill="#FEF9C3" stroke="#CA8A04" stroke-width="2"/>
+        <text x="380" y="81" text-anchor="middle" font-size="15" font-weight="900" fill="#854D0E">ぜんぶで ？ もん（■ 8日ぶん）</text>
+        <!-- 下：1つぶんブラケット -->
+        <rect x="${tapeStartX}" y="${tapeY}" width="${tapeW}" height="${tapeH}" fill="none" stroke="#0284C7" stroke-width="4"/>
+        <path d="M ${tapeStartX} 244 L ${tapeStartX} 258 L ${tapeStartX + tapeW} 258 L ${tapeStartX + tapeW} 244" fill="none" stroke="#0284C7" stroke-width="3"/>
+        <rect x="${tapeStartX - 18}" y="266" width="142" height="30" rx="8" fill="#E0F2FE" stroke="#0284C7" stroke-width="2"/>
+        <text x="${tapeStartX + 53}" y="286" text-anchor="middle" font-size="14" font-weight="900" fill="#0369A1">● 1日ぶん：5もん</text>
+      </g>
+    `);
+  }
+  return `<svg viewBox="0 0 760 350" xmlns="http://www.w3.org/2000/svg">${parts.join('')}</svg>`;
+}
+
+/* --- きほん② つみ木（3×9=27cm）：縦積み → 90度回転して横向きテープ図 --- */
+function svgBlocksMorph(t, showLabels, animate = false) {
+  const parts = [];
+  const labelOp = showLabels ? 1 : 0;
+  const title = t < 0.5
+    ? '高さ 3cm の つみ木を 9こ つむと…'
+    : '90ど たおして 横むき テープず！（3cm が 9こぶん）';
+  parts.push(`<text x="380" y="28" text-anchor="middle" font-size="17" font-weight="800" fill="#1E293B">${title}</text>`);
+
+  const rulerOp = Math.max(0, 1 - t * 1.8);
+  const baseY = 324;
+  const pxPerCm = 9.8; // 27cm = 264.6px
+
+  // 縦ものさし（フェードアウト）
+  if (rulerOp > 0.01) {
+    parts.push(`<g opacity="${rulerOp}">`);
+    parts.push(`<rect x="196" y="${baseY - 27 * pxPerCm - 12}" width="36" height="${27 * pxPerCm + 12}" rx="4" fill="#FEF9C3" stroke="#CA8A04" stroke-width="2"/>`);
+    for (let cm = 0; cm <= 27; cm += 3) {
+      const y = baseY - cm * pxPerCm;
+      parts.push(`<line x1="218" y1="${y}" x2="232" y2="${y}" stroke="#854D0E" stroke-width="${cm % 9 === 0 ? 2 : 1.2}"/>`);
+      parts.push(`<text x="188" y="${y + 4}" text-anchor="end" font-size="11" font-weight="700" fill="#854D0E">${cm}cm</text>`);
+    }
+    parts.push(`<line x1="140" y1="${baseY}" x2="560" y2="${baseY}" stroke="#94A3B8" stroke-width="2.5"/>`);
+    parts.push(`</g>`);
+  }
+
+  // 各ブロック：縦積み (cx0, cy0, rot=0) → 横並びテープ (cx1, cy1, rot=90)
+  const blockH0 = 3 * pxPerCm; // 29.4px
+  const blockW0 = 136;
+  const tapeStartX = 65;
+  const segW = 70; // 70 * 9 = 630px (65..695)
+  const tapeY = 152;
+  const tapeH = 74;
+
+  for (let i = 0; i < 9; i++) {
+    const cx0 = 324;
+    const cy0 = baseY - (i + 0.5) * blockH0;
+    const cx1 = tapeStartX + (i + 0.5) * segW;
+    const cy1 = tapeY + tapeH / 2;
+
+    const cx = lerp(cx0, cx1, t);
+    const cy = lerp(cy0, cy1, t);
+    const w = lerp(blockW0, tapeH, t);
+    const h = lerp(blockH0 - 1, segW, t);
+    const rot = lerp(0, 90, t);
+
+    const woodOp = Math.max(0, 1 - t * 1.4);
+    const tapeOp = Math.min(1, t * 1.4);
+    const animAttr = animate ? `class="svg-up" style="animation-delay:${(i * 0.1).toFixed(2)}s;opacity:0;"` : '';
+
+    parts.push(`
+      <g ${animAttr}>
+        <g transform="translate(${cx.toFixed(1)}, ${cy.toFixed(1)}) rotate(${rot.toFixed(1)})">
+          <rect x="${(-w/2).toFixed(1)}" y="${(-h/2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${lerp(4, 0, t).toFixed(1)}" fill="${t > 0.5 ? '#E0F2FE' : (i % 2 === 0 ? '#FDBA74' : '#FED7AA')}" stroke="${t > 0.5 ? '#0284C7' : '#C2410C'}" stroke-width="2.2"/>
+          <!-- 木目（フェードアウト） -->
+          <line x1="${(-w/2 + 8).toFixed(1)}" y1="0" x2="${(w/2 - 8).toFixed(1)}" y2="0" stroke="#EA580C" stroke-opacity="${(0.28 * woodOp).toFixed(2)}" stroke-width="2"/>
+        </g>
+        <!-- 1cm目盛り（横向きテープ時） -->
+        <g opacity="${tapeOp}">
+          <line x1="${(cx1 - segW/2 + segW/3).toFixed(1)}" y1="${tapeY}" x2="${(cx1 - segW/2 + segW/3).toFixed(1)}" y2="${tapeY + 14}" stroke="#0284C7" stroke-width="1.2"/>
+          <line x1="${(cx1 - segW/2 + 2*segW/3).toFixed(1)}" y1="${tapeY}" x2="${(cx1 - segW/2 + 2*segW/3).toFixed(1)}" y2="${tapeY + 14}" stroke="#0284C7" stroke-width="1.2"/>
+        </g>
+        <!-- 中央テキスト（回転せず読みやすく） -->
+        <text x="${cx.toFixed(1)}" y="${(cy + 5).toFixed(1)}" text-anchor="middle" font-size="${lerp(13, 14, t).toFixed(1)}" font-weight="900" fill="${t > 0.5 ? '#0369A1' : '#9A3412'}">3cm</text>
+        <!-- テープ時の「1こ〜9こ」ラベル -->
+        <text x="${cx1.toFixed(1)}" y="${tapeY - 10}" text-anchor="middle" font-size="12" font-weight="800" fill="#DB2777" opacity="${tapeOp * labelOp}">${i + 1}こ</text>
+      </g>
+    `);
+  }
+
+  // 横向きテープ図のブラケット
+  const brOp = Math.max(0, (t - 0.55) / 0.45) * labelOp;
+  if (brOp > 0.01) {
+    parts.push(`
+      <g opacity="${brOp}">
+        <path d="M ${tapeStartX} 118 L ${tapeStartX} 100 L ${tapeStartX + segW * 9} 100 L ${tapeStartX + segW * 9} 118" fill="none" stroke="#CA8A04" stroke-width="3"/>
+        <rect x="250" y="64" width="260" height="30" rx="8" fill="#FEF9C3" stroke="#CA8A04" stroke-width="2"/>
+        <text x="380" y="84" text-anchor="middle" font-size="15" font-weight="900" fill="#854D0E">ぜんぶで ？ cm（■ 9こぶん）</text>
+        <rect x="${tapeStartX}" y="${tapeY}" width="${segW}" height="${tapeH}" fill="none" stroke="#0284C7" stroke-width="4"/>
+        <path d="M ${tapeStartX} 234 L ${tapeStartX} 248 L ${tapeStartX + segW} 248 L ${tapeStartX + segW} 234" fill="none" stroke="#0284C7" stroke-width="3"/>
+        <rect x="${tapeStartX - 10}" y="256" width="144" height="30" rx="8" fill="#E0F2FE" stroke="#0284C7" stroke-width="2"/>
+        <text x="${tapeStartX + 62}" y="276" text-anchor="middle" font-size="14" font-weight="900" fill="#0369A1">● 1こぶん：3cm</text>
+      </g>
+    `);
+  }
+  return `<svg viewBox="0 0 760 350" xmlns="http://www.w3.org/2000/svg">${parts.join('')}</svg>`;
+}
+
+/* --- きほん③ シャツのボタン（6×8=48こ）：シャツが消えてボタンが横向きテープ図へ --- */
+function svgShirtsMorph(t, showLabels, animate = false) {
+  const parts = [];
+  const labelOp = showLabels ? 1 : 0;
+  const title = t < 0.5
+    ? 'シャツが 8まい。1まいに ボタンが 6こずつ'
+    : '横むき テープず に へんしん！（6こ が 8まいぶん）';
+  parts.push(`<text x="380" y="28" text-anchor="middle" font-size="17" font-weight="800" fill="#1E293B">${title}</text>`);
+
+  const tapeStartX = 76;
+  const tapeW = 76; // 76 * 8 = 608px
+  const tapeY = 148;
+  const tapeH = 88;
+  const shirtOp = Math.max(0, 1 - t * 1.5);
+  const tapeOp = Math.min(1, t * 1.4);
+
+  for (let i = 0; i < 8; i++) {
+    const col = i % 4;
+    const row = Math.floor(i / 4);
+    const sx = 64 + col * 164;
+    const sy = 44 + row * 142;
+
+    const tx = tapeStartX + i * tapeW;
+    const ty = tapeY;
+    const animAttr = animate ? `class="svg-pop" style="animation-delay:${(i * 0.1).toFixed(2)}s;opacity:0;"` : '';
+
+    const shirtPath = `M ${sx+32} ${sy+10} L ${sx+50} ${sy+4} Q ${sx+68} ${sy+18} ${sx+86} ${sy+4} L ${sx+104} ${sy+10} L ${sx+130} ${sy+34} L ${sx+114} ${sy+52} L ${sx+104} ${sy+42} L ${sx+104} ${sy+116} L ${sx+32} ${sy+116} L ${sx+32} ${sy+42} L ${sx+22} ${sy+52} L ${sx+6} ${sy+34} Z`;
+
+    let buttons = '';
+    for (let b = 0; b < 6; b++) {
+      // シャツ上の縦6こ → テープ内の2×3ドット配置
+      const bx0 = sx + 68;
+      const by0 = sy + 24 + b * 15;
+      const bx1 = tx + 18 + (b % 3) * 20;
+      const by1 = ty + 24 + Math.floor(b / 3) * 22;
+      const bx = lerp(bx0, bx1, t);
+      const by = lerp(by0, by1, t);
+      const r = lerp(5, 6.8, t);
+      buttons += `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#0284C7" stroke="#FFFFFF" stroke-width="1.2"/>`;
+    }
+
+    parts.push(`
+      <g ${animAttr}>
+        <!-- シャツ輪郭（フェードアウト） -->
+        <path d="${shirtPath}" fill="#F8FAFC" stroke="#64748B" stroke-width="2" opacity="${shirtOp}"/>
+        <text x="${sx + 68}" y="${sy + 132}" text-anchor="middle" font-size="12" font-weight="800" fill="#BE185D" opacity="${shirtOp * labelOp}">${i + 1}まいめ</text>
+        <!-- 横向きテープ区間（フェードイン） -->
+        <rect x="${tx}" y="${ty}" width="${tapeW}" height="${tapeH}" fill="#F0F9FF" stroke="#0284C7" stroke-width="2.5" opacity="${tapeOp}"/>
+        ${buttons}
+        <text x="${tx + tapeW / 2}" y="${ty + tapeH - 10}" text-anchor="middle" font-size="14" font-weight="900" fill="#0369A1" opacity="${tapeOp}">6こ</text>
+        <text x="${tx + tapeW / 2}" y="${ty - 10}" text-anchor="middle" font-size="12" font-weight="800" fill="#DB2777" opacity="${tapeOp * labelOp}">${i + 1}まい</text>
+      </g>
+    `);
+  }
+
+  const brOp = Math.max(0, (t - 0.55) / 0.45) * labelOp;
+  if (brOp > 0.01) {
+    parts.push(`
+      <g opacity="${brOp}">
+        <path d="M ${tapeStartX} 114 L ${tapeStartX} 96 L ${tapeStartX + tapeW * 8} 96 L ${tapeStartX + tapeW * 8} 114" fill="none" stroke="#CA8A04" stroke-width="3"/>
+        <rect x="248" y="60" width="264" height="30" rx="8" fill="#FEF9C3" stroke="#CA8A04" stroke-width="2"/>
+        <text x="380" y="81" text-anchor="middle" font-size="15" font-weight="900" fill="#854D0E">ぜんぶで ？ こ（■ 8まいぶん）</text>
+        <rect x="${tapeStartX}" y="${tapeY}" width="${tapeW}" height="${tapeH}" fill="none" stroke="#0284C7" stroke-width="4"/>
+        <path d="M ${tapeStartX} 244 L ${tapeStartX} 258 L ${tapeStartX + tapeW} 258 L ${tapeStartX + tapeW} 244" fill="none" stroke="#0284C7" stroke-width="3"/>
+        <rect x="${tapeStartX - 20}" y="266" width="152" height="30" rx="8" fill="#E0F2FE" stroke="#0284C7" stroke-width="2"/>
+        <text x="${tapeStartX + 56}" y="286" text-anchor="middle" font-size="14" font-weight="900" fill="#0369A1">● 1まいぶん：6こ</text>
+      </g>
+    `);
+  }
+  return `<svg viewBox="0 0 760 350" xmlns="http://www.w3.org/2000/svg">${parts.join('')}</svg>`;
+}
+
+/* --- きほん④ ジュース（7×3=21dL）：縦パック3本 → 横向き連続テープ図 --- */
+function svgJuiceMorph(t, showLabels, animate = false) {
+  const parts = [];
+  const labelOp = showLabels ? 1 : 0;
+  const title = t < 0.5
+    ? '7dL 入りの ジュースが 3本 あるよ'
+    : '横むき テープず に へんしん！（7dL が 3本ぶん）';
+  parts.push(`<text x="380" y="28" text-anchor="middle" font-size="17" font-weight="800" fill="#1E293B">${title}</text>`);
+
+  const packOp = Math.max(0, 1 - t * 1.5);
+  const tapeOp = Math.min(1, t * 1.4);
+  const tapeStartX = 65;
+  const segW = 210; // 1dL = 30px, 210 * 3 = 630px
+  const tapeY = 148;
+  const tapeH = 82;
+
+  for (let i = 0; i < 3; i++) {
+    const px = 126 + i * 204;
+    const py = 58;
+    const animAttr = animate ? `class="svg-pop" style="animation-delay:${(i * 0.18).toFixed(2)}s;opacity:0;"` : '';
+
+    // 液体部分：パック内(px+10, py+62, w=88, h=164) → 横向きテープ区間(tapeStartX+i*segW, tapeY, w=segW, h=tapeH)
+    const lx = lerp(px + 10, tapeStartX + i * segW, t);
+    const ly = lerp(py + 62, tapeY, t);
+    const lw = lerp(88, segW, t);
+    const lh = lerp(164, tapeH, t);
+
+    parts.push(`
+      <g ${animAttr}>
+        <!-- パック外枠・屋根（フェードアウト） -->
+        <g opacity="${packOp}">
+          <polygon points="${px+6},${py+30} ${px+54},${py} ${px+102},${py+30}" fill="#FFF7ED" stroke="#DB2777" stroke-width="2.5"/>
+          <rect x="${px+6}" y="${py+30}" width="96" height="200" rx="8" fill="#FFFFFF" stroke="#DB2777" stroke-width="2.5"/>
+          <text x="${px+54}" y="${py+252}" text-anchor="middle" font-size="13" font-weight="800" fill="#BE185D">${i+1}ぽんめ</text>
+        </g>
+
+        <!-- 液体 → テープ区間 -->
+        <rect x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" width="${lw.toFixed(1)}" height="${lh.toFixed(1)}" rx="${lerp(4, 0, t).toFixed(1)}" fill="${t > 0.5 ? '#E0F2FE' : '#F9A8D4'}" stroke="${t > 0.5 ? '#0284C7' : '#DB2777'}" stroke-width="2.8"/>
+
+        <!-- 1dL目盛り（横向きテープ時） -->
+        <g opacity="${tapeOp}">
+          ${[1,2,3,4,5,6].map(m => `<line x1="${tapeStartX + i * segW + m * 30}" y1="${tapeY}" x2="${tapeStartX + i * segW + m * 30}" y2="${tapeY + 18}" stroke="#0284C7" stroke-width="1.5"/>`).join('')}
+        </g>
+
+        <text x="${(lx + lw/2).toFixed(1)}" y="${(ly + lh/2 + 8).toFixed(1)}" text-anchor="middle" font-size="22" font-weight="900" fill="${t > 0.5 ? '#0369A1' : '#9A3412'}">7dL</text>
+        <text x="${tapeStartX + i * segW + segW / 2}" y="${tapeY - 12}" text-anchor="middle" font-size="13" font-weight="800" fill="#DB2777" opacity="${tapeOp * labelOp}">■ ${i + 1}ぽんめ</text>
+      </g>
+    `);
+  }
+
+  const brOp = Math.max(0, (t - 0.55) / 0.45) * labelOp;
+  if (brOp > 0.01) {
+    parts.push(`
+      <g opacity="${brOp}">
+        <path d="M ${tapeStartX} 114 L ${tapeStartX} 96 L ${tapeStartX + segW * 3} 96 L ${tapeStartX + segW * 3} 114" fill="none" stroke="#CA8A04" stroke-width="3"/>
+        <rect x="245" y="60" width="270" height="30" rx="8" fill="#FEF9C3" stroke="#CA8A04" stroke-width="2"/>
+        <text x="380" y="81" text-anchor="middle" font-size="15" font-weight="900" fill="#854D0E">ぜんぶで ？ dL（■ 3本ぶん）</text>
+        <rect x="${tapeStartX}" y="${tapeY}" width="${segW}" height="${tapeH}" fill="none" stroke="#0284C7" stroke-width="4"/>
+        <path d="M ${tapeStartX} 238 L ${tapeStartX} 252 L ${tapeStartX + segW} 252 L ${tapeStartX + segW} 238" fill="none" stroke="#0284C7" stroke-width="3"/>
+        <rect x="${tapeStartX + 20}" y="260" width="170" height="30" rx="8" fill="#E0F2FE" stroke="#0284C7" stroke-width="2"/>
+        <text x="${tapeStartX + 105}" y="280" text-anchor="middle" font-size="14" font-weight="900" fill="#0369A1">● 1本ぶん：7dL</text>
+      </g>
+    `);
+  }
+  return `<svg viewBox="0 0 760 350" xmlns="http://www.w3.org/2000/svg">${parts.join('')}</svg>`;
+}
+
+/* --- チャレンジ編①〜④ モーフィング（ペンキ／リボン／ノート／キャラメル） --- */
+/* チャレンジ① ペンキのかん（6ばい） */
+function svgPaint(t, showLabels, animate) {
+  const parts = [];
+  const lbl = showLabels ? 1 : 0;
+  const canOp = Math.max(0, 1 - t * 1.5);
+  const tapeOp = Math.min(1, t * 1.4);
+
+  const title = t < 0.5
+    ? '小さい かん（4L）から 大きい かんへ 6ぱい そそぐよ！'
+    : '横むき テープず（4L が 6ばい ＝ 6つぶん）';
+  parts.push(`<text x="380" y="28" text-anchor="middle" font-size="16" font-weight="900" fill="#1E293B">${title}</text>`);
+
+  // 上段：小さいかん(左: x=68, y=135, w=96, h=110) → 基準テープ(x=80, y=68, w=100, h=52)
+  const sx = lerp(68, 80, t);
+  const sy = lerp(135, 68, t);
+  const sw = lerp(96, 100, t);
+  const sh = lerp(110, 52, t);
+
+  parts.push(`
+    <g>
+      <path d="M ${(sx+18).toFixed(1)} ${sy.toFixed(1)} Q ${(sx+sw/2).toFixed(1)} ${(sy-26).toFixed(1)} ${(sx+sw-18).toFixed(1)} ${sy.toFixed(1)}" fill="none" stroke="#64748B" stroke-width="3" opacity="${canOp}"/>
+      <rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" rx="${lerp(10, 0, t).toFixed(1)}" fill="#E0F2FE" stroke="#0284C7" stroke-width="3"/>
+      <text x="${(sx+sw/2).toFixed(1)}" y="${(sy+sh/2+7).toFixed(1)}" text-anchor="middle" font-size="19" font-weight="900" fill="#0369A1">4L</text>
+      <text x="${(sx+sw/2).toFixed(1)}" y="${(sy+sh+20).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="800" fill="#0369A1" opacity="${canOp}">小さい かん</text>
+      <text x="${(sx+sw+14).toFixed(1)}" y="${(sy+sh/2+6).toFixed(1)}" font-size="14" font-weight="900" fill="#0369A1" opacity="${tapeOp * lbl}">● 1つぶん：4L（小さいかん）</text>
+    </g>
+  `);
+
+  // 注ぐ矢印（具体物時のみ）
+  if (canOp > 0.02) {
+    parts.push(`
+      <g opacity="${canOp}">
+        <path d="M 176 160 Q 214 115 248 154" fill="none" stroke="#0284C7" stroke-width="4" stroke-dasharray="6 4"/>
+        <polygon points="248,154 236,144 244,136" fill="#0284C7"/>
+        <text x="210" y="122" text-anchor="middle" font-size="13" font-weight="900" fill="#0284C7">6ぱい！</text>
+        <!-- 大きいかん外枠 -->
+        <rect x="256" y="76" width="440" height="196" rx="14" fill="#F8FAFC" stroke="#475569" stroke-width="3.5"/>
+        <text x="476" y="294" text-anchor="middle" font-size="14" font-weight="800" fill="#475569">大きい かん（小さいかんの 6ばい）</text>
+      </g>
+    `);
+  }
+
+  // 6ぱい分の青いペンキブロック → 下段6区間横向きテープ図
+  const tapeX = 80, segW = 100, tapeY = 176, tapeH = 74;
+  for (let i = 0; i < 6; i++) {
+    // 具体物時：大きいかんの中に下から6層（または横6列）→ 横6ぱいブロックでわかりやすく注ぐ
+    const x0 = 266 + i * 70;
+    const y0 = 92;
+    const w0 = 64;
+    const h0 = 166;
+
+    const x = lerp(x0, tapeX + i * segW, t);
+    const y = lerp(y0, tapeY, t);
+    const w = lerp(w0, segW, t);
+    const h = lerp(h0, tapeH, t);
+    const animAttr = animate ? `class="svg-up" style="animation-delay:${(i * 0.16).toFixed(2)}s;opacity:0;"` : '';
+
+    parts.push(`
+      <g ${animAttr}>
+        <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${lerp(6, 0, t).toFixed(1)}" fill="${t > 0.5 ? '#E0F2FE' : '#7DD3FC'}" stroke="#0284C7" stroke-width="2.5"/>
+        <text x="${(x+w/2).toFixed(1)}" y="${(y+h/2+6).toFixed(1)}" text-anchor="middle" font-size="17" font-weight="900" fill="#0369A1">4L</text>
+        <text x="${(x+w/2).toFixed(1)}" y="${(y-8).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="#DB2777" opacity="${lbl}">${i + 1}ぱい</text>
+      </g>
+    `);
+  }
+
+  // 横向きテープ図のブラケット
+  const brOp = Math.max(0, (t - 0.55) / 0.45) * lbl;
+  if (brOp > 0.01) {
+    parts.push(`
+      <g opacity="${brOp}">
+        <line x1="80" y1="120" x2="80" y2="176" stroke="#0284C7" stroke-dasharray="4 4" stroke-width="2"/>
+        <line x1="180" y1="120" x2="180" y2="176" stroke="#0284C7" stroke-dasharray="4 4" stroke-width="2"/>
+        <path d="M 80 258 L 80 274 L 680 274 L 680 258" fill="none" stroke="#DB2777" stroke-width="3"/>
+        <rect x="220" y="282" width="320" height="32" rx="8" fill="#FCE7F3" stroke="#DB2777" stroke-width="2"/>
+        <text x="380" y="303" text-anchor="middle" font-size="15" font-weight="900" fill="#BE185D">■ いくつぶん：6ばい（6つぶん）＝ ${isSummaryStep() ? '24' : '？'} L</text>
+      </g>
+    `);
+  }
+  return `<svg viewBox="0 0 760 340" xmlns="http://www.w3.org/2000/svg">${parts.join('')}</svg>`;
+}
+
+/* チャレンジ② 長いリボン（逆思考：もとの長さ） */
+function svgRibbon(t, showLabels, animate) {
+  const parts = [];
+  const lbl = showLabels ? 1 : 0;
+  const decoOp = Math.max(0, 1 - t * 1.5);
+  const tapeOp = Math.min(1, t * 1.4);
+
+  const title = t < 0.5
+    ? '9本に 分けた 8cm の リボン。もとの 長さは ぜんぶ くっつけるよ！'
+    : '横むき テープず（8cm が 9本ぶん）';
+  parts.push(`<text x="380" y="28" text-anchor="middle" font-size="16" font-weight="900" fill="#1E293B">${title}</text>`);
+
+  const tapeX = 65, segW = 70, tapeY = 152, tapeH = 66;
+  for (let i = 0; i < 9; i++) {
+    const x0 = 56 + i * 72; // 間隔あり（幅64 + 隙間8）
+    const x1 = tapeX + i * segW;
+    const x = lerp(x0, x1, t);
+    const w = lerp(64, segW, t);
+    const y = lerp(164, tapeY, t);
+    const h = lerp(52, tapeH, t);
+    const animAttr = animate ? `class="svg-pop" style="animation-delay:${(i * 0.09).toFixed(2)}s;opacity:0;"` : '';
+
+    parts.push(`
+      <g ${animAttr}>
+        <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${lerp(4, 0, t).toFixed(1)}" fill="${t > 0.5 ? '#E0F2FE' : '#FECDD3'}" stroke="${t > 0.5 ? '#0284C7' : '#E11D48'}" stroke-width="2.4"/>
+        <line x1="${(x+4).toFixed(1)}" y1="${(y+8).toFixed(1)}" x2="${(x+w-4).toFixed(1)}" y2="${(y+8).toFixed(1)}" stroke="#FB7185" stroke-dasharray="4 3" stroke-width="1.5" opacity="${decoOp}"/>
+        <line x1="${(x+4).toFixed(1)}" y1="${(y+h-8).toFixed(1)}" x2="${(x+w-4).toFixed(1)}" y2="${(y+h-8).toFixed(1)}" stroke="#FB7185" stroke-dasharray="4 3" stroke-width="1.5" opacity="${decoOp}"/>
+        ${i < 8 ? `<text x="${(x+w+4).toFixed(1)}" y="${(y-10).toFixed(1)}" text-anchor="middle" font-size="14" fill="#94A3B8" opacity="${decoOp}">✂</text>` : ''}
+        <text x="${(x+w/2).toFixed(1)}" y="${(y+h/2+6).toFixed(1)}" text-anchor="middle" font-size="14" font-weight="900" fill="${t > 0.5 ? '#0369A1' : '#9F1239'}">8cm</text>
+        <text x="${(x+w/2).toFixed(1)}" y="${(y-10).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="#DB2777" opacity="${tapeOp * lbl}">${i + 1}本</text>
+      </g>
+    `);
+  }
+
+  if (decoOp > 0.02) {
+    parts.push(`
+      <g opacity="${decoOp}">
+        <text x="380" y="258" text-anchor="middle" font-size="14" font-weight="800" fill="#9F1239">スライダーで「テープず」に すると、9本が ピタッと くっつくよ！</text>
+      </g>
+    `);
+  }
+
+  const brOp = Math.max(0, (t - 0.55) / 0.45) * lbl;
+  if (brOp > 0.01) {
+    parts.push(`
+      <g opacity="${brOp}">
+        <path d="M 65 118 L 65 100 L 695 100 L 695 118" fill="none" stroke="#CA8A04" stroke-width="3"/>
+        <rect x="225" y="64" width="310" height="30" rx="8" fill="#FEF9C3" stroke="#CA8A04" stroke-width="2"/>
+        <text x="380" y="84" text-anchor="middle" font-size="15" font-weight="900" fill="#854D0E">もとの 長さ ${isSummaryStep() ? '72' : '？'} cm（■ 9本ぶん）</text>
+        <rect x="65" y="152" width="70" height="66" fill="none" stroke="#0284C7" stroke-width="4"/>
+        <path d="M 65 226 L 65 242 L 135 242 L 135 226" fill="none" stroke="#0284C7" stroke-width="3"/>
+        <rect x="52" y="250" width="160" height="30" rx="8" fill="#E0F2FE" stroke="#0284C7" stroke-width="2"/>
+        <text x="132" y="270" text-anchor="middle" font-size="14" font-weight="900" fill="#0369A1">● 1つぶん：8cm</text>
+      </g>
+    `);
+  }
+  return `<svg viewBox="0 0 760 340" xmlns="http://www.w3.org/2000/svg">${parts.join('')}</svg>`;
+}
+
+/* チャレンジ③ ノートのあつさ（5×7＋8=43mm） */
+function svgNotebook(t, showLabels, animate) {
+  const parts = [];
+  const lbl = showLabels ? 1 : 0;
+  const decoOp = Math.max(0, 1 - t * 1.5);
+  const tapeOp = Math.min(1, t * 1.4);
+
+  const title = t < 0.5
+    ? '5mmの ノート 7さつ の 上に、8mmの ノートを 1さつ つむよ！'
+    : '横むき テープず（青：おなじ 5mm×7 は × ／ ピンク：ちがう 8mm は ＋）';
+  parts.push(`<text x="380" y="26" text-anchor="middle" font-size="15" font-weight="900" fill="#1E293B">${title}</text>`);
+
+  const baseY = 304;
+  const pxMm0 = 5.2;
+  const noteW0 = 176;
+  const tapeX = 68, pxMm1 = 14.4, tapeY = 152, tapeH = 66;
+
+  // ものさし＆机（具体物時のみ）
+  if (decoOp > 0.02) {
+    parts.push(`
+      <g opacity="${decoOp}">
+        <line x1="180" y1="${baseY}" x2="540" y2="${baseY}" stroke="#94A3B8" stroke-width="3"/>
+        <rect x="468" y="66" width="38" height="${baseY - 66}" rx="4" fill="#FEF9C3" stroke="#CA8A04" stroke-width="2"/>
+        <text x="487" y="84" text-anchor="middle" font-size="11" font-weight="800" fill="#854D0E">mm</text>
+        ${[0, 10, 20, 30, 40].map(m => {
+          const ry = baseY - m * pxMm0;
+          return `<line x1="468" y1="${ry}" x2="482" y2="${ry}" stroke="#854D0E" stroke-width="1.8"/><text x="498" y="${ry+4}" text-anchor="end" font-size="10" font-weight="700" fill="#854D0E">${m}</text>`;
+        }).join('')}
+      </g>
+    `);
+  }
+
+  // 青ノート 5mm × 7さつ
+  const h5_0 = 5 * pxMm0;
+  const w5_1 = 5 * pxMm1;
+  for (let i = 0; i < 7; i++) {
+    const cx = lerp(330, tapeX + (i + 0.5) * w5_1, t);
+    const cy = lerp(baseY - (i + 0.5) * h5_0, tapeY + tapeH / 2, t);
+    const w = lerp(noteW0, tapeH, t);
+    const h = lerp(h5_0 - 1, w5_1, t);
+    const rot = lerp(0, 90, t);
+    const animAttr = animate ? `class="svg-up" style="animation-delay:${(i * 0.09).toFixed(2)}s;opacity:0;"` : '';
+
+    parts.push(`
+      <g ${animAttr}>
+        <g transform="translate(${cx.toFixed(1)}, ${cy.toFixed(1)}) rotate(${rot.toFixed(1)})">
+          <rect x="${(-w/2).toFixed(1)}" y="${(-h/2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${lerp(3, 0, t).toFixed(1)}" fill="#E0F2FE" stroke="#0284C7" stroke-width="2.2"/>
+          <rect x="${(-w/2).toFixed(1)}" y="${(-h/2).toFixed(1)}" width="16" height="${h.toFixed(1)}" fill="#0284C7" opacity="${decoOp}"/>
+        </g>
+        <text x="${cx.toFixed(1)}" y="${(cy+5).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="900" fill="#0369A1">5mm</text>
+        <text x="${(tapeX + (i + 0.5) * w5_1).toFixed(1)}" y="${tapeY - 10}" text-anchor="middle" font-size="11" font-weight="800" fill="#0284C7" opacity="${tapeOp * lbl}">${i + 1}</text>
+      </g>
+    `);
+  }
+
+  // ピンクノート 8mm × 1さつ
+  const h8_0 = 8 * pxMm0;
+  const w8_1 = 8 * pxMm1;
+  const cx8 = lerp(330, tapeX + 7 * w5_1 + w8_1 / 2, t);
+  const cy8 = lerp(baseY - 7 * h5_0 - h8_0 / 2, tapeY + tapeH / 2, t);
+  const w8 = lerp(noteW0, tapeH, t);
+  const h8 = lerp(h8_0 - 1, w8_1, t);
+  const rot8 = lerp(0, 90, t);
+  const anim8 = animate ? `class="svg-up" style="animation-delay:0.75s;opacity:0;"` : '';
+
+  parts.push(`
+    <g ${anim8}>
+      <g transform="translate(${cx8.toFixed(1)}, ${cy8.toFixed(1)}) rotate(${rot8.toFixed(1)})">
+        <rect x="${(-w8/2).toFixed(1)}" y="${(-h8/2).toFixed(1)}" width="${w8.toFixed(1)}" height="${h8.toFixed(1)}" rx="${lerp(4, 0, t).toFixed(1)}" fill="#FCE7F3" stroke="#DB2777" stroke-width="2.8"/>
+        <rect x="${(-w8/2).toFixed(1)}" y="${(-h8/2).toFixed(1)}" width="18" height="${h8.toFixed(1)}" fill="#DB2777" opacity="${decoOp}"/>
+      </g>
+      <text x="${cx8.toFixed(1)}" y="${(cy8+6).toFixed(1)}" text-anchor="middle" font-size="16" font-weight="900" fill="#BE185D">8mm</text>
+      <text x="${(tapeX + 7 * w5_1 + w8_1 / 2).toFixed(1)}" y="${tapeY - 10}" text-anchor="middle" font-size="12" font-weight="800" fill="#DB2777" opacity="${tapeOp * lbl}">ちがう1さつ</text>
+    </g>
+  `);
+
+  const brOp = Math.max(0, (t - 0.55) / 0.45) * lbl;
+  const blueEndX = tapeX + 7 * w5_1;
+  const totalEndX = blueEndX + w8_1;
+  const show35 = state.eqSolved || isSummaryStep();
+  const show43 = state.eq2Solved || isSummaryStep();
+
+  if (brOp > 0.01) {
+    parts.push(`
+      <g opacity="${brOp}">
+        <!-- 上：全体 -->
+        <path d="M ${tapeX} 112 L ${tapeX} 94 L ${totalEndX} 94 L ${totalEndX} 112" fill="none" stroke="#CA8A04" stroke-width="3"/>
+        <rect x="260" y="58" width="240" height="30" rx="8" fill="#FEF9C3" stroke="#CA8A04" stroke-width="2"/>
+        <text x="380" y="78" text-anchor="middle" font-size="15" font-weight="900" fill="#854D0E">ぜんぶで ${show43 ? '43' : '？'} mm</text>
+        <!-- 下左：5mm×7さつ -->
+        <path d="M ${tapeX} 226 L ${tapeX} 242 L ${blueEndX} 242 L ${blueEndX} 226" fill="none" stroke="#0284C7" stroke-width="3"/>
+        <rect x="${tapeX + 86}" y="250" width="330" height="32" rx="8" fill="#E0F2FE" stroke="#0284C7" stroke-width="2"/>
+        <text x="${tapeX + 251}" y="271" text-anchor="middle" font-size="14" font-weight="900" fill="#0369A1">① おなじ 5mm×7さつ（×）${show35 ? '＝ 35mm' : ''}</text>
+        <!-- 下右：8mm -->
+        <path d="M ${blueEndX} 226 L ${blueEndX} 242 L ${totalEndX} 242 L ${totalEndX} 226" fill="none" stroke="#DB2777" stroke-width="3"/>
+        <rect x="${blueEndX - 10}" y="250" width="136" height="32" rx="8" fill="#FCE7F3" stroke="#DB2777" stroke-width="2"/>
+        <text x="${blueEndX + 58}" y="271" text-anchor="middle" font-size="13" font-weight="900" fill="#BE185D">② ちがう 8mm（＋）</text>
+      </g>
+    `);
+  }
+  return `<svg viewBox="0 0 760 340" xmlns="http://www.w3.org/2000/svg">${parts.join('')}</svg>`;
+}
+
+/* チャレンジ④ はこのキャラメル（3×5−4=11こ） */
+function svgCaramel(t, showLabels, animate) {
+  const parts = [];
+  const lbl = showLabels ? 1 : 0;
+  const boxOp = Math.max(0, 1 - t * 1.5);
+  const tapeOp = Math.min(1, t * 1.4);
+
+  const title = t < 0.5
+    ? 'はこに 3こずつ 5れつ。4こ 食べると 何こ のこる？'
+    : '横むき テープず＋○ず（3こ×5れつ から 4こ へる → －）';
+  parts.push(`<text x="380" y="26" text-anchor="middle" font-size="16" font-weight="900" fill="#1E293B">${title}</text>`);
+
+  const tapeX = 80, segW = 120, tapeY = 142, tapeH = 78;
+
+  if (boxOp > 0.02) {
+    parts.push(`
+      <g opacity="${boxOp}">
+        <rect x="132" y="50" width="496" height="232" rx="18" fill="#FEF3C7" stroke="#B45309" stroke-width="4"/>
+        <rect x="146" y="64" width="468" height="204" rx="12" fill="#FFFBEB" stroke="#F59E0B" stroke-width="2"/>
+      </g>
+    `);
+  }
+
+  for (let col = 0; col < 5; col++) {
+    const tx = tapeX + col * segW;
+    parts.push(`
+      <g opacity="${tapeOp}">
+        <rect x="${tx}" y="${tapeY}" width="${segW}" height="${tapeH}" fill="#F0F9FF" stroke="#0284C7" stroke-width="2.5"/>
+        <text x="${tx + segW / 2}" y="${tapeY - 10}" text-anchor="middle" font-size="12" font-weight="800" fill="#DB2777" opacity="${lbl}">${col + 1}れつめ（3こ）</text>
+      </g>
+    `);
+  }
+
+  for (let col = 0; col < 5; col++) {
+    for (let row = 0; row < 3; row++) {
+      const idx = col * 3 + row;
+      const eaten = idx >= 11; // 右端4こ
+      const cx = lerp(196 + col * 92, tapeX + col * segW + 24 + row * 36, t);
+      const cy = lerp(104 + row * 62, tapeY + tapeH / 2, t);
+      const r = lerp(18, 13, t);
+      const animAttr = animate ? `class="svg-pop" style="animation-delay:${(idx * 0.05).toFixed(2)}s;opacity:0;"` : '';
+
+      parts.push(`
+        <g ${animAttr}>
+          ${eaten ? `
+            <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="#F1F5F9" stroke="#E11D48" stroke-dasharray="4 3" stroke-width="2"/>
+            <line x1="${(cx-r*0.65).toFixed(1)}" y1="${(cy-r*0.65).toFixed(1)}" x2="${(cx+r*0.65).toFixed(1)}" y2="${(cy+r*0.65).toFixed(1)}" stroke="#E11D48" stroke-width="3"/>
+            <line x1="${(cx+r*0.65).toFixed(1)}" y1="${(cy-r*0.65).toFixed(1)}" x2="${(cx-r*0.65).toFixed(1)}" y2="${(cy+r*0.65).toFixed(1)}" stroke="#E11D48" stroke-width="3"/>
+          ` : `
+            <rect x="${(cx-r).toFixed(1)}" y="${(cy-r*0.85).toFixed(1)}" width="${(r*2).toFixed(1)}" height="${(r*1.7).toFixed(1)}" rx="${lerp(6, 13, t).toFixed(1)}" fill="${t > 0.5 ? '#22C55E' : '#F59E0B'}" stroke="${t > 0.5 ? '#15803D' : '#92400E'}" stroke-width="2"/>
+          `}
+        </g>
+      `);
+    }
+  }
+
+  const brOp = Math.max(0, (t - 0.55) / 0.45) * lbl;
+  const show15 = state.eqSolved || isSummaryStep();
+  const show11 = state.eq2Solved || isSummaryStep();
+  const splitX = tapeX + 3 * segW + 78;
+
+  if (brOp > 0.01) {
+    parts.push(`
+      <g opacity="${brOp}">
+        <path d="M 80 110 L 80 92 L 680 92 L 680 110" fill="none" stroke="#0284C7" stroke-width="3"/>
+        <rect x="220" y="56" width="320" height="30" rx="8" fill="#E0F2FE" stroke="#0284C7" stroke-width="2"/>
+        <text x="380" y="76" text-anchor="middle" font-size="15" font-weight="900" fill="#0369A1">① はじめに ${show15 ? '15' : '？'} こ（3こ×5れつ）</text>
+
+        <path d="M 80 228 L 80 244 L ${splitX} 244 L ${splitX} 228" fill="none" stroke="#CA8A04" stroke-width="3"/>
+        <rect x="196" y="252" width="196" height="32" rx="8" fill="#FEF9C3" stroke="#CA8A04" stroke-width="2"/>
+        <text x="294" y="273" text-anchor="middle" font-size="15" font-weight="900" fill="#854D0E">のこり ${show11 ? '11' : '？'} こ</text>
+
+        <path d="M ${splitX} 228 L ${splitX} 244 L 680 244 L 680 228" fill="none" stroke="#E11D48" stroke-dasharray="5 3" stroke-width="3"/>
+        <rect x="${splitX + 8}" y="252" width="156" height="32" rx="8" fill="#FFE4E6" stroke="#E11D48" stroke-width="2"/>
+        <text x="${splitX + 86}" y="273" text-anchor="middle" font-size="14" font-weight="900" fill="#BE123C">② たべた 4こ（－）</text>
+      </g>
+    `);
+  }
+  return `<svg viewBox="0 0 760 340" xmlns="http://www.w3.org/2000/svg">${parts.join('')}</svg>`;
+}
+
+
+/* チャレンジ① ペンキ「＋6」と「×6ばい」のインライン比較 */
+function buildInlineAddComparePaintSVG() {
+  return `
+    <div class="inline-compare-svg">
+      <svg viewBox="0 0 420 148" xmlns="http://www.w3.org/2000/svg">
+        <text x="10" y="20" font-size="12" font-weight="900" fill="#BE123C">× まちがい：4L ＋ 6L ＝ 10L（みじかい！）</text>
+        <rect x="10" y="28" width="60" height="30" fill="#E0F2FE" stroke="#0284C7" stroke-width="2"/>
+        <text x="40" y="48" text-anchor="middle" font-size="12" font-weight="900" fill="#0369A1">4L</text>
+        <rect x="70" y="28" width="90" height="30" fill="#FFE4E6" stroke="#E11D48" stroke-width="2"/>
+        <text x="115" y="48" text-anchor="middle" font-size="12" font-weight="900" fill="#BE123C">＋6L</text>
+
+        <text x="10" y="88" font-size="12" font-weight="900" fill="#15803D">◎ せいかい：4L × 6ばい ＝ 24L（6つぶん！）</text>
+        ${[0,1,2,3,4,5].map(i => `
+          <rect x="${10 + i * 64}" y="96" width="64" height="34" fill="#DCFCE7" stroke="#15803D" stroke-width="2"/>
+          <text x="${42 + i * 64}" y="118" text-anchor="middle" font-size="12" font-weight="900" fill="#15803D">4L</text>
+        `).join('')}
+      </svg>
+    </div>
+  `;
+}
+
+/* --- 誤答比較SVG（横向きテープ図で比較） --- */
+function renderErrorCompareSVG(prob, errType) {
+  if (errType === 'add') {
+    return `
+      <svg viewBox="0 0 760 350" xmlns="http://www.w3.org/2000/svg">
+        <rect x="20" y="16" width="720" height="318" rx="16" fill="#FFFBEB" stroke="#FB923C" stroke-width="3"/>
+        <text x="380" y="54" text-anchor="middle" font-size="20" font-weight="900" fill="#C2410C">！ たし算（${prob.unitVal} ＋ ${prob.countVal}）だと ちがうよ</text>
+        <rect x="80" y="86" width="230" height="100" rx="14" fill="#E0F2FE" stroke="#0284C7" stroke-width="3"/>
+        <text x="195" y="124" text-anchor="middle" font-size="16" font-weight="800" fill="#0369A1">● 1つぶんの数</text>
+        <text x="195" y="164" text-anchor="middle" font-size="28" font-weight="900" fill="#0284C7">${prob.unitVal} ${prob.unitName}</text>
+
+        <text x="380" y="148" text-anchor="middle" font-size="36" font-weight="900" fill="#BE123C">＋？</text>
+
+        <rect x="450" y="86" width="230" height="100" rx="14" fill="#FCE7F3" stroke="#DB2777" stroke-dasharray="6 4" stroke-width="3"/>
+        <text x="565" y="124" text-anchor="middle" font-size="16" font-weight="800" fill="#BE185D">■ いくつぶん</text>
+        <text x="565" y="164" text-anchor="middle" font-size="28" font-weight="900" fill="#DB2777">${prob.countVal} ${prob.countName}</text>
+
+        <rect x="70" y="216" width="620" height="92" rx="12" fill="#FFFFFF" stroke="#FDBA74" stroke-width="2"/>
+        <text x="380" y="252" text-anchor="middle" font-size="18" font-weight="800" fill="#9A3412">「${prob.unitName}」と「${prob.countName}」は ちがう たんい！</text>
+        <text x="380" y="284" text-anchor="middle" font-size="16" font-weight="700" fill="#1E293B">おなじ ${prob.unitVal}${prob.unitName} が ${prob.countVal}つぶん あるから かけ算（×）だよ。</text>
+      </svg>
+    `;
+  }
+
+  // 逆順（reverse）の横向きテープ図 上下比較
+  const startX = 60;
+  const totalW = 640;
+  const okSegW = totalW / prob.countVal;
+  const revSegW = totalW / prob.unitVal;
+
+  const okTape = Array.from({ length: prob.countVal }).map((_, i) => `
+    <rect x="${startX + i * okSegW}" y="86" width="${okSegW}" height="52" fill="#E0F2FE" stroke="#0284C7" stroke-width="2.2"/>
+    <text x="${startX + (i + 0.5) * okSegW}" y="118" text-anchor="middle" font-size="14" font-weight="900" fill="#0369A1">${prob.unitVal}${prob.unitName}</text>
+  `).join('');
+
+  const revTape = Array.from({ length: prob.unitVal }).map((_, i) => `
+    <rect x="${startX + i * revSegW}" y="232" width="${revSegW}" height="52" fill="#FFE4E6" stroke="#BE123C" stroke-width="2.2"/>
+    <text x="${startX + (i + 0.5) * revSegW}" y="264" text-anchor="middle" font-size="15" font-weight="900" fill="#BE123C">${prob.countVal}${prob.unitName}!</text>
+  `).join('');
+
+  return `
+    <svg viewBox="0 0 760 350" xmlns="http://www.w3.org/2000/svg">
+      <!-- 上：正しい横向きテープ図 -->
+      <rect x="24" y="16" width="712" height="146" rx="14" fill="#F0FDF4" stroke="#4ADE80" stroke-width="2.5"/>
+      <text x="380" y="48" text-anchor="middle" font-size="18" font-weight="900" fill="#15803D">◎ もんだいの テープず（${prob.unitVal} × ${prob.countVal}）</text>
+      <text x="380" y="72" text-anchor="middle" font-size="14" font-weight="700" fill="#166534">● ${prob.unitVal}${prob.unitName} が ■ ${prob.countVal}${prob.countName}</text>
+      ${okTape}
+
+      <!-- 下：逆順の横向きテープ図 -->
+      <rect x="24" y="178" width="712" height="156" rx="14" fill="#FFF1F2" stroke="#FB7185" stroke-width="2.5"/>
+      <text x="380" y="208" text-anchor="middle" font-size="18" font-weight="900" fill="#BE123C">！ ぎゃくの テープず（${prob.countVal} × ${prob.unitVal}）</text>
+      ${revTape}
+      <text x="380" y="314" text-anchor="middle" font-size="15" font-weight="800" fill="#9F1239">${prob.countVal}${prob.unitName} が ${prob.unitVal}つぶん に なっちゃうよ！</text>
+    </svg>
+  `;
+}
+
+/* =========================================================
+   5. 特別コーナー「くらべてみよう」データ＆SVG
+   ========================================================= */
+const COMPARE_DATA = [
+  {
+    title: 'くらべ①：みかん（× と ＋）',
+    a: {
+      key: '0_a',
+      q: 'みかんが 3こずつ 4さら あります。ぜんぶで 何こ？',
+      correct: 'mul',
+      okMsg: '◎ せいかい！どのさらも「おなじ 3こ」ずつ だから かけ算（3 × 4）だよ！',
+      errMsg: '！ よくみてね。どのさらも おなじ「3こ」が 4さらぶん あるよ。',
+      svg: () => `
+        <svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg">
+          ${[0,1,2,3].map(i => {
+            const x = 14 + i * 86;
+            return `
+              <ellipse cx="${x+38}" cy="92" rx="36" ry="20" fill="#E0F2FE" stroke="#0284C7" stroke-width="2"/>
+              <circle cx="${x+22}" cy="84" r="10" fill="#FB923C" stroke="#C2410C" stroke-width="1.5"/>
+              <circle cx="${x+38}" cy="76" r="10" fill="#FB923C" stroke="#C2410C" stroke-width="1.5"/>
+              <circle cx="${x+54}" cy="84" r="10" fill="#FB923C" stroke="#C2410C" stroke-width="1.5"/>
+              <text x="${x+38}" y="132" text-anchor="middle" font-size="13" font-weight="800" fill="#0284C7">3こ</text>
+            `;
+          }).join('')}
+        </svg>`
+    },
+    b: {
+      key: '0_b',
+      q: 'みかんが 3この さらと、4この さらが あります。ぜんぶで 何こ？',
+      correct: 'add',
+      okMsg: '◎ せいかい！3こと 4こは「ちがう かず」だから、たし算（3 ＋ 4）だよ！',
+      errMsg: '！ 3こと 4こで かずが ちがうよ。おなじ かずじゃない ときは かけ算できないんだ。',
+      svg: () => `
+        <svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg">
+          <ellipse cx="95" cy="92" rx="50" ry="24" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+          <circle cx="75" cy="84" r="11" fill="#FB923C" stroke="#C2410C" stroke-width="1.5"/>
+          <circle cx="95" cy="76" r="11" fill="#FB923C" stroke="#C2410C" stroke-width="1.5"/>
+          <circle cx="115" cy="84" r="11" fill="#FB923C" stroke="#C2410C" stroke-width="1.5"/>
+          <text x="95" y="134" text-anchor="middle" font-size="14" font-weight="800" fill="#B45309">3こ</text>
+
+          <ellipse cx="255" cy="92" rx="58" ry="24" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+          <circle cx="222" cy="84" r="11" fill="#FB923C" stroke="#C2410C" stroke-width="1.5"/>
+          <circle cx="244" cy="76" r="11" fill="#FB923C" stroke="#C2410C" stroke-width="1.5"/>
+          <circle cx="266" cy="76" r="11" fill="#FB923C" stroke="#C2410C" stroke-width="1.5"/>
+          <circle cx="288" cy="84" r="11" fill="#FB923C" stroke="#C2410C" stroke-width="1.5"/>
+          <text x="255" y="134" text-anchor="middle" font-size="14" font-weight="800" fill="#B45309">4こ（ちがう数！）</text>
+        </svg>`
+    }
+  },
+  {
+    title: 'くらべ②：キャラメル（× と －）',
+    a: {
+      key: '1_a',
+      q: 'キャラメルが 5こずつ 3はこ あります。ぜんぶで 何こ？',
+      correct: 'mul',
+      okMsg: '◎ せいかい！「おなじ 5こ」が 3はこぶん あるから かけ算（5 × 3）だよ！',
+      errMsg: '！ どの はこにも おなじ 5こずつ 入っているよ。',
+      svg: () => `
+        <svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg">
+          ${[0,1,2].map(i => {
+            const x = 18 + i * 112;
+            return `
+              <rect x="${x}" y="30" width="96" height="82" rx="10" fill="#E0F2FE" stroke="#0284C7" stroke-width="2"/>
+              ${[0,1,2,3,4].map(c => `<rect x="${x+10+(c%3)*26}" y="${44+Math.floor(c/3)*28}" width="20" height="20" rx="4" fill="#F59E0B" stroke="#92400E" stroke-width="1.5"/>`).join('')}
+              <text x="${x+48}" y="132" text-anchor="middle" font-size="13" font-weight="800" fill="#0284C7">5こ</text>
+            `;
+          }).join('')}
+        </svg>`
+    },
+    b: {
+      key: '1_b',
+      q: 'キャラメルが 15こ あって、4こ たべました。のこりは 何こ？',
+      correct: 'sub',
+      okMsg: '◎ せいかい！たべて「へる」ときは ひき算（15 － 4）だよ！',
+      errMsg: '！ たべたぶんだけ へるよ。へるときは なに算かな？',
+      svg: () => `
+        <svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg">
+          <rect x="24" y="20" width="312" height="106" rx="12" fill="#FFF1F2" stroke="#E11D48" stroke-width="2"/>
+          ${Array.from({length: 15}).map((_, idx) => {
+            const col = idx % 5;
+            const row = Math.floor(idx / 5);
+            const x = 54 + col * 54;
+            const y = 34 + row * 28;
+            const eaten = idx >= 11;
+            return `
+              <rect x="${x}" y="${y}" width="22" height="20" rx="4" fill="${eaten ? '#E2E8F0' : '#F59E0B'}" stroke="${eaten ? '#94A3B8' : '#92400E'}" stroke-width="1.5"/>
+              ${eaten ? `<line x1="${x}" y1="${y}" x2="${x+22}" y2="${y+20}" stroke="#E11D48" stroke-width="2.5"/><line x1="${x+22}" y1="${y}" x2="${x}" y2="${y+20}" stroke="#E11D48" stroke-width="2.5"/>` : ''}
+            `;
+          }).join('')}
+          <text x="180" y="144" text-anchor="middle" font-size="13" font-weight="800" fill="#BE123C">15こ から 4こ へる（×）</text>
+        </svg>`
+    }
+  }
+];
+
+/* =========================================================
+   6. 画面レンダリング
+   ========================================================= */
+function render() {
+  clearTimers();
+  document.body.classList.toggle('no-furigana', !state.settings.furigana);
+  renderHeader();
+  renderSettingsUI();
+
+  const main = document.getElementById('mainContainer');
+  if (state.view === 'home') {
+    lastRenderedProblemId = null;
+    lastStageKey = null;
+    renderHome(main);
+  } else if (state.view === 'compare') {
+    lastRenderedProblemId = null;
+    lastStageKey = null;
+    renderCompare(main);
+  } else {
+    renderStudy(main);
+  }
+  updateSpeakButtonUI();
+}
+
+function renderHeader() {
+  const left = document.getElementById('headerLeft');
+  const btnStu = document.getElementById('btnModeStudent');
+  const btnTea = document.getElementById('btnModeTeacher');
+
+  btnStu.className = 'mode-btn' + (state.mode === 'student' ? ' active' : '');
+  btnTea.className = 'mode-btn' + (state.mode === 'teacher' ? ' teacher-active' : '');
+
+  if (state.view === 'home') {
+    left.innerHTML = `
+      <div class="app-logo">
+        <span class="app-logo-badge">2ねん</span>
+        かけ<ruby>算<rt>ざん</rt></ruby> <ruby>文<rt>ぶん</rt></ruby>しょうだい ずかいラボ
+      </div>
+    `;
+  } else if (state.view === 'compare') {
+    left.innerHTML = `
+      <button class="btn-back" onclick="goHome()">← いちらん</button>
+      <div class="header-title">かけ<ruby>算<rt>ざん</rt></ruby>を つかえるとき・つかえないとき</div>
+    `;
+  } else {
+    const prob = getCurrentProblem();
+    left.innerHTML = `
+      <button class="btn-back" onclick="goHome()">← いちらん</button>
+      <div class="header-title">${prob.sheet} ${prob.num} ${prob.shortTitle}</div>
+      <div class="step-bar">
+        ${getSteps(prob).map(s => {
+          let cls = 'step-pill';
+          if (s.id === state.step) cls += ' active';
+          else if (s.id < state.step) cls += ' done';
+          return `<button class="${cls}" onclick="jumpStep(${s.id})">${s.label}</button>`;
+        }).join('')}
+      </div>
+    `;
+  }
+}
+
+function renderHome(main) {
+  currentSpeakText = 'かけ算 文しょうだい ずかいラボ。やりたい もんだいを えらんでね。まずは、かけ算を つかえるとき を くらべてみるのも おすすめだよ。';
+  const clearedCount = ALL_PROBLEMS.filter(p => state.progress.cleared.includes(p.id)).length;
+  const card = (p) => {
+    const cleared = state.progress.cleared.includes(p.id);
+    return `
+      <button class="p-card ${cleared ? 'cleared' : ''}" onclick="startProblem('${p.id}')">
+        <div class="p-card-top">
+          <span class="p-num">${p.num}</span>
+          ${cleared
+            ? `<span class="p-status ok">◎ クリア</span>`
+            : `<span class="p-status ${p.isTrap || p.badge.includes('★') ? 'trap' : ''}">${p.badge}</span>`}
+        </div>
+        <div class="p-card-title">${p.shortTitle}</div>
+        <div class="p-card-desc">${p.unitDesc}・${p.countDesc}</div>
+      </button>
+    `;
+  };
+  main.innerHTML = `
+    <div class="home-view">
+      <div class="compare-banner">
+        <div class="compare-banner-text">
+          <h2>🔍 まずは くらべてみよう！「かけ<ruby>算<rt>ざん</rt></ruby>を つかえるとき・つかえないとき」</h2>
+          <p>「かけ<ruby>算<rt>ざん</rt></ruby>の れんしゅうだから ぜんぶ ×」に しないために、＋ や － との ちがいを ず で たしかめよう！（クリア ${clearedCount} / 8 もん）</p>
+        </div>
+        <button class="btn-primary" onclick="openCompare()">
+          ${state.progress.compareCleared ? '◎ もう1かい くらべる ▶' : 'くらべてみる ▶'}
+        </button>
+      </div>
+
+      <div class="sheet-grid">
+        <section class="sheet-section">
+          <div class="sheet-header">
+            <h3 class="sheet-title">きほん<ruby>編<rt>へん</rt></ruby> <ruby>文<rt>ぶん</rt></ruby>しょうだい</h3>
+            <span class="sheet-badge">おなじ かず が いくつぶん</span>
+          </div>
+          <div class="problem-cards">
+            ${PROBLEMS_14.map(card).join('')}
+          </div>
+        </section>
+
+        <section class="sheet-section">
+          <div class="sheet-header">
+            <h3 class="sheet-title">チャレンジ<ruby>編<rt>へん</rt></ruby> <ruby>文<rt>ぶん</rt></ruby>しょうだい</h3>
+            <span class="sheet-badge">ばい・もとの長さ・2だんかい</span>
+          </div>
+          <div class="problem-cards">
+            ${PROBLEMS_15.map(card).join('')}
+          </div>
+        </section>
+      </div>
+    </div>
+  `;
+}
+
+function renderCompare(main) {
+  const item = COMPARE_DATA[state.compareTab];
+  currentSpeakText = 'かけ算を つかえるとき と つかえないとき を くらべてみよう。おなじ かず が いくつぶんも あるとき が かけ算だよ。';
+
+  const renderBox = (side) => {
+    const sel = state.compareState[side.key];
+    const isOk = sel === side.correct;
+    return `
+      <div class="compare-box">
+        <div class="compare-q">
+          <span>${side.q}</span>
+          <button class="btn-icon" style="min-height:40px;" onclick="speakText('${side.q}')">🔊</button>
+        </div>
+        <div class="compare-svg-wrap">${side.svg()}</div>
+        <div class="op-choice-row">
+          ${[
+            { id: 'mul', label: '× かけ算' },
+            { id: 'add', label: '＋ たし算' },
+            { id: 'sub', label: '－ ひき算' }
+          ].map(op => {
+            let cls = 'op-btn-sm';
+            if (sel === op.id) cls += (op.id === side.correct ? ' correct' : ' wrong');
+            return `<button class="${cls}" onclick="selectCompareOp('${side.key}', '${op.id}', '${side.correct}', '${side.okMsg}', '${side.errMsg}')">${op.label}</button>`;
+          }).join('')}
+        </div>
+        <div class="compare-fb ${sel ? (isOk ? 'ok' : 'err') : ''}">
+          ${sel ? (isOk ? side.okMsg : side.errMsg) : 'どの けいさんを つかうかな？ボタンを おしてね。'}
+        </div>
+      </div>
+    `;
+  };
+
+  main.innerHTML = `
+    <div class="compare-view">
+      <div class="rules-row">
+        <div class="rule-card mul">
+          <div class="rule-symbol">×</div>
+          <div class="rule-body">
+            <h3>かけ<ruby>算<rt>ざん</rt></ruby></h3>
+            <p><strong>おなじ かず</strong> が いくつぶんも あるとき</p>
+          </div>
+        </div>
+        <div class="rule-card add">
+          <div class="rule-symbol">＋</div>
+          <div class="rule-body">
+            <h3>たし<ruby>算<rt>ざん</rt></ruby></h3>
+            <p><strong>ちがう かず</strong> を あわせるとき</p>
+          </div>
+        </div>
+        <div class="rule-card sub">
+          <div class="rule-symbol">－</div>
+          <div class="rule-body">
+            <h3>ひき<ruby>算<rt>ざん</rt></ruby></h3>
+            <p>ぜんぶから <strong>へる・とる</strong> とき</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="compare-tabs">
+        ${COMPARE_DATA.map((c, idx) => `
+          <button class="c-tab ${state.compareTab === idx ? 'active' : ''}" onclick="state.compareTab=${idx};render();">${c.title}</button>
+        `).join('')}
+        <button class="btn-primary" style="margin-left:auto;min-height:46px;" onclick="goHome()">もんだい いちらんへ ▶</button>
+      </div>
+
+      <div class="compare-pair">
+        ${renderBox(item.a)}
+        ${renderBox(item.b)}
+      </div>
+    </div>
+  `;
+}
+
+function renderStudy(main) {
+  const prob = getCurrentProblem();
+  const hlActive = state.step >= 2;
+  let probHtml = prob.textRuby;
+  if (hlActive) {
+    probHtml = probHtml
+      .replace('hl-target-u', 'hl-unit')
+      .replace('hl-target-c', 'hl-count')
+      .replace('hl-target-a', 'hl-ask');
+  }
+
+  const panelContent = buildRightPanel(prob);
+
+  // 学習画面の骨格は初回・問題切替時のみ生成（右パネル操作時のSVG再描画を防止）
+  if (lastRenderedProblemId !== prob.id || !main.querySelector('.study-view')) {
+    lastRenderedProblemId = prob.id;
+    lastStageKey = null;
+    main.innerHTML = `
+      <div class="study-view">
+        <div class="problem-bar">
+          <p class="problem-text" id="problemTextEl"></p>
+          <button class="btn-icon" id="btnReadProblem">🔊 もんだいを きく</button>
+        </div>
+        <div class="study-body">
+          <!-- 左：アニメーション図解ステージ -->
+          <section class="stage-col">
+            <div class="stage-toolbar" id="stageToolbarEl"></div>
+            <div class="svg-stage-wrap" id="svgStageWrap"></div>
+            <div class="morph-bar" id="morphBarEl" style="display:none;"></div>
+          </section>
+
+          <!-- 右：学習ステップパネル -->
+          <section class="panel-col">
+            <div class="panel-scroll" id="panelScrollEl"></div>
+            <div class="panel-footer" id="panelFooterEl"></div>
+          </section>
+        </div>
+      </div>
+    `;
+  }
+
+  // 問題文バーの更新
+  const problemTextEl = document.getElementById('problemTextEl');
+  if (problemTextEl && problemTextEl.innerHTML !== probHtml) {
+    problemTextEl.innerHTML = probHtml;
+  }
+  const btnReadProblem = document.getElementById('btnReadProblem');
+  if (btnReadProblem) {
+    btnReadProblem.onclick = () => speakText(prob.textPlain);
+  }
+
+  // ツールバーの更新
+  const toolbarEl = document.getElementById('stageToolbarEl');
+  if (toolbarEl) {
+    toolbarEl.innerHTML = `
+      <div class="stage-toolbar-group">
+        <button class="tool-btn" onclick="replayStage()">▶ もう1かい うごかす</button>
+        ${state.step >= 2 ? `
+          <button class="tool-btn ${state.stageMode !== 'compare_err' ? 'active' : ''}" onclick="toggleMorphMode()">🔄 え ↔ テープず</button>
+        ` : ''}
+        ${state.stageMode === 'compare_err' ? `
+          <button class="tool-btn warn-active" onclick="setStageMode('semi')">← もとの ず に もどす</button>
+        ` : ''}
+      </div>
+      <div class="stage-toolbar-group">
+        <button class="tool-btn ${state.showLabels ? 'active' : ''}" onclick="toggleLabels()">
+          🏷️ 1つぶん・いくつぶん：${state.showLabels ? 'ON' : 'OFF'}
+        </button>
+      </div>
+    `;
+  }
+
+  // モーフィングスライダーバーの更新（S3以降で表示）
+  const morphBarEl = document.getElementById('morphBarEl');
+  if (morphBarEl) {
+    if (state.step >= 2 && state.stageMode !== 'compare_err') {
+      morphBarEl.style.display = 'flex';
+      morphBarEl.innerHTML = `
+        <span class="morph-bar-label">🖼 え</span>
+        <input type="range" class="morph-slider" id="morphSlider" min="0" max="100" value="${Math.round(state.morphT * 100)}" oninput="onMorphSliderInput(this.value)" aria-label="え と テープず の へんしん">
+        <span class="morph-bar-label">📏 テープず</span>
+      `;
+    } else {
+      morphBarEl.style.display = 'none';
+    }
+  }
+
+  // 左SVGステージ：表示内容が変わったときだけ更新
+  const needConcreteAnim = (state.stageMode === 'concrete' && state.step === 1 && !state.playedConcrete);
+  const needMorphAnim = (state.stageMode === 'semi' && state.step === 2 && !state.playedSemi);
+  const stageKey = `${prob.id}|${state.stageMode}|${state.showLabels}|${state.errCompareType || ''}|${needConcreteAnim}|${needMorphAnim}|${state.eqSolved}|${state.eq2Solved}|${isSummaryStep()}`;
+
+  if (stageKey !== lastStageKey) {
+    lastStageKey = `${prob.id}|${state.stageMode}|${state.showLabels}|${state.errCompareType || ''}|false|false|${state.eqSolved}|${state.eq2Solved}|${isSummaryStep()}`;
+    const wrap = document.getElementById('svgStageWrap');
+    if (wrap) {
+      if (needConcreteAnim) {
+        state.playedConcrete = true;
+        state.morphT = 0;
+        wrap.innerHTML = renderProblemSVG(prob, 'concrete', state.showLabels, null, true, 0);
+      } else if (needMorphAnim) {
+        state.playedSemi = true;
+        animateMorph(0, 1, 950);
+      } else if (state.stageMode === 'compare_err') {
+        cancelMorphAnim();
+        wrap.innerHTML = renderProblemSVG(prob, 'compare_err', state.showLabels, state.errCompareType, false, 1);
+      } else {
+        wrap.innerHTML = renderProblemSVG(prob, state.stageMode, state.showLabels, null, false, state.morphT);
+      }
+    }
+  }
+
+  // 右パネルの更新（静かに差し替え）
+  const panelScrollEl = document.getElementById('panelScrollEl');
+  const panelFooterEl = document.getElementById('panelFooterEl');
+  if (panelScrollEl) panelScrollEl.innerHTML = panelContent.body;
+  if (panelFooterEl) {
+    panelFooterEl.innerHTML = `
+      ${state.step > 0 ? `<button class="btn-secondary" onclick="prevStep()">← まえへ</button>` : `<span></span>`}
+      ${panelContent.footerBtn}
+    `;
+  }
+
+  const autoKey = `${prob.id}|${state.step}`;
+  if (state.settings.autoRead && currentSpeakText && autoKey !== lastAutoReadKey) {
+    lastAutoReadKey = autoKey;
+    const textToRead = currentSpeakText;
+    const scheduledAt = Date.now();
+    addTimer(() => {
+      if (lastSpeakAt <= scheduledAt) speakText(textToRead);
+    }, 180);
+  }
+}
+
+
+/* 右パネル入口：2だんかい問題の後半ステップを足し、ステップ数表示をそろえる */
+function buildRightPanel(prob) {
+  const total = getSteps(prob).length;
+  if (prob.isTwoStep && state.step >= 5) {
+    return buildTwoStepPanel(prob, total);
+  }
+  const panel = buildRightPanelBase(prob);
+  panel.body = panel.body.replace(/ステップ (\d+) \/ 6/g, `ステップ $1 / ${total}`);
+  if (prob.isTwoStep && state.step === 3) {
+    panel.body = panel.body
+      .replace('ステップ 4 / 8：なに算？', 'ステップ 4 / 8：第1だんかい なに算？①')
+      .replace('どの けいさんを つかうかな？', '① まず、おなじ かず の ぶぶんは なに算？');
+  }
+  if (prob.isTwoStep && state.step === 4) {
+    panel.body = panel.body
+      .replace('ステップ 5 / 8：しき と こたえ', 'ステップ 5 / 8：第1だんかい しき①')
+      .replace('しき と こたえ を いれよう！', '① まず かけ算の しき を いれよう！');
+    panel.footerBtn = panel.footerBtn.replace('まとめ へ ▶', '第2だんかいへ ▶');
+  }
+  return panel;
+}
+
+/* 2だんかい問題：第2だんかい なに算②・しき②・まとめ */
+function buildTwoStepPanel(prob, total) {
+  const isTeacher = state.mode === 'teacher';
+  const phaseBadge = `<span class="phase-badge">◎ しき①：${prob.unitVal} × ${prob.countVal} ＝ ${prob.ansVal} ${prob.unitName}</span>`;
+
+  if (state.step === 5) {
+    currentSpeakText = `つぎは 第2だんかい！${prob.op2Title} どの けいさんを つかうかな？`;
+    const ok = state.op2Selected === prob.step2Op || isTeacher;
+    return {
+      body: `
+        <div class="panel-step-head">
+          <span class="step-tag">ステップ 6 / ${total}：第2だんかい なに算？②</span>
+          <button class="btn-icon" style="min-height:38px;" onclick="speakText('${currentSpeakText}')">🔊</button>
+        </div>
+        ${phaseBadge}
+        <h3 class="panel-q">② ${prob.op2Title}</h3>
+        <div class="op-cards">
+          ${[
+            { id: 'mul', sym: '×', main: 'かけ算', sub: 'おなじ かず が いくつぶんも ある' },
+            { id: 'add', sym: '＋', main: 'たし算', sub: 'ちがう かず を あわせる' },
+            { id: 'sub', sym: '－', main: 'ひき算', sub: 'ぜんぶから へる・とる' }
+          ].map(op => {
+            let cls = 'op-card';
+            if (state.op2Selected === op.id) {
+              cls += op.id === prob.step2Op ? ' selected-ok' : ' selected-err';
+            }
+            return `
+              <button class="${cls}" onclick="chooseOp2('${op.id}')">
+                <span class="op-sym">${op.sym}</span>
+                <span>
+                  <span class="op-label-main">${op.main}</span>
+                  <span class="op-label-sub">${op.sub}</span>
+                </span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+        ${state.op2Feedback ? `
+          <div class="fb-box ${state.op2Feedback.type}">
+            <div class="fb-head">
+              <span>${state.op2Feedback.title}</span>
+              <button class="btn-icon" style="min-height:34px;" onclick="speakText('${state.op2Feedback.text}')">🔊</button>
+            </div>
+            <div>${state.op2Feedback.text}</div>
+          </div>
+        ` : ''}
+        <button class="btn-hint" onclick="state.hintOpen=!state.hintOpen;render();">💡 ヒントを ${state.hintOpen ? 'とじる' : 'みる'}</button>
+        ${state.hintOpen ? `<div class="fb-box info">${prob.op2Hint}</div>` : ''}
+      `,
+      footerBtn: `<button class="btn-next" ${ok ? '' : 'disabled'} onclick="nextStep()">しき② を たてよう ▶</button>`
+    };
+  }
+
+  if (state.step === 6) {
+    const sym = prob.step2Op === 'add' ? '＋' : '－';
+    currentSpeakText = `第2だんかいの しきを いれよう。${prob.eq2Hint}`;
+    const canNext = state.eq2Solved || isTeacher;
+    return {
+      body: `
+        <div class="panel-step-head">
+          <span class="step-tag">ステップ 7 / ${total}：第2だんかい しき②</span>
+          <button class="btn-icon" style="min-height:38px;" onclick="speakText('${currentSpeakText}')">🔊</button>
+        </div>
+        ${phaseBadge}
+        <h3 class="panel-q">② つぎの しき と こたえ を いれよう！</h3>
+        <div class="eq-slots-wrap">
+          <div class="eq-slot-col">
+            <span class="eq-slot-lbl u">かず①</span>
+            <button class="eq-slot u ${state.eq2Slot === 'a' ? 'active' : ''}" onclick="setEq2Slot('a')">${state.eq2Values.a || '？'}</button>
+          </div>
+          <span class="eq-sign">${sym}</span>
+          <div class="eq-slot-col">
+            <span class="eq-slot-lbl c">かず②</span>
+            <button class="eq-slot c ${state.eq2Slot === 'b' ? 'active' : ''}" onclick="setEq2Slot('b')">${state.eq2Values.b || '？'}</button>
+          </div>
+          <span class="eq-sign">＝</span>
+          <div class="eq-slot-col">
+            <span class="eq-slot-lbl a">◎ こたえ</span>
+            <button class="eq-slot a ${state.eq2Slot === 'ans' ? 'active' : ''}" onclick="setEq2Slot('ans')">${state.eq2Values.ans || '？'}</button>
+          </div>
+          <span class="eq-unit-text">${prob.unitName}</span>
+        </div>
+        ${state.eq2Slot !== 'ans' ? `
+          <div>
+            <div style="font-size:0.82rem;font-weight:800;color:var(--text-sub);margin-bottom:6px;">もんだいの かず カードから えらぶ：</div>
+            <div class="num-cards-row">
+              ${prob.cards2.map(n => `<button class="num-card-btn" onclick="inputEq2(${n})">${n}</button>`).join('')}
+              <button class="key-btn del" style="padding:0 14px;" onclick="clearEq2()">けす</button>
+            </div>
+          </div>
+        ` : `
+          <div>
+            <div style="font-size:0.82rem;font-weight:800;color:var(--text-sub);margin-bottom:6px;">こたえを いれる（キーボードもOK）：</div>
+            <div class="keypad">
+              ${[1,2,3,4,5,6,7,8,9,0].map(n => `<button class="key-btn" onclick="appendEq2Ans(${n})">${n}</button>`).join('')}
+              <button class="key-btn del" style="grid-column:span 2;" onclick="clearEq2()">けす</button>
+            </div>
+          </div>
+        `}
+        <button class="btn-primary" style="width:100%;min-height:50px;" onclick="checkEq2()">◎ こたえあわせ</button>
+        ${state.eq2Feedback ? `
+          <div class="fb-box ${state.eq2Feedback.type}">
+            <div class="fb-head">
+              <span>${state.eq2Feedback.title}</span>
+              <button class="btn-icon" style="min-height:34px;" onclick="speakText('${state.eq2Feedback.text}')">🔊</button>
+            </div>
+            <div>${state.eq2Feedback.text}</div>
+          </div>
+        ` : ''}
+        ${isTeacher ? `
+          <div class="teacher-bar">
+            <div class="teacher-bar-title">👩‍🏫 せつめいモード用ボタン</div>
+            <div class="teacher-btn-row">
+              <button class="btn-teacher" onclick="teacherFillEq2()">しき②の こたえを ひょうじ</button>
+            </div>
+          </div>
+        ` : `
+          <button class="btn-hint" onclick="state.hintOpen=!state.hintOpen;render();">💡 ヒントを ${state.hintOpen ? 'とじる' : 'みる'}</button>
+          ${state.hintOpen ? `<div class="fb-box info">${prob.eq2Hint}</div>` : ''}
+        `}
+      `,
+      footerBtn: `<button class="btn-next" ${canNext ? '' : 'disabled'} onclick="nextStep()">まとめ へ ▶</button>`
+    };
+  }
+
+  // まとめ（2だんかい）
+  const sym = prob.step2Op === 'add' ? '＋' : '－';
+  currentSpeakText = `クリアおめでとう！こたえは ${prob.step2Ans}${prob.unitName}。${prob.trapTitle}`;
+  const idx = ALL_PROBLEMS.findIndex(p => p.id === prob.id);
+  const nextProb = ALL_PROBLEMS[idx + 1];
+  return {
+    body: `
+      <div class="panel-step-head">
+        <span class="step-tag">ステップ ${total} / ${total}：まとめ</span>
+        <button class="btn-icon" style="min-height:38px;" onclick="speakText('${currentSpeakText}')">🔊</button>
+      </div>
+      <div class="summary-eq">
+        <div class="summary-eq-main">① ${prob.unitVal} × ${prob.countVal} ＝ ${prob.ansVal}<br>② ${prob.ansVal} ${sym} ${prob.step2Val} ＝ ${prob.step2Ans}</div>
+        <div class="summary-ans">こたえ：${prob.step2Ans} ${prob.unitName}</div>
+      </div>
+      <div class="trap-card">
+        <h4>⚠️ ${prob.trapTitle}</h4>
+        <p>${prob.trapBody}</p>
+      </div>
+      <button class="tool-btn" style="align-self:flex-start;" onclick="teacherShowReverse()">🔍 ぎゃくの式（${prob.countVal}×${prob.unitVal}）との ちがいを 見る</button>
+    `,
+    footerBtn: nextProb
+      ? `<button class="btn-next" onclick="startProblem('${nextProb.id}')">つぎの もんだい（${nextProb.num}）へ ▶</button>`
+      : `<button class="btn-next" onclick="goHome()">いちらんへ もどる ▶</button>`
+  };
+}
+
+function buildRightPanelBase(prob) {
+  const isTeacher = state.mode === 'teacher';
+
+  if (state.step === 0) {
+    currentSpeakText = prob.textPlain + ' まずは え で みてみよう。';
+    return {
+      body: `
+        <div class="panel-step-head">
+          <span class="step-tag">ステップ 1 / 6：よむ</span>
+          <button class="btn-icon" style="min-height:38px;" onclick="speakText('${prob.textPlain}')">🔊</button>
+        </div>
+        <h3 class="panel-q">もんだいを よく よんで、きいて みよう！</h3>
+        <p class="panel-desc">どんな ばめんか あたまの なかで うかべながら、つぎの「え」を みてみようね。</p>
+        <div class="fb-box info">
+          <div class="fb-head">💡 ポイント</div>
+          <div>きかれているのは「<strong>${prob.unitName}</strong>」だね。</div>
+        </div>
+      `,
+      footerBtn: `<button class="btn-next" onclick="nextStep()">え で みてみよう ▶</button>`
+    };
+  }
+
+  if (state.step === 1) {
+    currentSpeakText = `${prob.unitDesc} が ${prob.countDesc} ある ばめんだよ。つぎは まるず や テープず に へんしん させよう。`;
+    return {
+      body: `
+        <div class="panel-step-head">
+          <span class="step-tag">ステップ 2 / 6：え で みる</span>
+          <button class="btn-icon" style="min-height:38px;" onclick="speakText('${currentSpeakText}')">🔊</button>
+        </div>
+        <h3 class="panel-q">うごきを みて イメージ できたかな？</h3>
+        <p class="panel-desc">「▶ もう1かい うごかす」で なんどでも みられるよ。</p>
+        <div class="fb-box info">
+          <div class="fb-head">👀 みてみよう</div>
+          <div>● 1つぶん：<strong>${prob.unitDesc}</strong><br>■ いくつぶん：<strong>${prob.countDesc}</strong></div>
+        </div>
+      `,
+      footerBtn: `<button class="btn-next" onclick="nextStep()">○ず・テープず に へんしん ▶</button>`
+    };
+  }
+
+  if (state.step === 2) {
+    currentSpeakText = `ず に へんしん したよ。${prob.unitDesc} が おなじ かず ずつ、${prob.countDesc} ならんでいるね。`;
+    return {
+      body: `
+        <div class="panel-step-head">
+          <span class="step-tag">ステップ 3 / 6：ず に へんしん</span>
+          <button class="btn-icon" style="min-height:38px;" onclick="speakText('${currentSpeakText}')">🔊</button>
+        </div>
+        <h3 class="panel-q">かんたんな「ず」に なったよ！</h3>
+        <p class="panel-desc">下の スライダーや「🔄 え ↔ テープず」ボタンで、もとの え と 見くらべて みよう。</p>
+        <div class="fb-box info">
+          <div class="fb-head">🎨 色と かたち の やくそく</div>
+          <div>
+            <span style="color:var(--unit-color);font-weight:800;">● 青（実線）：1つぶんの数（${prob.unitDesc}）</span><br>
+            <span style="color:var(--count-color);font-weight:800;">■ ピンク（破線）：いくつぶん（${prob.countDesc}）</span><br>
+            <span style="color:var(--total-text);font-weight:800;">◎ 黄：ぜんぶ（きかれている数）</span>
+          </div>
+        </div>
+      `,
+      footerBtn: `<button class="btn-next" onclick="nextStep()">なに算？ かんがえる ▶</button>`
+    };
+  }
+
+  if (state.step === 3) {
+    currentSpeakText = 'この もんだいは なに算を つかうかな？おなじ かず ずつ かな、ちがう かず かな、へる かな。';
+    const ok = state.opSelected === prob.correctOp || isTeacher;
+    return {
+      body: `
+        <div class="panel-step-head">
+          <span class="step-tag">ステップ 4 / 6：なに算？</span>
+          <button class="btn-icon" style="min-height:38px;" onclick="speakText('${currentSpeakText}')">🔊</button>
+        </div>
+        <h3 class="panel-q">どの けいさんを つかうかな？</h3>
+        <div class="op-cards">
+          ${[
+            { id: 'mul', sym: '×', main: 'かけ算', sub: 'おなじ かず が いくつぶんも ある' },
+            { id: 'add', sym: '＋', main: 'たし算', sub: 'ちがう かず を あわせる' },
+            { id: 'sub', sym: '－', main: 'ひき算', sub: 'ぜんぶから へる・とる' }
+          ].map(op => {
+            let cls = 'op-card';
+            if (state.opSelected === op.id) {
+              cls += op.id === prob.correctOp ? ' selected-ok' : ' selected-err';
+            }
+            return `
+              <button class="${cls}" onclick="chooseOp('${op.id}')">
+                <span class="op-sym">${op.sym}</span>
+                <span>
+                  <span class="op-label-main">${op.main}</span>
+                  <span class="op-label-sub">${op.sub}</span>
+                </span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+        ${state.opFeedback ? `
+          <div class="fb-box ${state.opFeedback.type}">
+            <div class="fb-head">
+              <span>${state.opFeedback.title}</span>
+              <button class="btn-icon" style="min-height:34px;" onclick="speakText('${state.opFeedback.text}')">🔊</button>
+            </div>
+            <div>${state.opFeedback.text}</div>
+            ${state.opFeedback.svg || ''}
+          </div>
+        ` : ''}
+        <button class="btn-hint" onclick="state.hintOpen=!state.hintOpen;render();">💡 ヒントを ${state.hintOpen ? 'とじる' : 'みる'}</button>
+        ${state.hintOpen ? `<div class="fb-box info">${prob.opHint}</div>` : ''}
+      `,
+      footerBtn: `<button class="btn-next" ${ok ? '' : 'disabled'} onclick="nextStep()">しき を たてよう ▶</button>`
+    };
+  }
+
+  if (state.step === 4) {
+    currentSpeakText = `しき と こたえ を いれよう。1つぶんの数 かける いくつぶん は こたえ。きかれているのは 何${prob.unitName} だよ。`;
+    const canNext = state.eqSolved || isTeacher;
+    return {
+      body: `
+        <div class="panel-step-head">
+          <span class="step-tag">ステップ 5 / 6：しき と こたえ</span>
+          <button class="btn-icon" style="min-height:38px;" onclick="speakText('${currentSpeakText}')">🔊</button>
+        </div>
+        <h3 class="panel-q">しき と こたえ を いれよう！</h3>
+
+        <div class="eq-slots-wrap">
+          <div class="eq-slot-col">
+            <span class="eq-slot-lbl u">● 1つぶん</span>
+            <button class="eq-slot u ${state.activeSlot === 'unit' ? 'active' : ''}" onclick="setActiveSlot('unit')">${state.eqValues.unit || '？'}</button>
+          </div>
+          <span class="eq-sign">×</span>
+          <div class="eq-slot-col">
+            <span class="eq-slot-lbl c">■ いくつぶん</span>
+            <button class="eq-slot c ${state.activeSlot === 'count' ? 'active' : ''}" onclick="setActiveSlot('count')">${state.eqValues.count || '？'}</button>
+          </div>
+          <span class="eq-sign">＝</span>
+          <div class="eq-slot-col">
+            <span class="eq-slot-lbl a">◎ こたえ</span>
+            <button class="eq-slot a ${state.activeSlot === 'ans' ? 'active' : ''}" onclick="setActiveSlot('ans')">${state.eqValues.ans || '？'}</button>
+          </div>
+          <span class="eq-unit-text">${prob.unitName}</span>
+        </div>
+
+        ${state.activeSlot !== 'ans' ? `
+          <div>
+            <div style="font-size:0.82rem;font-weight:800;color:var(--text-sub);margin-bottom:6px;">もんだいの かず カードから えらぶ：</div>
+            <div class="num-cards-row">
+              ${prob.numCards.map(n => `<button class="num-card-btn" onclick="inputSlotNum(${n})">${n}</button>`).join('')}
+              <button class="key-btn del" style="padding:0 14px;" onclick="clearActiveSlot()">けす</button>
+            </div>
+          </div>
+        ` : `
+          <div>
+            <div style="font-size:0.82rem;font-weight:800;color:var(--text-sub);margin-bottom:6px;">こたえを いれる（キーボードもOK）：</div>
+            <div class="keypad">
+              ${[1,2,3,4,5,6,7,8,9,0].map(n => `<button class="key-btn" onclick="appendAnsDigit(${n})">${n}</button>`).join('')}
+              <button class="key-btn del" style="grid-column:span 2;" onclick="clearActiveSlot()">けす</button>
+            </div>
+          </div>
+        `}
+
+        <button class="btn-primary" style="width:100%;min-height:50px;" onclick="checkEquation()">◎ こたえあわせ</button>
+
+        ${state.eqFeedback ? `
+          <div class="fb-box ${state.eqFeedback.type}">
+            <div class="fb-head">
+              <span>${state.eqFeedback.title}</span>
+              <button class="btn-icon" style="min-height:34px;" onclick="speakText('${state.eqFeedback.text}')">🔊</button>
+            </div>
+            <div>${state.eqFeedback.text}</div>
+          </div>
+        ` : ''}
+
+        ${isTeacher ? `
+          <div class="teacher-bar">
+            <div class="teacher-bar-title">👩‍🏫 せつめいモード用ボタン</div>
+            <div class="teacher-btn-row">
+              <button class="btn-teacher" onclick="teacherFillAnswer()">こたえを ひょうじ</button>
+              <button class="btn-teacher" onclick="teacherShowReverse()">⚠️ ぎゃく（${prob.countVal}×${prob.unitVal}）を ずで みる</button>
+            </div>
+          </div>
+        ` : `
+          <button class="btn-hint" onclick="state.hintOpen=!state.hintOpen;render();">💡 ヒントを ${state.hintOpen ? 'とじる' : 'みる'}</button>
+          ${state.hintOpen ? `<div class="fb-box info">${prob.eqHint}</div>` : ''}
+        `}
+      `,
+      footerBtn: `<button class="btn-next" ${canNext ? '' : 'disabled'} onclick="nextStep()">まとめ へ ▶</button>`
+    };
+  }
+
+  // step === 5 まとめ
+  currentSpeakText = `クリアおめでとう！しきは ${prob.unitVal} かける ${prob.countVal} は ${prob.ansVal}。こたえは ${prob.ansVal}${prob.unitName}。${prob.trapTitle}`;
+  const idx = ALL_PROBLEMS.findIndex(p => p.id === prob.id);
+  const nextProb = ALL_PROBLEMS[idx + 1];
+  return {
+    body: `
+      <div class="panel-step-head">
+        <span class="step-tag">ステップ 6 / 6：まとめ</span>
+        <button class="btn-icon" style="min-height:38px;" onclick="speakText('${currentSpeakText}')">🔊</button>
+      </div>
+      <div class="summary-eq">
+        <div class="summary-eq-main">${prob.unitVal} × ${prob.countVal} ＝ ${prob.ansVal}</div>
+        <div class="summary-ans">こたえ：${prob.ansVal} ${prob.unitName}</div>
+      </div>
+      <div class="trap-card">
+        <h4>⚠️ ${prob.trapTitle}</h4>
+        <p>${prob.trapBody}</p>
+      </div>
+      <button class="tool-btn" style="align-self:flex-start;" onclick="teacherShowReverse()">🔍 ぎゃくの式（${prob.countVal}×${prob.unitVal}）との ちがいを 見る</button>
+    `,
+    footerBtn: nextProb
+      ? `<button class="btn-next" onclick="startProblem('${nextProb.id}')">つぎの もんだい（${nextProb.num}）へ ▶</button>`
+      : `<button class="btn-next" onclick="goHome()">いちらんへ もどる ▶</button>`
+  };
+}
+
+/* =========================================================
+   7. インタラクション制御
+   ========================================================= */
+function getCurrentProblem() {
+  return ALL_PROBLEMS.find(p => p.id === state.currentProblemId) || ALL_PROBLEMS[0];
+}
+
+function goHome() {
+  stopSpeech();
+  state.view = 'home';
+  render();
+}
+
+function openCompare() {
+  stopSpeech();
+  state.view = 'compare';
+  render();
+}
+
+function selectCompareOp(key, chosen, correct, okMsg, errMsg) {
+  state.compareState[key] = chosen;
+  const isOk = chosen === correct;
+  speakText(isOk ? okMsg : errMsg);
+  // 全4つ正解したらクリア記録
+  if (
+    state.compareState['0_a'] === 'mul' &&
+    state.compareState['0_b'] === 'add' &&
+    state.compareState['1_a'] === 'mul' &&
+    state.compareState['1_b'] === 'sub'
+  ) {
+    state.progress.compareCleared = true;
+    saveStorage();
+  }
+  render();
+}
+
+function startProblem(id) {
+  stopSpeech();
+  cancelMorphAnim();
+  state.view = 'study';
+  state.currentProblemId = id;
+  state.step = 0;
+  state.stageMode = 'concrete';
+  state.showLabels = true;
+  state.errCompareType = null;
+  state.opSelected = null;
+  state.opFeedback = null;
+  state.hintOpen = false;
+  state.eqValues = { unit: '', count: '', ans: '' };
+  state.activeSlot = 'unit';
+  state.eqFeedback = null;
+  state.eqSolved = false;
+  state.op2Selected = null;
+  state.op2Feedback = null;
+  state.eq2Values = { a: '', b: '', ans: '' };
+  state.eq2Slot = 'a';
+  state.eq2Feedback = null;
+  state.eq2Solved = false;
+  lastAutoReadKey = '';
+  state.playedConcrete = false;
+  state.playedSemi = false;
+  state.morphT = 0;
+  lastRenderedProblemId = null;
+  lastStageKey = null;
+  render();
+}
+
+function jumpStep(stepId) {
+  if (state.mode === 'student' && stepId > state.step && stepId > 2) {
+    return;
+  }
+  stopSpeech();
+  cancelMorphAnim();
+  state.step = stepId;
+  state.hintOpen = false;
+  state.errCompareType = null;
+  if (stepId <= 1) {
+    state.stageMode = 'concrete';
+    state.morphT = 0;
+  } else {
+    state.stageMode = 'semi';
+    state.morphT = 1;
+  }
+  render();
+}
+
+function nextStep() {
+  stopSpeech();
+  cancelMorphAnim();
+  const prob = getCurrentProblem();
+  const last = lastStepOf(prob);
+  if (state.step < last) {
+    state.step++;
+    state.hintOpen = false;
+    state.errCompareType = null;
+    if (state.step <= 1) {
+      state.stageMode = 'concrete';
+      state.morphT = 0;
+    } else {
+      state.stageMode = 'semi';
+      if (state.step > 2 || state.playedSemi) state.morphT = 1;
+    }
+    if (state.step === last) {
+      if (!state.progress.cleared.includes(prob.id)) {
+        state.progress.cleared.push(prob.id);
+        saveStorage();
+      }
+    }
+    render();
+  }
+}
+
+function prevStep() {
+  stopSpeech();
+  cancelMorphAnim();
+  if (state.step > 0) {
+    state.step--;
+    state.hintOpen = false;
+    state.errCompareType = null;
+    if (state.step <= 1) {
+      state.stageMode = 'concrete';
+      state.morphT = 0;
+    } else {
+      state.stageMode = 'semi';
+      state.morphT = 1;
+    }
+    render();
+  }
+}
+
+function animateMorph(fromT, toT, duration = 900) {
+  cancelMorphAnim();
+  const prob = getCurrentProblem();
+  const wrap = document.getElementById('svgStageWrap');
+  if (!wrap) return;
+  const start = performance.now();
+
+  function frame(now) {
+    const raw = Math.min(1, (now - start) / duration);
+    const eased = easeInOutCubic(raw);
+    const curT = lerp(fromT, toT, eased);
+    state.morphT = curT;
+    wrap.innerHTML = renderProblemSVG(prob, 'semi', state.showLabels, null, false, curT);
+    const slider = document.getElementById('morphSlider');
+    if (slider) slider.value = Math.round(curT * 100);
+    if (raw < 1) {
+      morphRafId = requestAnimationFrame(frame);
+    } else {
+      morphRafId = null;
+    }
+  }
+  morphRafId = requestAnimationFrame(frame);
+}
+
+function onMorphSliderInput(val) {
+  cancelMorphAnim();
+  state.stageMode = 'semi';
+  state.errCompareType = null;
+  state.morphT = Number(val) / 100;
+  const wrap = document.getElementById('svgStageWrap');
+  if (wrap) {
+    wrap.innerHTML = renderProblemSVG(getCurrentProblem(), 'semi', state.showLabels, null, false, state.morphT);
+  }
+}
+
+function toggleMorphMode() {
+  state.stageMode = 'semi';
+  state.errCompareType = null;
+  const target = state.morphT >= 0.5 ? 0 : 1;
+  animateMorph(state.morphT, target, 850);
+}
+
+function toggleLabels() {
+  state.showLabels = !state.showLabels;
+  const wrap = document.getElementById('svgStageWrap');
+  if (wrap && state.stageMode !== 'compare_err') {
+    wrap.innerHTML = renderProblemSVG(getCurrentProblem(), state.stageMode, state.showLabels, null, false, state.morphT);
+  }
+  // ツールバーのON/OFF表示のみ更新（モーフィングは再実行しない）
+  lastStageKey = `${getCurrentProblem().id}|${state.stageMode}|${state.showLabels}|${state.errCompareType || ''}|false|false|${state.eqSolved}|${state.eq2Solved}|${isSummaryStep()}`;
+  render();
+}
+
+function setStageMode(mode) {
+  cancelMorphAnim();
+  if (mode === 'concrete') {
+    state.playedConcrete = true;
+    state.morphT = 0;
+  }
+  if (mode === 'semi') {
+    state.playedSemi = true;
+    state.morphT = 1;
+  }
+  state.stageMode = mode;
+  state.errCompareType = null;
+  render();
+}
+
+function replayStage() {
+  const wrap = document.getElementById('svgStageWrap');
+  if (!wrap) return;
+  const prob = getCurrentProblem();
+  if (state.step <= 1) {
+    cancelMorphAnim();
+    state.morphT = 0;
+    wrap.innerHTML = '';
+    requestAnimationFrame(() => {
+      wrap.innerHTML = renderProblemSVG(prob, 'concrete', state.showLabels, null, true, 0);
+    });
+  } else {
+    state.stageMode = 'semi';
+    state.errCompareType = null;
+    animateMorph(0, 1, 950);
+  }
+}
+
+
+function scrollFeedbackIntoView() {
+  const fb = document.querySelector('#panelScrollEl .fb-box.ok, #panelScrollEl .fb-box.warn');
+  if (fb) fb.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+function chooseOp(opId) {
+  const prob = getCurrentProblem();
+  state.opSelected = opId;
+  if (opId === prob.correctOp) {
+    state.stageMode = 'semi';
+    state.errCompareType = null;
+    state.opFeedback = {
+      type: 'ok',
+      title: '◎ せいかい！かけ算（×）だよ',
+      text: `おなじ「${prob.unitDesc}」が「${prob.countDesc}」あるから かけ算を つかうんだね！`
+    };
+  } else if (opId === 'add' && prob.id === '15-1') {
+    state.stageMode = 'semi';
+    state.errCompareType = null;
+    state.opFeedback = {
+      type: 'warn',
+      title: '！ ちょっと まてよ（たし算？）',
+      text: prob.opErrAdd,
+      svg: buildInlineAddComparePaintSVG()
+    };
+  } else if (opId === 'add') {
+    state.stageMode = 'compare_err';
+    state.errCompareType = 'add';
+    state.opFeedback = {
+      type: 'warn',
+      title: '！ ちょっと まてよ（たし算？）',
+      text: prob.opErrAdd
+    };
+  } else {
+    state.stageMode = 'semi';
+    state.errCompareType = null;
+    state.opFeedback = {
+      type: 'warn',
+      title: '！ ちょっと まてよ（ひき算？）',
+      text: prob.opErrSub
+    };
+  }
+  speakText(state.opFeedback.text);
+  render();
+  scrollFeedbackIntoView();
+}
+
+function setActiveSlot(slot) {
+  state.activeSlot = slot;
+  render();
+}
+
+function inputSlotNum(n) {
+  state.eqSolved = false;
+  state.eqValues[state.activeSlot] = String(n);
+  if (state.activeSlot === 'unit') state.activeSlot = 'count';
+  else if (state.activeSlot === 'count') state.activeSlot = 'ans';
+  render();
+}
+
+function appendAnsDigit(d) {
+  state.eqSolved = false;
+  const cur = state.eqValues.ans;
+  if (cur.length >= 3) return;
+  state.eqValues.ans = cur === '0' ? String(d) : cur + String(d);
+  render();
+}
+
+function clearActiveSlot() {
+  state.eqSolved = false;
+  state.eqValues[state.activeSlot] = '';
+  render();
+}
+
+function checkEquation() {
+  state.eqSolved = false;
+  const prob = getCurrentProblem();
+  const u = Number(state.eqValues.unit);
+  const c = Number(state.eqValues.count);
+  const a = Number(state.eqValues.ans);
+
+  if (!state.eqValues.unit || !state.eqValues.count || !state.eqValues.ans) {
+    state.eqFeedback = {
+      type: 'warn',
+      title: '！ まだ 入っていない ところが あるよ',
+      text: '1つぶん・いくつぶん・こたえ の 3つを いれてね。'
+    };
+    speakText(state.eqFeedback.text);
+    render();
+    scrollFeedbackIntoView();
+    return;
+  }
+
+  // 正解
+  if (u === prob.unitVal && c === prob.countVal && a === prob.ansVal) {
+    state.eqSolved = true;
+    state.stageMode = 'semi';
+    state.errCompareType = null;
+    state.eqFeedback = {
+      type: 'ok',
+      title: '◎ だいせいかい！',
+      text: `${prob.unitVal} × ${prob.countVal} ＝ ${prob.ansVal}。1つぶんの「${prob.unitDesc}」を さきに かけて すばらしい！`
+    };
+    speakText(state.eqFeedback.text);
+    render();
+    scrollFeedbackIntoView();
+    return;
+  }
+
+  // 逆順のわなチェック
+  if (u === prob.countVal && c === prob.unitVal) {
+    state.stageMode = 'compare_err';
+    state.errCompareType = 'reverse';
+    state.eqFeedback = {
+      type: 'warn',
+      title: '！ ぎゃく に なっているよ！（左の ず を みてね）',
+      text: prob.reverseMsg
+    };
+    speakText(prob.reverseMsg);
+    render();
+    scrollFeedbackIntoView();
+    return;
+  }
+
+  // 式は合っているが九九の計算ミス
+  if (u === prob.unitVal && c === prob.countVal && a !== prob.ansVal) {
+    state.stageMode = 'semi';
+    state.errCompareType = null;
+    state.eqFeedback = {
+      type: 'warn',
+      title: '！ しきは ばっちり！こたえを もう1かい',
+      text: `${prob.unitVal} × ${prob.countVal} の 九九を ゆっくり かんがえて みよう！`
+    };
+    speakText(state.eqFeedback.text);
+    render();
+    scrollFeedbackIntoView();
+    return;
+  }
+
+  // その他
+  state.eqFeedback = {
+    type: 'warn',
+    title: '！ もう1かい たしかめてみよう',
+    text: prob.eqHint
+  };
+  speakText(prob.eqHint);
+  render();
+  scrollFeedbackIntoView();
+}
+
+function teacherFillAnswer() {
+  const prob = getCurrentProblem();
+  state.eqValues = { unit: String(prob.unitVal), count: String(prob.countVal), ans: String(prob.ansVal) };
+  state.eqSolved = true;
+  state.stageMode = 'semi';
+  state.errCompareType = null;
+  state.eqFeedback = {
+    type: 'ok',
+    title: '◎ こたえ',
+    text: `${prob.unitVal} × ${prob.countVal} ＝ ${prob.ansVal}（こたえ：${prob.ansVal}${prob.unitName}）`
+  };
+  render();
+}
+
+function teacherShowReverse() {
+  const prob = getCurrentProblem();
+  state.stageMode = 'compare_err';
+  state.errCompareType = 'reverse';
+  if (state.step === 4) {
+    state.eqFeedback = {
+      type: 'warn',
+      title: `⚠️ よくある まちがい（${prob.countVal} × ${prob.unitVal}）`,
+      text: prob.reverseMsg
+    };
+  }
+  speakText(prob.reverseMsg);
+  render();
+}
+
+
+/* ===== 第2だんかい（なに算②・しき②） ===== */
+function chooseOp2(opId) {
+  const prob = getCurrentProblem();
+  state.op2Selected = opId;
+  if (opId === prob.step2Op) {
+    const lbl = prob.step2Op === 'add' ? 'たし算（＋）' : 'ひき算（－）';
+    state.op2Feedback = {
+      type: 'ok',
+      title: `◎ だいせいかい！${lbl} だよ`,
+      text: 'ばっちり！つぎは しき② を たてよう！'
+    };
+  } else if (opId === 'mul') {
+    state.op2Feedback = { type: 'warn', title: '！ ここは かけ算（×）じゃないよ', text: prob.op2ErrMul };
+  } else {
+    state.op2Feedback = { type: 'warn', title: '！ もう1かい かんがえてみよう', text: prob.op2ErrOther };
+  }
+  speakText(state.op2Feedback.text);
+  render();
+  scrollFeedbackIntoView();
+}
+
+function setEq2Slot(slot) {
+  state.eq2Slot = slot;
+  render();
+}
+
+function inputEq2(n) {
+  state.eq2Solved = false;
+  state.eq2Values[state.eq2Slot] = String(n);
+  if (state.eq2Slot === 'a') state.eq2Slot = 'b';
+  else if (state.eq2Slot === 'b') state.eq2Slot = 'ans';
+  render();
+}
+
+function appendEq2Digit(slot, d) {
+  state.eq2Solved = false;
+  const cur = state.eq2Values[slot];
+  if (cur.length >= 3) return;
+  state.eq2Values[slot] = cur === '0' ? String(d) : cur + String(d);
+  render();
+}
+
+function appendEq2Ans(d) {
+  appendEq2Digit('ans', d);
+}
+
+function clearEq2() {
+  state.eq2Solved = false;
+  state.eq2Values[state.eq2Slot] = '';
+  render();
+}
+
+function checkEq2() {
+  state.eq2Solved = false;
+  const prob = getCurrentProblem();
+  const a = Number(state.eq2Values.a), b = Number(state.eq2Values.b), ans = Number(state.eq2Values.ans);
+  if (!state.eq2Values.a || !state.eq2Values.b || !state.eq2Values.ans) {
+    state.eq2Feedback = { type: 'warn', title: '！ まだ 入っていない ところが あるよ', text: '3つとも いれてね。' };
+    speakText(state.eq2Feedback.text);
+    render();
+    scrollFeedbackIntoView();
+    return;
+  }
+  const orderOk = (a === prob.ansVal && b === prob.step2Val) ||
+    (prob.step2Commutative && a === prob.step2Val && b === prob.ansVal);
+  if (orderOk && ans === prob.step2Ans) {
+    state.eq2Solved = true;
+    const sym = prob.step2Op === 'add' ? '＋' : '－';
+    state.eq2Feedback = {
+      type: 'ok',
+      title: '◎ だいせいかい！',
+      text: `${prob.ansVal} ${sym} ${prob.step2Val} ＝ ${prob.step2Ans}。こたえは ${prob.step2Ans}${prob.unitName} だね！`
+    };
+    speakText(state.eq2Feedback.text);
+    render();
+    scrollFeedbackIntoView();
+    return;
+  }
+  if (orderOk && ans !== prob.step2Ans) {
+    state.eq2Feedback = {
+      type: 'warn',
+      title: '！ しきは ばっちり！けいさんを もう1かい',
+      text: `${a} ${prob.step2Op === 'add' ? 'たす' : 'ひく'} ${b} を ゆっくり けいさんして みよう！`
+    };
+    speakText(state.eq2Feedback.text);
+    render();
+    scrollFeedbackIntoView();
+    return;
+  }
+  if (prob.id === '15-4' && (a === 5 || a === 3)) {
+    state.eq2Feedback = {
+      type: 'warn',
+      title: '！ はじめの ぜんぶの数（15こ）から ひこう',
+      text: '5れつ から 4こ は ひけないよ！はじめに あった 15こ から 4こ を ひこうね。'
+    };
+    speakText(state.eq2Feedback.text);
+    render();
+    scrollFeedbackIntoView();
+    return;
+  }
+  state.eq2Feedback = { type: 'warn', title: '！ もう1かい たしかめてみよう', text: prob.eq2Hint };
+  speakText(prob.eq2Hint);
+  render();
+  scrollFeedbackIntoView();
+}
+
+function teacherFillEq2() {
+  const prob = getCurrentProblem();
+  const sym = prob.step2Op === 'add' ? '＋' : '－';
+  state.eq2Values = { a: String(prob.ansVal), b: String(prob.step2Val), ans: String(prob.step2Ans) };
+  state.eq2Solved = true;
+  state.eq2Feedback = {
+    type: 'ok',
+    title: '◎ こたえ',
+    text: `${prob.ansVal} ${sym} ${prob.step2Val} ＝ ${prob.step2Ans} ${prob.unitName}`
+  };
+  render();
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  render();
+}
+
+/* =========================================================
+   8. 設定ドロワー＆キーボード対応
+   ========================================================= */
+function openDrawer() {
+  document.getElementById('drawerBackdrop').classList.add('open');
+  document.getElementById('settingsDrawer').classList.add('open');
+  renderSettingsUI();
+}
+function closeDrawer() {
+  document.getElementById('drawerBackdrop').classList.remove('open');
+  document.getElementById('settingsDrawer').classList.remove('open');
+  cancelResetProgress();
+}
+
+function renderSettingsUI() {
+  const fBtn = document.getElementById('toggleFurigana');
+  const aBtn = document.getElementById('toggleAutoRead');
+  if (fBtn) {
+    fBtn.textContent = state.settings.furigana ? 'ON' : 'OFF';
+    fBtn.className = 'toggle-pill' + (state.settings.furigana ? ' on' : '');
+  }
+  if (aBtn) {
+    aBtn.textContent = state.settings.autoRead ? 'ON' : 'OFF';
+    aBtn.className = 'toggle-pill' + (state.settings.autoRead ? ' on' : '');
+  }
+  [0.75, 0.95, 1.15].forEach(r => {
+    const id = 'spd' + String(r).replace('.', '');
+    const el = document.getElementById(id);
+    if (el) el.className = 'speed-btn' + (state.settings.speechRate === r ? ' active' : '');
+  });
+  const st = document.getElementById('speechStatusText');
+  if (st) {
+    st.textContent = hasSpeech
+      ? '🔊 おんせい よみあげ：つかえます（ブラウザ標準音声）'
+      : '🔇 このブラウザは おんせい よみあげに たいおう していません。ず と もじ で そのまま つかえます。';
+  }
+}
+
+function toggleSetting(key) {
+  state.settings[key] = !state.settings[key];
+  saveStorage();
+  render();
+}
+
+function setSpeechRate(rate) {
+  state.settings.speechRate = rate;
+  saveStorage();
+  renderSettingsUI();
+  speakText('この はやさで よみます。');
+}
+
+function handleResetProgress() {
+  document.getElementById('resetConfirmArea').style.display = 'block';
+}
+function cancelResetProgress() {
+  const el = document.getElementById('resetConfirmArea');
+  if (el) el.style.display = 'none';
+}
+function confirmResetProgress() {
+  state.progress = { cleared: [], compareCleared: false };
+  state.compareState = { '0_a': null, '0_b': null, '1_a': null, '1_b': null };
+  saveStorage();
+  cancelResetProgress();
+  render();
+}
+
+// キーボード対応（数字・全角数字・Enter・←→）
+document.addEventListener('keydown', (e) => {
+  if (state.view !== 'study') return;
+  if (document.getElementById('settingsDrawer').classList.contains('open')) return;
+  const key = e.key.replace(/[０-９]/g, ch => String(ch.charCodeAt(0) - 0xFF10));
+  if (key === 'ArrowLeft') { prevStep(); return; }
+  if (key === 'ArrowRight') {
+    const btn = document.querySelector('.btn-next');
+    if (btn && !btn.disabled) btn.click();
+    return;
+  }
+  const isEq1 = state.step === 4;
+  const isEq2 = getCurrentProblem().isTwoStep && state.step === 6;
+  if (!isEq1 && !isEq2) return;
+  if (key >= '0' && key <= '9') {
+    if (isEq1) {
+      if (state.activeSlot === 'ans') appendAnsDigit(Number(key));
+      else inputSlotNum(Number(key));
+    } else {
+      appendEq2Digit(state.eq2Slot, Number(key));
+    }
+  } else if (key === 'Backspace') {
+    if (isEq1) clearActiveSlot(); else clearEq2();
+  } else if (key === 'Enter') {
+    if (isEq1) checkEquation(); else checkEq2();
+  }
+});
+
+/* ステージ拡縮（1280x720固定・同倍率・visualViewport基準） */
+function fitStage() {
+  const vv = window.visualViewport;
+  const w = vv ? vv.width : window.innerWidth;
+  const h = vv ? vv.height : window.innerHeight;
+  const scale = Math.min(w / 1280, h / 720);
+  document.getElementById('stage').style.transform = `scale(${scale})`;
+}
+window.addEventListener('resize', fitStage);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', fitStage);
+  window.visualViewport.addEventListener('scroll', fitStage);
+}
+
+// 初期化
+loadStorage();
+fitStage();
+render();
+</script>
+</body>
+</html>
