@@ -95,7 +95,109 @@ function paintStory(question, highlight) {
   }));
 }
 
+  const storyScenes = {
+    "いちご": "strawberry", "カード": "card", "ビー玉": "marble", "シール": "sticker",
+    "どんぐり": "acorn", "クッキー": "cookie", "おり紙": "paper", "あめ": "candy",
+  };
+  const storyPlaces = {
+    "おさら": "plate", "ふくろ": "bag", "カップ": "cup", "ふうとう": "envelope",
+    "かご": "basket", "はこ": "box", "ファイル": "file", "子ども": "child",
+  };
+  const reusedRecordings = {
+    "ko-5": "media/tanni-lessons/length-q2-choice-1.mp3",
+    "ko-10": "media/tanni-lessons/length-q1-choice-1.mp3",
+    "mai-10": "media/tanni-lessons/weight-q1-choice-1.mp3",
+  };
+  const clauseGap = .075;
+  const sentenceGap = .24;
+  function storyRecordingIds(question) {
+    const {scene, kind, total, divisor} = question;
+    const item = storyScenes[scene.item], place = storyPlaces[scene.place];
+    const unit = scene.unit === "こ" ? "ko" : scene.unit === "まい" ? "mai" : null;
+    if (!item || !place || !unit) return null;
+    const first = ["story-" + item, unit + "-" + total, "story-exists"];
+    if (kind === "share") {
+      if (place !== "plate" && place !== "cup") return null;
+      const counter = place === "plate" ? "mai" : "ko";
+      return [first, [place + "-label", counter + "-" + divisor, "share-same"], ["ask-share-" + place]];
+    }
+    const prompt = place === "child" ? ["ask-group-children"] :
+      place === "plate" ? ["ask-group-plate"] : [place + "-label", "ask-group-containers"];
+    return [first, [place + "-group", unit + "-" + divisor, "group-each"], prompt];
+  }
+
+  let readingContext;
+  let readingSources = [];
+  let readingGeneration = 0;
+  const audioBuffers = new Map();
+
+  function storyRecordingUrl(id) {
+    return reusedRecordings[id] || "media/warizan-narration/" + id + ".mp3";
+  }
+
+  async function loadReadingBuffer(id, context) {
+    if (!audioBuffers.has(id)) {
+      const request = fetch(storyRecordingUrl(id)).then(response => {
+        if (!response.ok) throw new Error("Missing narration");
+        return response.arrayBuffer();
+      }).then(bytes => context.decodeAudioData(bytes));
+      audioBuffers.set(id, request);
+      request.catch(() => audioBuffers.delete(id));
+    }
+    return audioBuffers.get(id);
+  }
+
+  function synthesizeQuestion(question) {
+    if (noSpeech) return;
+    const text = questionText(question).map(parts => parts.join("")).join(" ");
+    const speech = new SpeechSynthesisUtterance(text);
+    speech.lang = "ja-JP";
+    speech.rate = .9;
+    window.speechSynthesis.speak(speech);
+  }
+
+  async function readQuestion(question) {
+    stopSpeech();
+    const generation = readingGeneration;
+    const parts = storyRecordingIds(question);
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!parts || !Audio) {
+      synthesizeQuestion(question);
+      return;
+    }
+    try {
+      readingContext ||= new Audio();
+      await readingContext.resume();
+      const sentences = await Promise.all(parts.map(ids =>
+        Promise.all(ids.map(id => loadReadingBuffer(id, readingContext)))));
+      if (generation !== readingGeneration) return;
+      let time = readingContext.currentTime + .045;
+      for (const buffers of sentences) {
+        for (const buffer of buffers) {
+          const source = readingContext.createBufferSource();
+          source.buffer = buffer;
+          source.connect(readingContext.destination);
+          readingSources.push(source);
+          source.onended = () => {
+            readingSources = readingSources.filter(active => active !== source);
+          };
+          source.start(time);
+          time += buffer.duration + clauseGap;
+        }
+        time += sentenceGap - clauseGap;
+      }
+    } catch {
+      if (generation === readingGeneration) {
+        stopSpeech();
+        synthesizeQuestion(question);
+      }
+    }
+  }
+
 function stopSpeech() {
+  readingGeneration++;
+  for (const source of readingSources) source.stop();
+  readingSources = [];
   if (!noSpeech) window.speechSynthesis.cancel();
 }
 
@@ -344,15 +446,8 @@ element("hint").addEventListener("click", showHint);
 element("answer-form").addEventListener("submit", checkAnswer);
 element("next").addEventListener("click", nextQuestion);
 element("retry").addEventListener("click", () => startRound(mode));
-if (!noSpeech) {
+if (!noSpeech || window.AudioContext || window.webkitAudioContext) {
   element("read").hidden = false;
-  element("read").addEventListener("click", () => {
-    stopSpeech();
-    const text = questionText(round[index]).map(parts => parts.join("")).join(" ");
-    const speech = new SpeechSynthesisUtterance(text);
-    speech.lang = "ja-JP";
-    speech.rate = .9;
-    window.speechSynthesis.speak(speech);
-  });
+  element("read").addEventListener("click", () => readQuestion(round[index]));
 }
 startRound(mode, false);

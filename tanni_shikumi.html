@@ -106,12 +106,13 @@ return t.replace(/Q\s*(\d+)[.．]?\s*/g,"もんだい$1、")
   function recordableParts(parts) {
     const ids = [];
     let current;
-    for (const element of parts) {
+    for (const [index,element] of parts.entries()) {
       const value = key(readText(element));
       let id;
       if (element.matches(questionSelector + ',.quiz-q')) {
         current = questions.get(value);
         id = current?.id;
+
       } else if (element.matches('button')) {
         id = current?.choices.get(value);
       } else {
@@ -120,12 +121,16 @@ return t.replace(/Q\s*(\d+)[.．]?\s*/g,"もんだい$1、")
       }
       if (!id) return null;
       ids.push(id);
+      if (element.matches(questionSelector + ',.quiz-q') && parts[index+1]?.matches('button'))ids.push('unit-choose');
     }
     return ids.length ? ids : null;
   }
 
   function speakParts(parts, text) {
-    const ids = recordableParts(parts);
+    playNarration(recordableParts(parts), text);
+  }
+
+  function playNarration(ids, text) {
     stop();
     if (!ids) {
       say(text);
@@ -284,6 +289,43 @@ return t.replace(/Q\s*(\d+)[.．]?\s*/g,"もんだい$1、")
     }
     button.addEventListener('click', () => readCurrent());
     document.querySelector('header').append(button);
+    if (audioData.guide) {
+      const guide = button.cloneNode(false);
+      guide.id = 'tts-guide';
+      guide.textContent = audioData.guide.name;
+      guide.setAttribute('aria-label', audioData.guide.name);
+      guide.addEventListener('click',()=>{
+        if (mediaTracks || speech.speaking || speech.pending) {stop();return;}
+        const lines=audioData.guide.lines;
+        playNarration(lines.map(([,id])=>id),lines.map(([text])=>text).join(''));
+      });
+      button.after(guide);
+    }
+    if (audioData.explanations) {
+      const explanations = new Map(audioData.explanations.map(([question,text,id])=>[key(question),{text,id}]));
+      const feedback = document.querySelector('#quiz-fb-text,#quiz-feedback-box');
+      if (feedback) {
+        const explanation = button.cloneNode(false);
+        explanation.id = 'tts-explanation';
+        explanation.textContent = '解説を読む';
+        explanation.setAttribute('aria-label','解説を読む。もういちど おすと とまる');
+        explanation.hidden = true;
+        feedback.after(explanation);
+        function currentExplanation(){
+          const question=document.querySelector(questionSelector);
+          const detail=feedback.id==='quiz-feedback-box'?feedback.querySelector('#fb-explain'):feedback;
+          const line=question && explanations.get(key(readText(question)));
+          return line && detail && visible(feedback) && key(readText(detail)).endsWith(key(line.text)) ? line : null;
+        }
+        function updateExplanation(){explanation.hidden=!currentExplanation();}
+        new MutationObserver(updateExplanation).observe(feedback.parentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class']});
+        explanation.addEventListener('click',()=>{
+          if (mediaTracks || speech.speaking || speech.pending) {stop();return;}
+          const line=currentExplanation();
+          if(line)playNarration([line.id],line.text);
+        });
+      }
+    }
     if (separateQuiz) {
       const quizButton = button.cloneNode(true);
       quizButton.id = 'tts-quiz';
@@ -300,7 +342,7 @@ return t.replace(/Q\s*(\d+)[.．]?\s*/g,"もんだい$1、")
 "use strict";
 var APPS=JSON.parse(document.getElementById("apps").textContent);
 var narration=document.getElementById("lab-narration").textContent;
-var lessonAudio={"length":{"questions":[["Q1. 1kmは、1mが いくつ あつまった 長さかな？","length-q1",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["Q2. 校庭の 100mそうの コースが いくつ つながると 1kmになるかな？","length-q2",[["5こ","length-q2-choice-1"],["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"]]],["Q3. 大型バス（約10m）は、手を ひろげた はばが 1mの 子ども なんにんぶん かな？","length-q3",[["5にんぶん","length-q3-choice-1"],["10にんぶん","length-q3-choice-2"],["100にんぶん","length-q3-choice-3"]]],["Q4. 小学校から えきまで 1km。ふつうに あるくと だいたい どのくらい かかるかな？","length-q4",[["1ふん","length-q4-choice-1"],["12〜15ふん","length-q4-choice-2"],["1じかん","length-q4-choice-3"]]]],"events":[["りょう手を ぱっと ひろげた 長さが だいたい 1mだよ。","length-step-1"],["1mが 10こ あつまると 10m！ おおがたバス 1だいぶんの 長さだよ。","length-step-2"],["10mが 10こで 100m！ こうていの 100mそうの 長さ。手を ひろげた はばが 1mの 子どもは もう こんなに 小さいよ！","length-step-3"],["100mの こうていが 10こぶんで 1000m ＝ 1km！ 小学校から えきまで、あるくと だいたい 12〜15ふん かかるよ。","length-step-4"]]},"mm":{"questions":[["Q1. つぎの 🎲 サイコロの 1へんが 1cmなら、1mmが いくつぶん かな？","mm-q1",[["5 こぶん","length-q2-choice-1"],["10 こぶん","length-q1-choice-1"],["100 こぶん","length-q1-choice-2"]]],["Q2. つぎの ✉️ はがきの よこはば（10cm）は、1mmが いくつぶん かな？","mm-q2",[["10 こぶん","length-q1-choice-1"],["100 こぶん","length-q1-choice-2"],["1000 こぶん","length-q1-choice-3"]]],["Q3. つぎの ✏️ えんぴつ 1ぽん（17cm）は、1mmが だいたい いくつぶん かな？","mm-q3",[["17 こぶん","mm-q3-choice-1"],["170 こぶん","mm-q3-choice-2"],["1700 こぶん","mm-q3-choice-3"]]],["Q4. つぎの 🪑 よこはばが 60cmの つくえは、1mmが いくつぶん かな？","mm-q4",[["60 こぶん","mm-q4-choice-1"],["600 こぶん","mm-q4-choice-2"],["6000 こぶん","mm-q4-choice-3"]]],["Q5. さいご！ 📏 1mものさし（1m）は、1mmが いくつぶん あつまっているかな？","mm-q5",[["100 こぶん","length-q1-choice-2"],["500 こぶん","mm-q5-choice-2"],["1000 こぶん","length-q1-choice-3"]]]],"events":[["⭕ せいかい！ サイコロ（1cm）は 1mmが 10こぶんだよ！","mm-q1-ok"],["⭕ せいかい！ はがきの よこ（10cm）は 1mmが 100こぶんだよ！","mm-q2-ok"],["⭕ せいかい！ えんぴつ 1ぽん（17cm）は 1mmが だいたい 170こぶん！","mm-q3-ok"],["❌ おしい！ 1cm＝10mm だから、17cmは 1mmが 170こぶんだよ！","mm-q3-retry"],["⭕ せいかい！ つくえの よこ（60cm）は 1mmが 600こぶんだよ！","mm-q4-ok"],["⭕ せいかい！ 1mは 1mmが 1000こぶん！ 1mmが 1000こ あつまると 1mになるよ！","mm-q5-ok"],["❌ おしい！ 1mは 1mmが 1000こ あつまった 長さだよ！","mm-q5-retry"],["えんぴつの しんの さきが 1mm！ 定規の 0〜1mm に ピタッと あっているね。","mm-step-1"],["1mmが 10こぶんで サイコロ 1こ（10mm ＝ 1cm）！ となりどうし くらべてみよう。","mm-step-2"],["あたらしい えんぴつ 1ぽんは だいたい 170mm（17cm）！ 1mmが 170こぶんだよ。","mm-step-4"],["がっこうの つくえの よこはばは 600mm（60cm）！ 1mmが 600こも ならぶよ。","mm-step-5"],["1mは 1mmが 1000こ あつまった 長さ！『m（ミリ）』は 1000こ あつまると もとの大きさになるよ！","mm-step-6"]]},"volume":{"questions":[["Q1. 目ぐすり 1本（10mL）には、1mL（スポイト 1すい）が いくつぶん 入っている？","volume-q1",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["Q2. えいようドリンク 1本（100mL）は 1dLます と おなじかさ。1mL が いくつぶん？","volume-q2",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["Q3. 1Lぎゅうにゅうパックを まんたんにするには、えいようドリンク（100mL）が 何本ぶん いる？","volume-q3",[["10本","volume-q3-choice-1"],["100本","volume-q3-choice-2"],["1000本","volume-q3-choice-3"]]],["Q4. 1Lは、1mLの水キューブが ぜんぶで いくつ あつまった かさ？","volume-q4",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]]],"events":[["⭕ せいかい！ 目ぐすり 1本（10mL）は、1mL が 10こぶんだよ！","volume-q1-ok"],["⭕ せいかい！ 100mL（1dL）は、1mL が 100こぶんだよ！","volume-q2-ok"],["⭕ せいかい！ 100mL が 10本ぶんで 1000mL ＝ 1L に なるよ！","volume-q3-ok"],["⭕ せいかい！ 1mL が 1000こ あつまると 1L！ m（ミリ）の ひみつ ばっちりだね！","volume-q4-ok"],["❌ おしい！ 1mL が 1000こ あつまると 1L に なるよ。","volume-q4-retry"]]},"weight":{"questions":[["Q1. 1kgの おもりと つりあうには、1円玉（1g）は 何まい ひつよう？","weight-q1",[["10まい","weight-q1-choice-1"],["100まい","weight-q1-choice-2"],["1000まい","weight-q1-choice-3"]]],["Q2. 100gの かたまりは、いくつ あつまると 1kgに なる？","weight-q2",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["Q3. キロ（k）は、もとの単位が いくつ あつまった 大きさ？","weight-q3",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]]],"events":[["⭕ せいかい！ 1gが 1000こ あつまると 1kg（1000g）になるよ！","weight-q1-ok"],["❌ おしい！ てんびんで 1000g をためしてみよう。","weight-q1-retry"],["⭕ せいかい！ 100gが 10こで 1000g（1kg）！ゲージも10マスだね！","weight-q2-ok"],["❌ おしい！ 上の100gゲージが 何マスあるか 数えてみよう。","weight-q2-retry"],["⭕ せいかい！ キロ（k）は「1000こ あつまった 大きさ」の しるしだよ！","weight-q3-ok"]]},"summary":{"questions":[["1mが 1000こ あつまった 長さを、なんと かくかな？","summary-q1",[["1km","summary-q1-choice-1"],["1cm","summary-q1-choice-2"],["1mm","summary-q1-choice-3"]]],["1kgの おもりと 天びんで ちょうど つりあうには、1円玉（1g）が 何こ いるかな？","summary-q2",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["太さが 1mmの しんを すきまなく 1000本 ならべると、どの 長さと おなじに なるかな？","summary-q3",[["1cm","summary-q1-choice-2"],["10cm","summary-q3-choice-2"],["1m","summary-q3-choice-3"]]],["1Lの ぎゅうにゅうパックの なかには、1mLの 水キューブが 何こ 入るかな？","summary-q4",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["校庭の 100m走トラックが 10こ ならぶと、ちょうど どれくらいの 長さに なるかな？","summary-q5",[["10m","summary-q5-choice-1"],["1km","summary-q1-choice-1"],["10km","summary-q5-choice-3"]]],["1へんが 1cmの サイコロが 何こ ならぶと、1mものさしと おなじ 長さに なるかな？","summary-q7",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["「k（キロ）」と「m（ミリ）」、どちらの 単位でも かぎに なる 大切な 数は いくつかな？","summary-q8",[["10","summary-q8-choice-1"],["100","summary-q8-choice-2"],["1000","summary-q8-choice-3"]]],["水 1L（1000mL）の 重さは、だいたい どれくらいかな？","summary-q9",[["10g","summary-q9-choice-1"],["100g","summary-q9-choice-2"],["1kg","summary-q9-choice-3"]]],["3kg は、1g が 何こ あつまった 重さかな？","summary-q10",[["30こ","summary-q10-choice-1"],["300こ","summary-q10-choice-2"],["3000こ","summary-q10-choice-3"]]]],"events":[]}};
+var lessonAudio={"length":{"questions":[["Q1. 1kmは、1mが いくつ あつまった 長さかな？","length-q1",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["Q2. 校庭の 100mそうの コースが いくつ つながると 1kmになるかな？","length-q2",[["5こ","length-q2-choice-1"],["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"]]],["Q3. 大型バス（約10m）は、手を ひろげた はばが 1mの 子ども なんにんぶん かな？","length-q3",[["5にんぶん","length-q3-choice-1"],["10にんぶん","length-q3-choice-2"],["100にんぶん","length-q3-choice-3"]]],["Q4. 小学校から えきまで 1km。ふつうに あるくと だいたい どのくらい かかるかな？","length-q4",[["1ふん","length-q4-choice-1"],["12〜15ふん","length-q4-choice-2"],["1じかん","length-q4-choice-3"]]]],"events":[["りょう手を ぱっと ひろげた 長さが だいたい 1mだよ。","length-step-1"],["1mが 10こ あつまると 10m！ おおがたバス 1だいぶんの 長さだよ。","length-step-2"],["10mが 10こで 100m！ こうていの 100mそうの 長さ。手を ひろげた はばが 1mの 子どもは もう こんなに 小さいよ！","length-step-3"],["100mの こうていが 10こぶんで 1000m ＝ 1km！ 小学校から えきまで、あるくと だいたい 12〜15ふん かかるよ。","length-step-4"]],"explanations":[["Q1. 1kmは、1mが いくつ あつまった 長さかな？","「k（キロ）」は 1000こ あつまった 大きさの しるし！ 1mが 1000こで 1kmになるよ。","length-q1-why"],["Q2. 校庭の 100mそうの コースが いくつ つながると 1kmになるかな？","100mが 10こ あつまると 1000m ＝ 1km！ 下の 1kmバーも 10ブロック ならんでいるね。","length-q2-why"],["Q4. 小学校から えきまで 1km。ふつうに あるくと だいたい どのくらい かかるかな？","1kmは 子どもが ふつうに あるくと だいたい 12〜15ふん かかる ながさだよ！","length-q4-why"]],"guide":{"name":"長さの比べ方を聞く","lines":[["まず1メートル。それから10メートル、100メートルと、大きさを比べよう。","length-compare"]]}},"mm":{"questions":[["Q1. つぎの 🎲 サイコロの 1へんが 1cmなら、1mmが いくつぶん かな？","mm-q1",[["5 こぶん","length-q2-choice-1"],["10 こぶん","length-q1-choice-1"],["100 こぶん","length-q1-choice-2"]]],["Q2. つぎの ✉️ はがきの よこはば（10cm）は、1mmが いくつぶん かな？","mm-q2",[["10 こぶん","length-q1-choice-1"],["100 こぶん","length-q1-choice-2"],["1000 こぶん","length-q1-choice-3"]]],["Q3. つぎの ✏️ えんぴつ 1ぽん（17cm）は、1mmが だいたい いくつぶん かな？","mm-q3",[["17 こぶん","mm-q3-choice-1"],["170 こぶん","mm-q3-choice-2"],["1700 こぶん","mm-q3-choice-3"]]],["Q4. つぎの 🪑 よこはばが 60cmの つくえは、1mmが いくつぶん かな？","mm-q4",[["60 こぶん","mm-q4-choice-1"],["600 こぶん","mm-q4-choice-2"],["6000 こぶん","mm-q4-choice-3"]]],["Q5. さいご！ 📏 1mものさし（1m）は、1mmが いくつぶん あつまっているかな？","mm-q5",[["100 こぶん","length-q1-choice-2"],["500 こぶん","mm-q5-choice-2"],["1000 こぶん","length-q1-choice-3"]]]],"events":[["⭕ せいかい！ サイコロ（1cm）は 1mmが 10こぶんだよ！","mm-q1-ok"],["⭕ せいかい！ はがきの よこ（10cm）は 1mmが 100こぶんだよ！","mm-q2-ok"],["⭕ せいかい！ えんぴつ 1ぽん（17cm）は 1mmが だいたい 170こぶん！","mm-q3-ok"],["❌ おしい！ 1cm＝10mm だから、17cmは 1mmが 170こぶんだよ！","mm-q3-retry"],["⭕ せいかい！ つくえの よこ（60cm）は 1mmが 600こぶんだよ！","mm-q4-ok"],["⭕ せいかい！ 1mは 1mmが 1000こぶん！ 1mmが 1000こ あつまると 1mになるよ！","mm-q5-ok"],["❌ おしい！ 1mは 1mmが 1000こ あつまった 長さだよ！","mm-q5-retry"],["えんぴつの しんの さきが 1mm！ 定規の 0〜1mm に ピタッと あっているね。","mm-step-1"],["1mmが 10こぶんで サイコロ 1こ（10mm ＝ 1cm）！ となりどうし くらべてみよう。","mm-step-2"],["あたらしい えんぴつ 1ぽんは だいたい 170mm（17cm）！ 1mmが 170こぶんだよ。","mm-step-4"],["がっこうの つくえの よこはばは 600mm（60cm）！ 1mmが 600こも ならぶよ。","mm-step-5"],["1mは 1mmが 1000こ あつまった 長さ！『m（ミリ）』は 1000こ あつまると もとの大きさになるよ！","mm-step-6"]]},"volume":{"questions":[["Q1. 目ぐすり 1本（10mL）には、1mL（スポイト 1すい）が いくつぶん 入っている？","volume-q1",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["Q2. えいようドリンク 1本（100mL）は 1dLます と おなじかさ。1mL が いくつぶん？","volume-q2",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["Q3. 1Lぎゅうにゅうパックを まんたんにするには、えいようドリンク（100mL）が 何本ぶん いる？","volume-q3",[["10本","volume-q3-choice-1"],["100本","volume-q3-choice-2"],["1000本","volume-q3-choice-3"]]],["Q4. 1Lは、1mLの水キューブが ぜんぶで いくつ あつまった かさ？","volume-q4",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]]],"events":[["⭕ せいかい！ 目ぐすり 1本（10mL）は、1mL が 10こぶんだよ！","volume-q1-ok"],["⭕ せいかい！ 100mL（1dL）は、1mL が 100こぶんだよ！","volume-q2-ok"],["⭕ せいかい！ 100mL が 10本ぶんで 1000mL ＝ 1L に なるよ！","volume-q3-ok"],["⭕ せいかい！ 1mL が 1000こ あつまると 1L！ m（ミリ）の ひみつ ばっちりだね！","volume-q4-ok"],["❌ おしい！ 1mL が 1000こ あつまると 1L に なるよ。","volume-q4-retry"]],"guide":{"name":"かさの測り方を聞く","lines":[["1ミリリットルずつ入れて、かさがどれだけ増えるか見よう。","volume-base"],["目薬の小さな容器は、およそ10ミリリットル。1ミリリットルが10こぶんだね。","volume-step-10"],["牛乳パックの1リットルは、1000ミリリットル。1デシリットルを10杯集めたかさだよ。","volume-step-1000"],["水の高さだけでなく、目盛りが示しているかさを見よう。","volume-watch"]]}},"weight":{"questions":[["Q1. 1kgの おもりと つりあうには、1円玉（1g）は 何まい ひつよう？","weight-q1",[["10まい","weight-q1-choice-1"],["100まい","weight-q1-choice-2"],["1000まい","weight-q1-choice-3"]]],["Q2. 100gの かたまりは、いくつ あつまると 1kgに なる？","weight-q2",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["Q3. キロ（k）は、もとの単位が いくつ あつまった 大きさ？","weight-q3",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]]],"events":[["⭕ せいかい！ 1gが 1000こ あつまると 1kg（1000g）になるよ！","weight-q1-ok"],["❌ おしい！ てんびんで 1000g をためしてみよう。","weight-q1-retry"],["⭕ せいかい！ 100gが 10こで 1000g（1kg）！ゲージも10マスだね！","weight-q2-ok"],["❌ おしい！ 上の100gゲージが 何マスあるか 数えてみよう。","weight-q2-retry"],["⭕ せいかい！ キロ（k）は「1000こ あつまった 大きさ」の しるしだよ！","weight-q3-ok"],["1円玉 1まいは 1g。かるすぎて てんびんは ほとんど 動かないね！","weight-one"],["ピタッと つりあった！ 1kgの おもりと つりあうには、1gが 1000こも ひつようなんだね！","weight-perfect"],["1000gを こえて 右が おもくなっちゃった！ -100g で もどしてみよう。","weight-over"]],"guide":{"name":"てんびんの見方を聞く","lines":[["左のお皿に1キログラムのおもりがあります。右に1グラムの一円玉をのせて、つり合わせよう。","weight-setup"],["右のお皿が軽いときは、左のお皿が下がるよ。","weight-left"],["1マスは100グラム。10マス全部で1000グラムになるよ。","weight-gauge"],["1000グラムに近づくと、両方のお皿の高さが近づいていくよ。","weight-approach"]]}},"summary":{"questions":[["1mが 1000こ あつまった 長さを、なんと かくかな？","summary-q1",[["1km","summary-q1-choice-1"],["1cm","summary-q1-choice-2"],["1mm","summary-q1-choice-3"]]],["1kgの おもりと 天びんで ちょうど つりあうには、1円玉（1g）が 何こ いるかな？","summary-q2",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["太さが 1mmの しんを すきまなく 1000本 ならべると、どの 長さと おなじに なるかな？","summary-q3",[["1cm","summary-q1-choice-2"],["10cm","summary-q3-choice-2"],["1m","summary-q3-choice-3"]]],["1Lの ぎゅうにゅうパックの なかには、1mLの 水キューブが 何こ 入るかな？","summary-q4",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["校庭の 100m走トラックが 10こ ならぶと、ちょうど どれくらいの 長さに なるかな？","summary-q5",[["10m","summary-q5-choice-1"],["1km","summary-q1-choice-1"],["10km","summary-q5-choice-3"]]],["1へんが 1cmの サイコロが 何こ ならぶと、1mものさしと おなじ 長さに なるかな？","summary-q7",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["「k（キロ）」と「m（ミリ）」、どちらの 単位でも かぎに なる 大切な 数は いくつかな？","summary-q8",[["10","summary-q8-choice-1"],["100","summary-q8-choice-2"],["1000","summary-q8-choice-3"]]],["水 1L（1000mL）の 重さは、だいたい どれくらいかな？","summary-q9",[["10g","summary-q9-choice-1"],["100g","summary-q9-choice-2"],["1kg","summary-q9-choice-3"]]],["3kg は、1g が 何こ あつまった 重さかな？","summary-q10",[["30こ","summary-q10-choice-1"],["300こ","summary-q10-choice-2"],["3000こ","summary-q10-choice-3"]]]],"events":[],"explanations":[["1mが 1000こ あつまった 長さを、なんと かくかな？","「k（キロ）」は 1000こ あつまった 大きさの しるし！ 1m が 1000こで 1km になるよ。","summary-q1-why"],["1kgの おもりと 天びんで ちょうど つりあうには、1円玉（1g）が 何こ いるかな？","1kg ＝ 1000g！ 1円玉（1g）が 1000こ あつまって やっと 1kg と つりあうよ。","summary-q2-why"],["太さが 1mmの しんを すきまなく 1000本 ならべると、どの 長さと おなじに なるかな？","1mm が 1000こ あつまると 1mものさし（1m）と おなじ 長さに なるよ！","summary-q3-why"],["1Lの ぎゅうにゅうパックの なかには、1mLの 水キューブが 何こ 入るかな？","1L ＝ 1000mL！ 1mLの 水キューブが 1000こ 入ると 1Lパックが まんたんに なるよ。","summary-q4-why"],["校庭の 100m走トラックが 10こ ならぶと、ちょうど どれくらいの 長さに なるかな？","100m が 10こで 1000m！ 1000m は ちょうど 1km だよ。","summary-q5-why"],["えいようドリンク 1本（100mL ＝ 1dL）を 何本 あつめると、1Lパックと おなじ かさに なるかな？","100mL が 10本で 1000mL ＝ 1L！ 1dL が 10ぱいで 1L とも おなじだね。","summary-q6-why"],["1へんが 1cmの サイコロが 何こ ならぶと、1mものさしと おなじ 長さに なるかな？","「c（センチ）」は 100こ あつまると もとの 大きさ！ 1cm が 100こで 1m になるよ。","summary-q7-why"],["「k（キロ）」と「m（ミリ）」、どちらの 単位でも かぎに なる 大切な 数は いくつかな？","k（キロ）も m（ミリ）も、かぎに なる 数は どっちも 1000 だよ！","summary-q8-why"],["水 1L（1000mL）の 重さは、だいたい どれくらいかな？","水 1L（1000mL）の 重さは だいたい 1kg（1000g）！ たいせつな つながりだね。","summary-q9-why"],["3kg は、1g が 何こ あつまった 重さかな？","1kg が 1000g だから、3kg は 1000g が 3つぶんで 3000g（3000こ）だよ！","summary-q10-why"]]}};
 var lessonAudioBase=new URL("media/tanni-lessons/",location.href).href;
 var NAMES={length:"長さ 1mから1km",weight:"重さ 1gから1kg",mm:"長さ 1mmから1m",volume:"かさ 1mLから1L",summary:"まとめとクイズ"};
 var ORDER=["length","weight","mm","volume","summary"];
