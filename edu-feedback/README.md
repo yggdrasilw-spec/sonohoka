@@ -77,3 +77,23 @@ App Checkは強制していません。Firestore LiteとFirebase Auth、学校�
 `powershell -ExecutionPolicy Bypass -File scripts/install-skills.ps1 -WhatIf` で配置先を確認し、`-WhatIf` を外して登録します。Windowsの `~/.agents/skills` と有効な `$CODEX_HOME/AGENTS.md` または override を使用します。既存の異なるスキルは手動確認の対象です。WSL、別PC、クラウドではユーザー領域を別に登録し、リポジトリ側指示も使います。
 
 各フェーズ、教材別の検証と未完了項目は [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) と台帳を参照してください。
+
+## 管理画面を使わず Firestore を読む（任意の REST CLI）
+
+この CLI は専用プロジェクト `edu-feedback-yggdrasil` の既定 DB のみを対象とします。初回だけ、利用する信頼済み端末で本人が Google Cloud CLI を使ってログインします。Firebase 管理画面へのログインとは別で、Google Cloud IAM の Firestore 権限が必要です。Firebase の `adminUsers` 登録だけでは代用できません。クォータも専用プロジェクトに固定されるので、同プロジェクトの `serviceusage.services.use` が必要です。認証情報が端末に安全に残り、権限が有効な間は毎回のブラウザー操作は不要です。
+
+```powershell
+gcloud auth application-default login
+python -m pip install "google-auth[requests]"
+python edu-feedback/scripts/feedback-rest.py                         # 173〜187の登録状況（読み取りのみ）
+python edu-feedback/scripts/feedback-rest.py list --limit 10         # 日時・ID・教材等だけ（本文/UIDなし）
+python edu-feedback/scripts/feedback-rest.py register edu-app-186    # この1件を事前確認、書き込みなし
+```
+
+- 生の本文は、本人だけが見られるローカルの対話端末で `show <投稿UUID> --private-terminal` を指定した場合に限り表示します。録画、採取ログ、ターミナルの履歴共有、AIや共有コンソールへの出力には使わないでください。ファイル保存・出力のリダイレクトには対応しません。
+- 実際の新規登録には対象を1件ずつ指定し、確認後に `register edu-app-186 --apply` を実行します。既定は受付停止です。受付開始まで確認済みなら、**新規作成時だけ** `--enable-submissions` を追加します。登録先は台帳の確認済み教材173〜187のみです。同じIDの既存値は更新しません。既存IDの受付変更、全体設定、投稿の更新・削除は行いません。
+- Google OAuth による REST は Firebase Security Rules ではなく IAM を使います。閲覧は IAM の閲覧権限だけで行い、作成は当該端末の実行者に既に認められた権限でのみ行ってください。IAM の追加付与や、既存の請求設定・ルールの変更はこの手順に含みません。
+- ADC は実行ユーザーのローカル設定に保存されます。鍵・トークンを作業ツリーへ移したり、GitHub・チャットに貼ったりしないでください。共有・一時クラウド環境では永続性と安全性を確認するまでログインしないでください。不要になったら同じ端末で `gcloud auth application-default revoke` を実行できます。
+- 全体受付は既存の管理手順で確認します。投稿の本番試験は行いません。テストは `python -m unittest discover -s edu-feedback/tests -p test_feedback_rest.py` で、偽の API 応答だけを使用します。
+
+参照: [Cloud Firestore REST API](https://firebase.google.com/docs/firestore/use-rest-api)、[認証情報（ADC）の設定](https://docs.cloud.google.com/docs/authentication/provide-credentials-adc)、[Firestore IAM](https://firebase.google.com/docs/firestore/security/iam)。
