@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const at=__dirname;
-const sources=['engine.js','data.js','ui.js'].map(f=>fs.readFileSync(at+'/'+f,'utf8'));
+const sources=['engine.js','data.js','../js/hyakunin-pronunciation.js','ui.js'].map(f=>fs.readFileSync(at+'/'+f,'utf8'));
 function harness({onSpeech,voiceList}={}){
  let time=0,id=0,cancelCount=0;const pending=new Map(), spoken=[], delays=[], elements=new Map();
  const voice={lang:'ja-JP',localService:true};
@@ -21,7 +21,7 @@ function harness({onSpeech,voiceList}={}){
  };
  const context=vm.createContext({window:{SpeechSynthesisUtterance:function(){}},SpeechSynthesisUtterance:function U(text){this.text=text},document:{getElementById(k){if(!elements.has(k))elements.set(k,{textContent:'',hidden:true});return elements.get(k)}},performance:{now:()=>time},setTimeout:timer,clearTimeout:i=>pending.delete(i)});
  context.window.speechSynthesis=synth;
- vm.runInContext(sources[0]+'\n'+sources[1]+'\n'+sources[2].slice(0,sources[2].indexOf("  ['rhythmStyle'"))+`
+ vm.runInContext(sources.slice(0,3).join('\n')+'\n'+sources[3].slice(0,sources[3].indexOf("  ['rhythmStyle'"))+`
    render=()=>{};
    globalThis.api={
      begin(options,blank=false){token++;voice=getVoice();sound=true;voiceInterrupted=false;rhythm=K.timing(options);g={phase:'reading',turn:{prefix:blank?'':'なに',blank}};return token},
@@ -31,6 +31,8 @@ function harness({onSpeech,voiceList}={}){
      peekAt(phase,practice,canPeek=true){canTouch=phase==='reading';g={phase,practice,turn:{canPeek}};return mayPeek()},
      get cancelCount(){return 0},
      verse:POEMS.find(p=>p.id===44),
+     poems:POEMS,
+     readings:HYAKUNIN_PRONUNCIATION,
      opening:OPEN
    };
  })();`,context);
@@ -40,15 +42,15 @@ test('utterance order and cadence: contest, practice repeat, off-color blank, an
  const h=harness(), {api}=h; let starts=0;
  const inc=()=>starts++;
  assert.equal(await api.say(api.verse,api.begin({}),inc),true);
- assert.deepEqual(h.spoken,[api.verse.uVoice,api.verse.lVoice]);
+ assert.deepEqual(h.spoken,['オーコトノ タエテシナクバ ナカナカニ','ヒトオモミオモ ウラミザラマシ']);
  assert.deepEqual(h.delays,[7000]);assert.equal(starts,1);
  h.spoken.length=0;h.delays.length=0;
  assert.equal(await api.say(api.verse,api.begin({practice:true,style:'five',repeatLower:true},true),inc),true);
- assert.deepEqual(h.spoken,[api.verse.uVoice,api.verse.lVoice,api.verse.lVoice]);
+ assert.deepEqual(h.spoken,['オーコトノ タエテシナクバ ナカナカニ','ヒトオモミオモ ウラミザラマシ','ヒトオモミオモ ウラミザラマシ']);
  assert.deepEqual(h.delays,[420,6580]);
  h.spoken.length=0;
  assert.equal(await api.say(api.opening,api.begin({practice:true,style:'five',repeatLower:true}),inc,true),true);
- assert.deepEqual(h.spoken,[api.opening.uVoice,api.opening.lVoice]);assert.equal(starts,2);
+ assert.deepEqual(h.spoken,['ナニワズニ、サクヤコノハナ、フユゴモリ','イマワハルベト、サクヤコノハナ']);assert.equal(starts,2);
 });
 test('utterance error or watchdog stops the verse; leaving an old verse cannot restart it',async()=>{
  const failed=harness({onSpeech:u=>u.onerror()});
@@ -89,4 +91,31 @@ test('tournament opening and unresolved read cannot reveal cards; practice and d
  for(const phase of ['memory','dispute'])assert.equal(api.peekAt(phase,false),true);
  assert.equal(api.peekAt('reading',true),true);
  assert.equal(api.peekAt('reading',true,false),false);
+});
+
+test('all 100 matches send both canonical halves and the published bundle embeds the same source', async()=>{
+ const h=harness(), {api}=h;
+ const ids=api.poems.map(p=>p.id);
+ assert.equal(ids.length,100);
+ assert.equal(new Set(ids).size,100);
+ assert.equal(Object.keys(api.readings).length,100);
+ for(const poem of api.poems){
+  const [upper,lower]=api.readings[poem.id];
+  assert.match(upper,/^[ァ-ヴー]+ [ァ-ヴー]+ [ァ-ヴー]+$/u);
+  assert.match(lower,/^[ァ-ヴー]+ [ァ-ヴー]+$/u);
+  h.spoken.length=0;
+  assert.equal(await api.say(poem,api.begin({}),()=>{}),true);
+  assert.deepEqual(h.spoken,[upper,lower],String(poem.id));
+ }
+ assert.ok(fs.readFileSync(at+'/index.html','utf8').includes(sources[2]));
+ assert.equal(api.readings[9][0],'ハナノイロワ ウツリニケリナ イタズラニ');
+ assert.equal(api.readings[16][1],'マツトシキカバ イマカエリコン');
+ assert.match(api.readings[17][1],/^カラクレナイニ /u);
+ assert.match(api.readings[20][0],/ イマハタオナジ /u);
+ assert.match(api.readings[41][0],/ ワガナワマダキ /u);
+ assert.match(api.readings[45][0],/^アワレトモ /u);
+ assert.match(api.readings[49][0],/ エジノタクヒノ ヨルワモエ$/u);
+ assert.match(api.readings[53][0],/ ヒトリヌルヨノ /u);
+ assert.match(api.readings[69][1],/^タツタノカワノ /u);
+ assert.match(api.readings[83][0],/ オモイイル$/u);
 });

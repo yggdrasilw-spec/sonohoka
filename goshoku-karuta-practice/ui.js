@@ -6,9 +6,8 @@
     // 『古今和歌集』仮名序。小倉の百首には含まれない。
     previewUpper:'難波津に 咲くやこの花 冬ごもり',
     previewLower:'今は春べと 咲くやこの花',
-    uVoice:'なにわづに、さくやこのはな、ふゆごもり',
-    lVoice:'いまははるべと、さくやこのはな',
   };
+  const OPENING_SPEECH = ['ナニワズニ、サクヤコノハナ、フユゴモリ', 'イマワハルベト、サクヤコノハナ'];
   const names = {blue:'青', yellow:'黄', green:'緑', pink:'桃', orange:'橙'};
   const roster = {
     easy:{id:'koharu',name:'こはる',tag:'ゆっくり',motto:'じっくり聞いてから取るよ。',start:'一緒に、よく聞いてみよう。',won:'最後までよく聞けたよ。',lost:'もう一度、一緒にやってみよう。',bg:'#f5d8b5',hair:'#503329',shirt:'#af5e42',cut:'M14 37Q7 13 32 9q24 0 21 31l-7 7-4-24Q28 35 20 24l-1 23Z'},
@@ -557,7 +556,7 @@
     if(epoch!==token)return;
     if(!ok){interruptVoice();return;}
     if(rhythm.style==='classical'){
-      if(sound){if(!(await readPart(OPEN.lVoice,epoch))&&epoch===token){interruptVoice();return;}}
+      if(sound){if(!(await readPart(OPENING_SPEECH[1],epoch))&&epoch===token){interruptVoice();return;}}
       else {showRead(OPEN.previewLower);await wait(1600);}
       await wait(rhythm.readyMs);
     }else await wait(420);
@@ -582,7 +581,7 @@
       if(!isOpening){canTouch=true;turnStarted=start;render();}
     };
     const once=()=>{if(!seen && epoch===token){seen=true;onPrefix();}};
-    const upper=poem.uVoice||poem.upper, lower=poem.lVoice||poem.lower;
+    const [upper, lower] = isOpening ? OPENING_SPEECH : HYAKUNIN_PRONUNCIATION[poem.id];
     const prefix=normalizeLength(g.turn?.prefix||'');
     if(sound){
       const ok=await readPart(upper,epoch,n=>{if(!isOpening&&prefix>0&&n>=prefix){openTouches();once();}},openTouches);

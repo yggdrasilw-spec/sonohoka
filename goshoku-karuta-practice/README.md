@@ -7,7 +7,9 @@
 - 札のきろく：覚えた印は自己申告。大会モードの音だけで取れた回数と最速（発声開始からの経過時間）を、このブラウザのストレージだけに保存します。試合の勝率推定や外部送信はしません。実音声は端末にインストールされた日本語音声によります。和歌は端末音声、CPUの取札時の短い掛け声と効果音は同梱MP3です。音声一覧が空の場合だけ端末の読み込みを最大1.2秒待ちます。端末内の日本語音声がない場合、文字読みは練習対戦のみ利用できます。CPUの掛け声は、次の上の句と重ならないように短く区切って再生します。
 - CPU：こはる・あおい・はやて。反応の速さ、見逃しや取り違え、反応しやすい出だしが異なります。試合の途中で勝敗を操作することはしません。
 
-[協会の競技ルール](https://goshoku.org/rule/)を参照。途中の空札は[TOSSの指導手引き](https://file001.shop-pro.jp/PA01514/654/common/pdf/toskyozai_uw_goshokuhyakuninisshu_1100000-12-13.pdf#page=4)を参考にした独立した練習設定です。色の割り当ては同手引きの一覧と公表一覧を照合、和歌・読みのかなは既存の百人一首レコーダーから再利用しました。協会や出版社の認定を意味せず、公式の商品画像・ロゴ・音源は使っていません。
+[協会の競技ルール](https://goshoku.org/rule/)を参照。途中の空札は[TOSSの指導手引き](https://file001.shop-pro.jp/PA01514/654/common/pdf/toskyozai_uw_goshokuhyakuninisshu_1100000-12-13.pdf#page=4)を参考にした独立した練習設定です。色の割り当ては同手引きの一覧と公表一覧を照合、札・決まり字に使う和歌とかなは既存の百人一首レコーダーを基にしています。協会や出版社の認定を意味せず、公式の商品画像・ロゴ・音源は使っていません。
+
+読み上げ専用のカタカナはフラッシュカードと共通の `../js/hyakunin-pronunciation.js` に、歌番号ごとに上の句・下の句を収録しています。[近江神宮の歌一覧](https://oumijingu.org/pages/130/)、[文化庁の対照表](https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kijun/naikaku/gendaikana/huhyo_i.html)、[公認読手経験者による読みの一覧](https://www.bunkanet.jp/manabi/hyakunin-isshu-karuta/)と照合しました。端末音声には発音用のワ・エ・オや長音を渡します。声の節回しや間は端末の音声に依存します。対戦の配布版にはこのファイルを同梱し、フラッシュカードは同じファイルを読み込みます。
 
 ビルド: `node bundle.cjs`。ルール・記録・音声テスト: `node --test engine.test.cjs speech.test.cjs capture.test.cjs`。ブラウザ操作テスト: `node --test ui.test.cjs layout.test.cjs touch.test.cjs mid-read.test.cjs rps.test.cjs`（PlaywrightとChromiumが必要）。
 

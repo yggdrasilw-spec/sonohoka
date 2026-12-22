@@ -87,10 +87,13 @@
    }
    return n;
  }
+ function speechCue(p){
+   return HYAKUNIN_PRONUNCIATION[p.id][0].replaceAll(' ','').slice(0,kimari[p.id].length);
+ }
  function study(){
    hush();
    const p=cards[i]; if(!p)return startPicker();
-   const hint=group(button('決まり字を聞く',()=>speak(kimari[p.id],status)));
+   const hint=group(button('決まり字を聞く',()=>speak(speechCue(p),status)));
    const explanation=line('同じ色の20枚の中で、どの札か分かる最初の音です。','note');
    let show=false;const upper=line(p.upper,'learn-quote'),low=line('','learn-quote');low.hidden=true;
    const status=line('','learn-status');status.setAttribute('aria-live','polite');
@@ -98,8 +101,8 @@
      show=!show; low.hidden=!show;low.textContent=show?p.lower:'';
      flip.textContent=show?'下の句をかくす':'下の句を見る';
    },true);
-   const t=button('上の句を聞く',()=>speak(p.uVoice,status));
-   const lowerAudio=button('下の句を聞く',()=>{if(!show)flip.click();speak(p.lVoice,status);});
+   const t=button('上の句を聞く',()=>speak(HYAKUNIN_PRONUNCIATION[p.id][0],status));
+   const lowerAudio=button('下の句を聞く',()=>{if(!show)flip.click();speak(HYAKUNIN_PRONUNCIATION[p.id][1],status);});
    const back=button('前の札',()=>{i--;study();});back.disabled=i===0;
    const next=button(i+1===cards.length?'確かめる練習へ':'次の札',()=>{if(++i>=cards.length){i=0;quiz();}else study();});
    render(line('まず札を見ておぼえる　'+(i+1)+' / '+cards.length,'learn-count'),upper,
@@ -117,10 +120,10 @@
    hush();
    const p=cards[i];if(!p){finish();return;}
    const status=line('','learn-status');status.setAttribute('role','status');
-   const short=kimariDrill(), cue=short?kimari[p.id]:p.uVoice;
+   const short=kimariDrill(), cue=kimari[p.id];
    const upper=line(short?'決まり字だけで、札を見つけよう。':'音を聞くか、上の句を見て考えよう。','learn-quote');
    const view=button(short?'決まり字を見る':'上の句を見る',()=>{upper.textContent=short?cue:p.upper;});
-   const voice=button(short?'決まり字を聞く':'上の句を聞く',()=>speak(cue,status),true);
+   const voice=button(short?'決まり字を聞く':'上の句を聞く',()=>speak(short?speechCue(p):HYAKUNIN_PRONUNCIATION[p.id][0],status),true);
    const reveal=line('','note');reveal.hidden=true;
    const ans=el('div','','learn-answers');
    const art=el('div','','learn-art');art.setAttribute('aria-hidden','true');

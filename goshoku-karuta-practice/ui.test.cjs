@@ -146,3 +146,66 @@ test('Chromium: all six offline Neural2 cues are present and decode as distinct 
  },audio.clips);
  assert.ok(metrics.every(x=>x.duration>.25&&x.duration<.48&&x.channels===1&&x.peak>.25&&x.peak<.99),JSON.stringify(metrics));
 });
+
+test('Chromium: study and all flashcard display modes pass pronunciation kana to speech synthesis', async t=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM,headless:true,args:['--no-sandbox']});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ await page.addInitScript(()=>{
+  window.spoken=[];
+  const voice={lang:'ja-JP',localService:true};
+  Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class {constructor(text){this.text=text;}}});
+  Object.defineProperty(window,'speechSynthesis',{value:{getVoices:()=>[voice],cancel(){},speak(u){
+   window.spoken.push(u.text);
+   u.onend?.();
+  }}});
+ });
+ const utterances=()=>page.evaluate(()=>window.spoken);
+ await page.goto(pathToFileURL(resolve(__dirname,'index.html')).href);
+ await page.locator('input[name=color][value=green]').check();
+ await page.locator('#learnOpen').click();
+ await page.locator('#learnPanel select').first().selectOption('kimari');
+ await page.getByRole('button',{name:'始める',exact:true}).click();
+ await page.getByRole('button',{name:'次の札',exact:true}).click();
+ await page.getByRole('button',{name:'決まり字を聞く',exact:true}).click();
+ await page.getByRole('button',{name:'上の句を聞く',exact:true}).click();
+ await page.getByRole('button',{name:'下の句を聞く',exact:true}).click();
+ assert.deepEqual(await utterances(),['ハ','ハナノイロワ ウツリニケリナ イタズラニ','ワガミヨニフル ナガメセシマニ']);
+ assert.equal(await page.locator('.learn-kimari').textContent(),'は');
+ assert.match(await page.locator('#learnPanel').innerText(),/花の色は/u);
+
+ const flash=pathToFileURL(resolve(__dirname,'../hyakunin-flashcards/index.html')).href;
+ for(const flow of ['step','hint','none','full']){
+  await page.goto(flash);
+  await page.evaluate(flow=>{
+   localStorage.setItem('hyakunin-selected-v1','[9,45]');
+   localStorage.setItem('hyakunin-settings-v1',JSON.stringify({flow,sound:true}));
+  },flow);
+  await page.reload();
+  await page.locator('#startBtn').click();
+  if(flow==='step')await page.locator('#mainBtn').click();
+  if(flow!=='full'){
+   assert.deepEqual(await utterances(),[]);
+   await page.locator('#mainBtn').click();
+  }
+  assert.deepEqual(await utterances(),['ハナノイロワ、ウツリニケリナ、イタズラニ、ワガミヨニフル、ナガメセシマニ。']);
+  assert.match(await page.locator('#kamiBox').innerText(),/花の色は/u);
+  await page.locator('#soundBtn').click();
+  await page.locator('#mainBtn').click();
+  if(flow==='step')await page.locator('#mainBtn').click();
+  if(flow!=='full')await page.locator('#mainBtn').click();
+  assert.equal((await utterances()).length,1);
+ }
+ const results=await page.evaluate(()=>{
+  window.spoken.length=0;
+  soundOn=true;
+  for(const poem of POEMS)speakAndAuto(poem);
+  return {
+   ids:POEMS.map(p=>p.no),
+   spoken:window.spoken,
+   expected:POEMS.map(p=>HYAKUNIN_PRONUNCIATION[p.no].join(' ').replaceAll(' ','、')+'。'),
+  };
+ });
+ assert.deepEqual(results.ids,Array.from({length:100},(_,i)=>i+1));
+ assert.deepEqual(results.spoken,results.expected);
+});
