@@ -33,6 +33,29 @@ const main=async()=>{
    await wait(p,1.8);
    return ['序歌のあと、最初のことばを見つける','決まり字を手がかりに、札を取る','取った札の場所は、空いたまま'];
   }],
+  [179,'rekishi-jinbutsu-flashcards/',async(p,poster)=>{
+   await p.locator('#btnStart').click();await p.locator('#mainAction').click();await p.locator('#mainAction').click();await p.locator('#mainAction').click();
+   await wait(p,1.5);
+   await p.locator('#mainAction').click();
+   await p.locator('#card img:visible').first().waitFor();
+   await wait(p,2.0);
+   await p.locator('#mainAction').click();await wait(p,2);
+   assert.doesNotMatch(await p.locator('#card').innerText(),/画像を表示できません/);
+   await poster();await wait(p,3);
+   return ['情景の手がかりから歴史人物を考える','残された人物の画像を、出典とともに見る','答えの名前と説明を確かめる'];
+  }],
+  [182,'world-flashcards/',async(p,poster)=>{
+   await p.locator('#startAllBtn').click();await wait(p,2);
+   const next=p.locator('#nextBtn');await next.click();await wait(p,2);await next.click();await wait(p,2);await next.click();await wait(p,2);await poster();await wait(p,1.5);
+   return ['最初は世界地図で場所を考える','国旗と国名で確かめる','首都まで順番にめくる'];
+  }],
+  [184,'hiroshima-gappei/',async(p,poster)=>{
+   await p.locator('#playBtn').click();await wait(p,3.0);
+   await p.locator('#playBtn').click();await wait(p,1.3);
+   await p.locator('#viewOnomichi').click();await wait(p,2.0);
+   await p.locator('#nextBtn').click();await wait(p,2.0);await poster();await wait(p,1.8);
+   return ['再生すると合併の流れが地図に出る','境目の変化を見ながら、尾道・御調へ','一件ずつ進めて、変わった場所を確かめる'];
+  }],
   [173,'zukei_koushiki_master.html',async(p,poster)=>{
    await p.getByRole('button',{name:/面積/}).first().click();
    const frame=p.frameLocator('iframe:visible').first();
@@ -68,7 +91,7 @@ const main=async()=>{
   try{
    const res=await p.goto(BASE+rel,{waitUntil:'domcontentloaded',timeout:30000});
    if(!res?.ok())throw Error('URL response '+res?.status());
-   await p.locator('h1:visible').first().waitFor();
+   await p.locator('body').waitFor({state:'attached',timeout:7000});
    lines=await scenario(p,async()=>{const shot=out(id,'png');const raw=shot+'.raw.png';await p.screenshot({path:raw,animations:'disabled'});execFileSync('ffmpeg',['-v','error','-y','-i',raw,'-vf','scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=0x192d21',shot]);await fs.unlink(raw);lastShot=true;});
   }catch(e){err=String(e);console.error(id,e);}
   const end=(performance.now()-started)/1000;
