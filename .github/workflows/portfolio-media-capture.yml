@@ -17,8 +17,16 @@ jobs:
           sparse-checkout: scripts/capture-portfolio-batch.cjs
           sparse-checkout-cone-mode: false
       - run: npm install --no-save --no-fund --no-audit playwright@1.57.0
-      - run: npx playwright install --with-deps chromium
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-cjk
+      - name: Select installed Chrome or install a Playwright browser
+        shell: bash
+        run: |
+          chrome=$(command -v google-chrome || command -v google-chrome-stable || true)
+          if [ -n "$chrome" ]; then
+            printf 'PORTFOLIO_CHROME=%s\n' "$chrome" >> "$GITHUB_ENV"
+          else
+            timeout 110s npx playwright install chromium
+          fi
+      - run: test -f /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc && command -v ffmpeg || (sudo apt-get -o Acquire::Retries=1 update -qq && sudo apt-get -o Acquire::Retries=1 install -y -qq ffmpeg fonts-noto-cjk)
       - run: node scripts/capture-portfolio-batch.cjs
       - uses: actions/upload-artifact@v4
         if: always()
