@@ -1,0 +1,527 @@
+(() => {
+  'use strict';
+  const byId = id => document.getElementById(id);
+  const map = new Map(POEMS.map(p => [Number(p.id), p]));
+  const OPEN = {
+    // 『古今和歌集』仮名序。小倉の百首には含まれない。
+    previewUpper:'難波津に 咲くやこの花 冬ごもり',
+    previewLower:'今は春べと 咲くやこの花',
+    uVoice:'なにわづに、さくやこのはな、ふゆごもり',
+    lVoice:'いまははるべと、さくやこのはな',
+  };
+  const names = {blue:'青', yellow:'黄', green:'緑', pink:'桃', orange:'橙'};
+  const roster = {
+    easy:{id:'koharu',name:'こはる',tag:'ゆっくり',motto:'じっくり聞いてから取るよ。',start:'一緒に、よく聞いてみよう。',won:'最後までよく聞けたよ。',lost:'もう一度、一緒にやってみよう。',bg:'#f5d8b5',hair:'#503329',shirt:'#af5e42',cut:'M14 37Q7 13 32 9q24 0 21 31l-7 7-4-24Q28 35 20 24l-1 23Z'},
+    normal:{id:'aoi',name:'あおい',tag:'ふつう',motto:'札をよく覚える、堅実派。',start:'札の場所をよく覚えておこう。',won:'覚えた並びが役立ったね。',lost:'次は、もう少し早く見つけたいな。',bg:'#dae9ef',hair:'#293747',shirt:'#436781',cut:'M13 35Q14 9 28 9q22-6 27 27l-11-10-5-10-6 12-11 4-2 8Z'},
+    hard:{id:'hayate',name:'はやて',tag:'はやい',motto:'決まり字を聞いたら、すばやく取るよ。',start:'耳をすませて。さあ、勝負だ。',won:'一瞬の差だったな。',lost:'いい反応だった。次も勝負しよう。',bg:'#dce8cb',hair:'#31372d',shirt:'#456441',cut:'M13 34 9 26l9-3-1-10 10 2 6-8 6 6 11-1-2 8 8 8-7 11-6-9-19-5-5 13Z'},
+  };
+  const svg = (p, mood = '') =>
+    '<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><rect width="64" height="64" rx="15" fill="'+p.bg+'"/><path d="M7 64c1-13 12-17 25-17s24 4 25 17" fill="'+p.shirt+'"/><path d="M26 42v8q6 6 12 0v-8" fill="#d68160"/><ellipse cx="32" cy="30" rx="17" ry="20" fill="#f3bc94"/><path d="'+p.cut+'" fill="'+p.hair+'"/><g fill="#332e28"><ellipse cx="26" cy="34" rx="1.25" ry="1.8"/><ellipse cx="39" cy="34" rx="1.25" ry="1.8"/></g><path d="'+(mood==='won'?'M28 41q4 7 9 0Z':mood==='lost'?'M29 44q4-4 8-1':'M29 42q4 3 8 0')+'" fill="'+(mood==='won'?'#803d35':'none')+'" stroke="#853f35" stroke-width="1.4" stroke-linecap="round"/></svg>';
+  const statsAvailable=typeof GS!=='undefined';
+  let rhythm=K.timing();
+  let stats=statsAvailable?GS.read():null, recordedTurn=null, turnStarted=0, playerTapAt=null, startRows=[], cleanCaptures=0;
+  let g = null, token = 0, cpuAt = null, voice = null, sound = false, voiceInterrupted = false;
+  let canTouch=false, canGlow = false, peek = false, selectedSlot = null, memoryStarted = 0, memoryTimer = 0;
+  let speaking = null, controlsPhase = ''; const tiles = [], captureAnimations = new Set();
+  const synth = typeof window.speechSynthesis!=='undefined' ? window.speechSynthesis : null;
+  const now = () => performance.now();
+  const ready = () => typeof window.SpeechSynthesisUtterance === 'function' && synth;
+  function getVoice(){
+    const list = ready() ? synth.getVoices() : [];
+    return list.find(v=>v.localService===true && /^ja(?:[-_]|$)/i.test(v.lang)) || null;
+  }
+  const normalizeLength = s => Array.from(s.normalize('NFKC').replace(/[\s、。・，．]/gu,'')).length;
+  function wait(ms){return new Promise(r=>setTimeout(r,Math.max(0,ms)))}
+  function cancelAll(){
+    for(const animation of captureAnimations) animation.cancel();
+    if (speaking) speaking.finish(false);
+    if(ready()) synth.cancel();
+    if(cpuAt!==null) clearTimeout(cpuAt); cpuAt=null;
+    if(memoryTimer) clearInterval(memoryTimer); memoryTimer=0;
+  }
+  function readPart(line, epoch, heard, onStart){
+    if(!sound || !voice || !ready() || epoch!==token || voiceInterrupted) return Promise.resolve(false);
+    return new Promise(resolve=>{
+      const u = new SpeechSynthesisUtterance(line);
+      u.voice=voice; u.lang=voice.lang || 'ja-JP'; u.rate=rhythm.rate;
+      let done=false;
+      const finish=ok=>{
+        if(done)return;
+        done=true; clearTimeout(watchdog);
+        if(speaking?.utterance===u) speaking=null;
+        resolve(ok);
+      };
+      const watchdog=setTimeout(()=>{
+        finish(false);
+        // Never march the board on silently if the device's speech service stalled.
+        if(epoch===token) {voiceInterrupted=true; synth.cancel();}
+      },22000);
+      u.onstart=()=>{if(epoch===token&&!done)onStart?.();};
+      u.onboundary = e=>{
+        if(epoch!==token || done || !heard || !Number.isFinite(e.charIndex))return;
+        onStart?.(); heard(normalizeLength(line.slice(0,e.charIndex)));
+      };
+      u.onend=()=>finish(true);
+      u.onerror=()=>finish(false);
+      speaking={utterance:u,finish};
+      try { synth.speak(u); } catch { finish(false); }
+    });
+  }
+  function showError(msg){
+    const e=byId('setupError'); e.textContent=msg; e.hidden=!msg;
+  }
+  function showRead(text){
+    const el=byId('readout'); el.hidden=!text; el.textContent=text||'';
+  }
+  function opp(){
+    return roster[g?.speed] || roster[new FormData(byId('gameForm')).get('speed')] || roster.normal;
+  }
+  const speedPick=()=>new FormData(byId('gameForm')).get('speed')||'normal';
+  function assign(name,text){ const e=byId(name); if(e.textContent!==text)e.textContent=text; }
+  function status(line){assign('compactStatus',line)}
+  function controlItems() { return byId('controls'); }
+  function act(label,callback, primary=false){
+    const elem=document.createElement('button'); elem.type='button';
+    elem.className='action'+(primary?' primary':''); elem.textContent=label;
+    elem.addEventListener('click',callback); return elem;
+  }
+  function controls(...parts){
+    const row=document.createElement('div');row.className='actions';
+    row.append(...parts);controlItems().replaceChildren(row);
+  }
+  function help(txt){assign('caption',txt)}
+  function renderStats(details,color){
+    if(!statsAvailable||!details?.open)return;
+    stats=GS.read();
+    const host=details.querySelector('.stats-content');
+    const rows=GS.rows(stats,color);
+    const make=(t,v)=>{const x=document.createElement(t);x.textContent=v;return x;};
+    const caption=make('p',(names[color]||'')+'札・20枚。光るヒントを使わず、大会ルールの音だけで取った記録です。');
+    caption.className='stats-summary';
+    const strategy=make('p','次の作戦：'+(GS.tip(stats,color)||'まずは同じ色で、音を聞きながら遊んでみよう。'));
+    strategy.className='strategy-text';
+    const table=make('table','');table.className='stats-table';
+    const thead=table.createTHead(),top=thead.insertRow();
+    for(const t of ['札と決まり字','覚えた','音だけで取れた','最速']){const th=make('th',t);th.scope='col';top.append(th);}
+    const body=table.createTBody();
+    for(const r of rows){
+      const tr=body.insertRow();
+      const name=make('th',r.upper||'');name.scope='row';
+      const lower=make('span',(r.prefix?'決まり字：'+r.prefix+' ／ ':'')+(r.lower||''));lower.className='poem-name';name.append(lower);tr.append(name);
+      const td=tr.insertCell(),label=make('label',''),check=make('input','');label.className='check-label';check.type='checkbox';check.checked=Boolean(r.checked);check.setAttribute('aria-label',r.upper+'を覚えた');
+      check.addEventListener('change',()=>{stats=GS.toggle(stats,r.id)||stats;});label.append(check);td.append(label);
+      tr.insertCell().textContent=r.win?String(r.win)+'回':'—';
+      tr.insertCell().textContent=Number.isFinite(r.bestMs)&&r.bestMs>0?(r.bestMs/1000).toFixed(2)+'秒':'—';
+    }
+    host.replaceChildren(caption,strategy,table);
+  }
+  function recordTurn(){
+    if(!g?.turn || !g.turn.resolved || recordedTurn===g.turn)return;
+    recordedTurn=g.turn; if(g.turn.winner===1&&!g.turn.blank&&!g.tiebreak)cleanCaptures++;
+    if(!statsAvailable)return;
+    const elapsed=g.turn.winner===1&&playerTapAt!=null&&turnStarted>0 ? playerTapAt-turnStarted : null;
+    GS.record(stats,g,Number.isFinite(elapsed)&&elapsed>0?elapsed:null);
+  }
+  function buildTiles(){
+    for(let i=0;i<20;i++){
+      const button=document.createElement('button');button.type='button';button.className='card empty';
+      button.dataset.owner=i<10?'cpu':'player';button.dataset.slot=String(i);button.style.setProperty('--deal-i',String(i));
+      const face=document.createElement('span');face.className='card-face';face.setAttribute('aria-hidden','true');button.append(face);
+      button.addEventListener('click',()=>hit(i));
+      tiles[i]=button;
+      byId(i<10?'cpuGrid':'playerGrid').append(button);
+    }
+  }
+  function tileView(){
+    if(!g)return;
+    const active = g.phase==='reading' && canTouch && !voiceInterrupted;
+    const legalPeek=peek && (g.phase==='memory'||g.phase==='dispute'||(active && g.turn?.canPeek));
+    tiles.forEach((b,i)=>{
+      const id=g.board[i]; const p=id==null?null:map.get(Number(id));
+      const showBack=Boolean(p&&legalPeek&&!(g.phase==='reading'&&g.turn?.slot===i));
+      const text=p?(showBack?p.upper+(p.poet?'、'+p.poet:''):(p.toriKana||p.lVoice)):'';
+      const cls=['card',g.color||'blue'];
+      if(!p)cls.push('empty');
+      if(showBack)cls.push('back');
+      if(selectedSlot===i)cls.push('pick');
+      // ISO event timing is not visualized in contest; no CSS hint there.
+      if(p && g.practice && g.hints && canGlow && active && !g.turn?.blank && Number(id)===Number(g.turn?.id))cls.push('glow');
+      if(b.className!==cls.join(' '))b.className=cls.join(' ');
+      const face=b.firstChild, signature=(showBack?'back:':'face:')+text;
+      if(face.dataset.content!==signature){
+        face.dataset.content=signature;face.replaceChildren();
+        if(p&&showBack){
+          const upper=document.createElement('span');upper.className='card-upper';upper.textContent=p.upper;face.append(upper);
+          if(p.poet){const poet=document.createElement('span');poet.className='card-poet';poet.textContent=p.poet;face.append(poet);}
+        }else if(p){
+          const c=Array.from((p.toriKana||p.lVoice).replace(/\s/g,''));
+          const cuts=c.length>15?[6,11]:[5,10];
+          for(const part of [c.slice(0,cuts[0]),c.slice(cuts[0],cuts[1]),c.slice(cuts[1])]){
+            const col=document.createElement('span');col.className='tori-col';col.textContent=part.join('');face.append(col);
+          }
+        }
+      }
+      b.setAttribute('aria-label',p?(showBack?'裏：':'')+text:'空いた場所');
+      const avail= Boolean(p) && (
+        (g.dealt&&g.phase==='setup'&&i>=10) ||
+        (active && !legalPeek && g.turn?.available?.[1]!==false) ||
+        (showBack)
+      );
+      b.setAttribute('aria-disabled',String(!avail)); b.tabIndex=avail?0:-1;
+      b.setAttribute('aria-pressed',String(selectedSlot===i));
+      if(!p)b.setAttribute('aria-hidden','true'); else b.removeAttribute('aria-hidden');
+    });
+    assign('cpuCount',g.dealt?g.board.slice(0,10).filter(x=>x!=null).length+'枚':'');
+    assign('playerCount',g.dealt?g.board.slice(10,20).filter(x=>x!=null).length+'枚':'');
+  }
+  function setControls(phase){
+    const legalPeek=phase==='memory'||phase==='dispute'||(phase==='reading'&&g.turn?.canPeek);
+    const key=phase+'|'+legalPeek+'|'+(peek?'back':'front')+'|'+voiceInterrupted;
+    if(controlsPhase===key) return;
+    controlsPhase=key;
+    if(phase==='rps'){
+      controls(act('グー',()=>doRps('rock')),act('チョキ',()=>doRps('scissors')),act('パー',()=>doRps('paper')));
+    }else if(phase==='setup'){
+      controls(act('おまかせで並べる',()=>{
+        const rowFocus=document.activeElement;
+        if(K.autoArrange(g)){selectedSlot=null;status('自分の札を下の句の五十音順に並べました。');tileView();rowFocus?.focus();}
+      }),act('この並びで覚える',beginMemory,true));
+    }else if(phase==='memory'){
+      const peekControl=act(peek?'札を表に戻す':'札の裏を見る',togglePeek);
+      if(g.practice)controls(peekControl,act('覚えた・序歌へ',beginOpening,true));
+      else controls(peekControl);
+    }else if(phase==='memory-ready'){
+      controls(act('礼・序歌へ',beginOpening,true));
+    }else if(phase==='reading' && legalPeek && !voiceInterrupted){
+      controls(act(peek?'札を表に戻す':'残った札の裏を見る',togglePeek));
+    }else if(phase==='dispute'){
+      controls(act('グー',()=>settle('rock')),act('チョキ',()=>settle('scissors')),act('パー',()=>settle('paper')),act(peek?'札を表に戻す':'札の裏を見る',togglePeek));
+    }else if(phase==='done'){
+      controls(act('同じ設定でもう一回',startGame,true),act('色や相手を選ぶ',()=>leave(false)));
+    }else {
+      controlItems().replaceChildren();
+    }
+    if(voiceInterrupted) controls(act('練習の設定へ',()=>leave(false),true));
+  }
+  function render(){
+    if(!g)return;
+    const phase=g.phase==='setup'&&!g.dealt?'rps':g.phase;
+    byId('game').classList.toggle('dealing',phase==='setup'&&g.dealt&&byId('gentleMotion').checked);
+    const modes={rps:'じゃんけん',setup:'自分の札を並べる',memory:'札を覚える',opening:'序歌',reading:'読み上げ中',dispute:'ほぼ同時・じゃんけん',between:'次の札へ',tie:'同点',done:'おわり'};
+    assign('phase',phase==='done'&&g.practice?'対戦 おわり':phase==='reading'&&g.tiebreak?'決着の一首':modes[phase]||'対戦');
+    assign('cpuScore',String(g.score?.[0]??0));assign('playerScore',String(g.score?.[1]??0));
+    assign('bank',String(g.bank??0));
+    const n=g.readCount??0;
+    assign('status',(g.practice?'対戦':'大会')+'・'+(names[g.color]||'')+'札'+(n?' ／ '+Math.min(n,17)+'/17首':''));
+    tileView();
+    setControls(phase);
+  }
+  function showOpponent(){
+    const p=opp(); const area=byId('opponentCard'); const mood = g.phase==='done' ? (g.result?.winner===0?'won':g.result?.winner===1?'lost':'') : '';
+    area.innerHTML=svg(p,mood);
+    const tag=document.createElement('div');
+    const title=document.createElement('strong'); title.textContent=p.name;
+    const line=document.createElement('small'); line.textContent=g.phase==='done'?(mood==='won'?p.won:mood==='lost'?p.lost:'いい勝負だったね。'):p.start;
+    tag.append(title,document.createElement('br'),line); area.append(tag);
+  }
+  function togglePeek(){
+    if(!g || (g.phase!=='memory' && g.phase!=='dispute' && !(g.phase==='reading' && g.turn?.canPeek))) return;
+    const from=document.activeElement; const had=controlItems().contains(from);
+    peek=!peek; render();
+    if(had)controlItems().querySelector('button')?.focus();
+  }
+  function startGame(event){
+    event?.preventDefault();
+    token++;
+    cancelAll();
+    selectedSlot=null; peek=false; canTouch=false;canGlow=false; controlsPhase='';voiceInterrupted=false; recordedTurn=null;playerTapAt=null;turnStarted=0;cleanCaptures=0;
+    const fd=new FormData(byId('gameForm')); const practice=fd.get('mode')==='practice';
+    rhythm=K.timing({practice,style:byId('rhythmStyle').value,cycle:byId('rhythmCycle').value,gap:byId('rhythmGap').value,repeatLower:byId('repeatLower').checked});
+    sound=!(practice && byId('silent').checked);
+    voice=getVoice();
+    if(sound&&!voice){
+      showError('端末内の日本語音声が見つかりません。対戦モードで「音声の代わりに文字で読む」を選ぶこともできます。');
+      return;
+    }
+    try {
+      g=makeGame({poems:POEMS,color:fd.get('color'),practice,hints:practice&&byId('hints').checked,extras:practice&&byId('extras').checked,speed:speedPick()});
+    }catch{
+      showError('札を準備できませんでした。別の色を選ぶか、ページを開き直してください。');
+      return;
+    }
+    if(statsAvailable)stats=GS.read();
+    startRows=statsAvailable?GS.rows(stats,g.color):[];
+    byId('game').classList.toggle('upright',byId('uprightCpu').checked);
+    // g fields are owned by the engine (may expose getters); no UI mutations.
+    showError('');showRead('');assign('previousRead','');byId('gameStats').open=false;byId('gameStats').hidden=true;byId('setup').hidden=true;byId('game').hidden=false;
+    status('CPUとじゃんけん。手を選ぼう。');help('勝った人が札を切り、交互に10枚ずつ配ります。');
+    render();showOpponent();byId('phase').focus();
+  }
+  function leave(confirmFirst=true){
+    if(confirmFirst&&g&&g.phase!=='done' && !window.confirm('この対戦を終えて設定に戻りますか？'))return;
+    token++;cancelAll(); g=null; controlsPhase='';
+    byId('setup').hidden=false;byId('game').hidden=true;renderStats(byId('homeStats'),new FormData(byId('gameForm')).get('color'));byId('gameForm').querySelector('input:checked')?.focus();
+  }
+  function doRps(choice){
+    if(!g||g.dealt||g.phase!=='setup')return;
+    K.rps(g,choice);render();
+    status(g.rpsText|| (g.dealt?'10枚ずつ札を配りました。':'あいこ。もう一度。'));
+    if(g.dealt){help('自分の札を2枚選ぶと、場所を入れ替えられます。');controlItems().querySelector('button')?.focus();}
+  }
+  function hit(slot){
+    if(!g||g.board[slot]==null||voiceInterrupted)return;
+    if(g.dealt&&g.phase==='setup'&&slot>=10){
+      if(selectedSlot===null){selectedSlot=slot;status('入れ替える相手の札を選ぼう。')}
+      else if(selectedSlot===slot){selectedSlot=null;status('札の選択を取り消しました。')}
+      else{K.swap(g,selectedSlot,slot);selectedSlot=null;status('2枚を入れ替えました。')}
+      render();return;
+    }
+    if(g.phase!=='reading'||!canTouch||peek)return;
+    const timestamp=now();
+    const action=K.touch(g,1,slot,timestamp);
+    if(action==='correct')playerTapAt=timestamp;
+    if(action!=='ignored')feedback(action,1);
+    render();
+  }
+  function beginMemory(){
+    if(!g||g.phase!=='setup'||!g.dealt)return;
+    K.memory(g); selectedSlot=null;peek=false;
+    memoryStarted=now(); status('自分とCPUの札を覚えよう。残り60秒。');
+    help('表と裏を見比べられます。並べ替えはできません。');
+    const epoch=token; let shown=60;
+    render(); byId('phase').focus();
+    memoryTimer=setInterval(()=>{
+      if(epoch!==token || g?.phase!=='memory') { clearInterval(memoryTimer);memoryTimer=0;return; }
+      const left=Math.max(0,Math.ceil((60000-(now()-memoryStarted))/1000));
+      if(left!==shown){
+        shown=left;
+        // Voice readers need not hear a live-announced countdown every second.
+        help(left>0?'残り'+left+'秒。表と裏を見比べられます。':'覚える時間が終わりました。');
+      }
+      if(left===0){
+        clearInterval(memoryTimer); memoryTimer=0; peek=false;
+        status('覚える時間が終わりました。');render();
+        setControls('memory-ready');
+      }
+    },150);
+  }
+  async function beginOpening(){
+    if(!g || g.phase!=='memory' || (!g.practice && now()-memoryStarted<59900))return;
+    K.opening(g); if(memoryTimer) clearInterval(memoryTimer);memoryTimer=0;
+    peek=false;status('よろしくお願いします。序歌は取らずに聞きます。');
+    help('この歌に対応する取り札はありません。');render();byId('phase').focus();
+    const epoch=token;
+    const ok=await deliver(OPEN,epoch,()=>{},true);
+    if(epoch!==token)return;
+    if(!ok){interruptVoice();return;}
+    if(rhythm.style==='classical'){
+      if(sound){if(!(await readPart(OPEN.lVoice,epoch))&&epoch===token){interruptVoice();return;}}
+      else {showRead(OPEN.previewLower);await wait(1600);}
+      await wait(rhythm.readyMs);
+    }else await wait(420);
+    if(epoch!==token)return;
+    showRead('');void playTurn(epoch);
+  }
+  function interruptVoice(){
+    if(!g)return;
+    voiceInterrupted=true;if(cpuAt!==null)clearTimeout(cpuAt);cpuAt=null;
+    peek=false;canGlow=false;canTouch=false;showRead('');
+    status('読み上げを続けられません。ここで対戦を止めました。');
+    help('端末の日本語音声を確認するか、練習の文字読みを選んでください。');
+    render();controlItems().querySelector('button')?.focus();
+  }
+  // For each poem, speak upper and lower exactly once. Guard all callbacks by game token.
+  async function deliver(poem,epoch,onPrefix,isOpening=false){
+    let seen=false, started=false, start=now();
+    const openTouches=()=>{
+      if(started || epoch!==token || (!isOpening&&g?.phase!=='reading'))return;
+      started=true;start=now();
+      if(!isOpening){canTouch=true;turnStarted=start;render();}
+    };
+    const once=()=>{if(!seen && epoch===token){seen=true;onPrefix();}};
+    const upper=poem.uVoice||poem.upper, lower=poem.lVoice||poem.lower;
+    const prefix=normalizeLength(g.turn?.prefix||'');
+    if(sound){
+      const ok=await readPart(upper,epoch,n=>{if(!isOpening&&prefix>0&&n>=prefix){openTouches();once();}},openTouches);
+      if(epoch!==token||!ok)return false;
+      openTouches(); if(!isOpening)once();
+    }else{
+      showRead(poem.previewUpper||poem.upper);openTouches();
+      await wait(isOpening?2200:1250);if(epoch!==token)return false;
+      if(!isOpening)once();
+    }
+    // Speech output may vary by voice; scheduled silences never truncate a verse.
+    const toLower=K.remaining(isOpening?0:rhythm.upperMs,now()-start)+(isOpening?0:rhythm.gapMs);
+    if(toLower)await wait(toLower);
+    if(epoch!==token)return false;
+    let lowerStarted=now();
+    const passes=K.lowerPasses(rhythm,isOpening);
+    for(let index=0;index<passes;index++){
+      if(index){
+        help('下の句をもう一度読みます。');
+        if(!sound)showRead('');
+        await wait(420);
+        if(epoch!==token)return false;
+      }
+      if(sound){
+        if(!(await readPart(lower,epoch,null,()=>{if(index===0)lowerStarted=now();}))||epoch!==token)return false;
+      }else{
+        showRead(poem.previewLower||poem.lower);await wait(1500);if(epoch!==token)return false;
+      }
+    }
+    if(!isOpening&&rhythm.style==='classical'){
+      await wait(K.remaining(rhythm.lowerMs,now()-lowerStarted));
+      if(epoch!==token)return false;
+      if(!sound)showRead('余韻');
+      await wait(rhythm.tailMs);
+      if(epoch!==token)return false;
+      if(!sound)showRead('間合い');
+      await wait(rhythm.readyMs);
+    }else{
+      const remaining=K.remaining(isOpening?4000:rhythm.cycleMs,now()-start);
+      if(remaining)await wait(remaining);
+    }
+    return epoch===token;
+  }
+  function feedback(action,side){
+    if(action==='correct')status(side===1?'正しい札に触れました。':'CPUが正しい札に触れました。');
+    if(action==='foul'){
+      const penalty=g.turn?.attempts[side]?.penalty;
+      status((side===1?'お手付き。この札は取れません。':'CPUがお手付き。')+(penalty==='card'?'取っていた札を1枚、場に出しました。':'次の読みも1回休みです。'));
+    }
+    if(action==='simultaneous')status('同時です。じゃんけんで決めます。');
+  }
+  async function playTurn(epoch){
+    if(!g||epoch!==token)return;
+    peek=false;canTouch=false;canGlow=false;showRead('');playerTapAt=null;turnStarted=0;
+    K.next(g);
+    if(g.phase==='done'){finishRound();return}
+    if(g.phase!=='reading')return;
+    const turn=g.turn, p=turn&&map.get(Number(turn.id));
+    if(!p){interruptVoice();return}
+    status(g.tiebreak?'同点決着。次の札を聞こう。':turn.available[1]?'最初の言葉をよく聞こう。':'この読みは1回休み。札にはさわらず聞こう。');
+    help(g.practice&&g.hints?(g.extras?'空札も区別できる決まり字で、ヒントが光ります。':'同じ色20枚での決まり字が聞こえたら、ヒントが光ります。'):'読みが始まってから札を取ります。');
+    render();
+    const ok=await deliver(p,epoch,()=>{
+      if(epoch!==token||g?.phase!=='reading'||g.turn!==turn)return;
+      canGlow=true; render();
+      const speed=g.speed||speedPick();
+      const delays={easy:[1900,1600],normal:[890,850],hard:[310,570]};
+      const [base,random]=delays[speed]||delays.normal;
+      cpuAt=setTimeout(()=>{
+        cpuAt=null;
+        if(epoch!==token||g?.phase!=='reading'||g.turn!==turn||voiceInterrupted||!canTouch)return;
+        const slot=K.cpuMove(g);
+        if(Number.isInteger(slot)){
+          const action=K.touch(g,0,slot,now());
+          if(action!=='ignored')feedback(action,0);render();
+        }
+      },(base+Math.random()*random)*(g.practice?Math.min(1.7,rhythm.cycleMs/7000):1));
+    });
+    if(epoch!==token)return;
+    if(cpuAt!==null)clearTimeout(cpuAt);cpuAt=null;
+    if(!ok){interruptVoice();return;}
+    K.finish(g);
+    canTouch=canGlow=peek=false;showRead('');
+    if(g.phase==='dispute'){status(g.status);help('読みは一度止まります。手を選んでください。');render();controlItems().querySelector('button')?.focus();return;}
+    await outcome(epoch);
+  }
+  function animateTaken(from,winner){
+    if(!from||!byId('gentleMotion').checked||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    if(from.top>=innerHeight||from.bottom<=0)return;
+    const target=byId(winner===1?'playerScore':'cpuScore').getBoundingClientRect();
+    if(target.top>=innerHeight||target.bottom<=0){
+      const b=byId(winner===1?'playerCount':'cpuCount'); if(b?.animate)trackAnimation(b.animate([{opacity:.25},{opacity:1}],{duration:220}));return;
+    }
+    const card=document.createElement('span');card.className='capture-token';card.setAttribute('aria-hidden','true');
+    card.style.cssText='left:'+from.left+'px;top:'+from.top+'px;width:'+from.width+'px;height:'+from.height+'px';
+    document.body.append(card);
+    if(!card.animate){card.remove();return;}
+    const a=card.animate([{transform:'translate(0,0) scale(1)'},{transform:'translate('+(target.left+target.width/2-from.left-from.width/2)+'px,'+(target.top+target.height/2-from.top-from.height/2)+'px) scale(.22)',opacity:.4}],{duration:340,easing:'ease-out'});
+    trackAnimation(a,()=>card.remove());
+  }
+  function trackAnimation(animation,cleanup){
+    captureAnimations.add(animation);
+    const finalize=()=>{captureAnimations.delete(animation);cleanup?.();};
+    animation.onfinish=finalize;animation.oncancel=finalize;
+  }
+  async function outcome(epoch){
+    if(epoch!==token||!g)return;
+    peek=false;recordTurn();
+    const turn=g.turn;
+    const taken=turn?.resolved&&turn.winner!=null&&turn.slot>=0?tiles[turn.slot]:null;
+    if(taken){
+      animateTaken(taken.getBoundingClientRect(),turn.winner);
+      if(document.activeElement===taken)byId('phase').focus({preventScroll:true});
+    }
+    assign('previousRead', g.status?'前の読み：'+g.status:'');
+    if(g.phase==='done'){finishRound();return}
+    status(g.status||'次の札を読みます。');render();
+    // The selected interval has already elapsed from the read onset; UI feedback never adds a second wait.
+    if(epoch===token)void playTurn(epoch);
+  }
+  function settle(choice){
+    if(!g||g.phase!=='dispute')return;
+    if(K.resolve(g,choice))void outcome(token);
+    else {status(g.rpsText||g.status);render();}
+  }
+  function finishRound(){
+    const who=g.result?.winner;
+    const after=statsAvailable&&!g.practice?GS.rows(stats,g.color):[];
+    const prior=new Map(startRows.map(r=>[r.id,r]));
+    const firsts=after.filter(r=>r.win>0&&prior.get(r.id)?.win===0).length;
+    const bests=after.filter(r=>r.bestMs>0&&prior.get(r.id)?.bestMs>0&&r.bestMs<prior.get(r.id).bestMs).length;
+    const achievement=[firsts?'初めて取れた札 '+firsts+'枚':'',bests?'自分の最速を更新 '+bests+'枚':''].filter(Boolean).join(' ／ ');
+    status(g.practice&&!byId('showPracticeWinner').checked?(cleanCaptures?'この対戦で取れた札：'+cleanCaptures+'枚':'よく聞く練習ができました。'):(who===1?'あなたの勝ち！':who===0?'CPUの勝ち。':'引き分け。'));
+    help(achievement || (g.tiebreak?'ありがとうございました。決着の一枚は取った枚数に含めません。':'ありがとうございました。'));
+    showRead('');showOpponent();render();
+    byId('gameStats').hidden=!statsAvailable;renderStats(byId('gameStats'),g.color);byId('phase').focus();
+  }
+  function setupRoster(){
+    const group=byId('opponents');
+    for(const [value,p] of Object.entries(roster)){
+      const label=document.createElement('label');label.className='persona';
+      const choice=document.createElement('input');choice.type='radio';choice.name='speed';choice.value=value;choice.checked=value==='normal';
+      const icon=document.createElement('span');icon.innerHTML=svg(p);
+      const caption=document.createElement('span');caption.textContent=p.name+'（'+p.tag+'）';
+      label.append(choice,icon,caption);group.append(label);
+    }
+    assign('opponentNote',roster[speedPick()]?.motto||'');
+  }
+  function renderTiming(){
+    const style=byId('rhythmStyle').value;
+    byId('rhythmSliders').hidden=style!=='easy';
+    byId('repeatLower').disabled=style==='classical';
+    const repeatNote=byId('repeatLowerNote');
+    repeatNote.hidden=style!=='classical'&&!byId('repeatLower').checked;
+    repeatNote.textContent=style==='classical'?'競技かるたの間合いを選んだときは、通常の札の下の句を1回だけ読みます。':'2回目が終わってから次の札へ進みます。設定した秒数を超えることがあります。';
+    assign('rhythmCycleValue',byId('rhythmCycle').value+'秒');
+    assign('rhythmGapValue',byId('rhythmGap').value+'秒');
+    assign('rhythmNote',style==='classical'?'下の句 約5秒 → 余韻 3秒 → 間合い 1秒 → 次の上の句 約6秒。読みの間合いだけをまねる練習で、札のルールは五色のままです。':style==='five'?'上の句と下の句を続けて読み、次の上の句へ約7秒で進みます。':'次の上の句までの時間を選べます。音声のほうが長いときは、途中で切らずに読み終えます。');
+  }
+  ['rhythmStyle','rhythmCycle','rhythmGap','repeatLower'].forEach(id=>byId(id).addEventListener('input',renderTiming));
+  renderTiming();
+  function updateMode(){
+    const practice=new FormData(byId('gameForm')).get('mode')==='practice';
+    byId('practiceOptions').hidden=!practice;
+    assign('modeNote',practice?'CPUと好きな設定で対戦。よく聞く練習や、勝敗を出さない対戦ができます。':'約7秒・ヒントなし・各句1回の腕試し。音だけで取れた札と最速を記録します。');
+  }
+  updateMode();
+  byId('gameForm').addEventListener('submit',startGame);
+  byId('gameForm').addEventListener('change',e=>{
+    updateMode();
+    assign('opponentNote',roster[speedPick()]?.motto||'');showError('');
+    if(e.target.name==='color'||e.target===byId('gameForm'))renderStats(byId('homeStats'),new FormData(byId('gameForm')).get('color'));
+  });
+  byId('sampleVoice').addEventListener('click',async()=>{
+    token++;cancelAll();voice=getVoice();sound=true;voiceInterrupted=false;
+    if(!voice){showError('端末内の日本語音声が見つかりません。');return}
+    const epoch=token;showError('');
+    if(!(await readPart('ひゃくにんいっしゅ。よくきいて、ふだをとろう。',epoch))&&epoch===token)showError('日本語音声の再生に失敗しました。');
+  });
+  byId('homeStats').addEventListener('toggle',()=>renderStats(byId('homeStats'),new FormData(byId('gameForm')).get('color')));
+  byId('gameStats').addEventListener('toggle',()=>{if(g)renderStats(byId('gameStats'),g.color);});
+  byId('homeStats').hidden=!statsAvailable;
+  byId('returnSetup').addEventListener('click',()=>leave());
+  setupRoster();buildTiles();
+})();
