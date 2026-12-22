@@ -33,7 +33,7 @@ const K = (() => {
   if(a.winner===null)return false;
   const shuffled=shuffle(g.deck.map(p=>p.id),g.rand);
   shuffled.forEach((id,i)=>{const who=i%2===0?a.winner:1-a.winner;g.board[who*10+Math.floor(i/2)]=id;});
-  g.dealt=true;
+  g.dealt=true;g.dealFirst=a.winner;
   g.regulation=shuffle(g.deck.map(p=>p.id),g.rand);
   if(g.extras){
     const offColor=shuffle(g.poems.filter(p=>p.color!==g.color).map(p=>p.id),g.rand);

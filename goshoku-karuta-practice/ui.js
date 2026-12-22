@@ -23,6 +23,9 @@
   let g = null, token = 0, cpuAt = null, voice = null, sound = false, voiceInterrupted = false;
   let canTouch=false, canGlow = false, peek = false, selectedSlot = null, memoryStarted = 0, memoryTimer = 0;
   let speaking = null, controlsPhase = ''; const tiles = [], captureAnimations = new Set();
+  const dealAnimations = new Set();
+  const takeMp3 = '/*APP_TAKE_MP3*/';
+  let takeContext = null, takeBuffer = null, takeLoading = null, activeTake = null;
   const synth = typeof window.speechSynthesis!=='undefined' ? window.speechSynthesis : null;
   const now = () => performance.now();
   const ready = () => typeof window.SpeechSynthesisUtterance === 'function' && synth;
@@ -32,7 +35,38 @@
   }
   const normalizeLength = s => Array.from(s.normalize('NFKC').replace(/[\s、。・，．]/gu,'')).length;
   function wait(ms){return new Promise(r=>setTimeout(r,Math.max(0,ms)))}
+  const motionEnabled = () => byId('gentleMotion').checked && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function prepareTakeAudio(){
+    if(!sound || !takeMp3 || takeMp3.startsWith('/*'))return;
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if(!Context)return;
+    try {
+      takeContext ??= new Context();
+      if(takeContext.state==='suspended')void takeContext.resume().catch(()=>{});
+      if(!takeBuffer && !takeLoading) {
+        const bytes=Uint8Array.from(atob(takeMp3),c=>c.charCodeAt(0));
+        takeLoading=takeContext.decodeAudioData(bytes.buffer).then(buffer=>{takeBuffer=buffer;},()=>{}).finally(()=>{takeLoading=null;});
+      }
+    } catch {} // Sound effects never hold up or interrupt the verse.
+  }
+  function stopTakeAudio(){
+    const source=activeTake;activeTake=null;
+    if(source){try{source.stop();}catch{}}
+  }
+  function playCpuTakeAudio(epoch){
+    if(epoch!==token || !sound || voiceInterrupted || !takeBuffer || takeContext?.state!=='running')return;
+    stopTakeAudio();
+    try {
+      const source=takeContext.createBufferSource(), volume=takeContext.createGain();
+      source.buffer=takeBuffer;volume.gain.value=.58;
+      source.connect(volume);volume.connect(takeContext.destination);activeTake=source;
+      source.onended=()=>{source.disconnect();volume.disconnect();if(activeTake===source)activeTake=null;};
+      source.start();
+    } catch { stopTakeAudio(); }
+  }
+  function cancelDeal(){for(const animation of dealAnimations)animation.cancel();dealAnimations.clear();}
   function cancelAll(){
+    cancelDeal();stopTakeAudio();
     for(const animation of captureAnimations) animation.cancel();
     if (speaking) speaking.finish(false);
     if(ready()) synth.cancel();
@@ -125,7 +159,7 @@
   function buildTiles(){
     for(let i=0;i<20;i++){
       const button=document.createElement('button');button.type='button';button.className='card empty';
-      button.dataset.owner=i<10?'cpu':'player';button.dataset.slot=String(i);button.style.setProperty('--deal-i',String(i));
+      button.dataset.owner=i<10?'cpu':'player';button.dataset.slot=String(i);
       const face=document.createElement('span');face.className='card-face';face.setAttribute('aria-hidden','true');button.append(face);
       button.addEventListener('click',()=>hit(i));
       tiles[i]=button;
@@ -183,7 +217,7 @@
       controls(act('グー',()=>doRps('rock')),act('チョキ',()=>doRps('scissors')),act('パー',()=>doRps('paper')));
     }else if(phase==='setup'){
       controls(act('おまかせで並べる',()=>{
-        const rowFocus=document.activeElement;
+        cancelDeal();const rowFocus=document.activeElement;
         if(K.autoArrange(g)){selectedSlot=null;status('自分の札を下の句の五十音順に並べました。');tileView();rowFocus?.focus();}
       }),act('この並びで覚える',beginMemory,true));
     }else if(phase==='memory'){
@@ -206,7 +240,6 @@
   function render(){
     if(!g)return;
     const phase=g.phase==='setup'&&!g.dealt?'rps':g.phase;
-    byId('game').classList.toggle('dealing',phase==='setup'&&g.dealt&&byId('gentleMotion').checked);
     const modes={rps:'じゃんけん',setup:'自分の札を並べる',memory:'札を覚える',opening:'序歌',reading:'読み上げ中',dispute:'ほぼ同時・じゃんけん',between:'次の札へ',tie:'同点',done:'おわり'};
     assign('phase',phase==='done'&&g.practice?'対戦 おわり':phase==='reading'&&g.tiebreak?'決着の一首':modes[phase]||'対戦');
     assign('cpuScore',String(g.score?.[0]??0));assign('playerScore',String(g.score?.[1]??0));
@@ -249,6 +282,7 @@
       showError('札を準備できませんでした。別の色を選ぶか、ページを開き直してください。');
       return;
     }
+    prepareTakeAudio();
     if(statsAvailable)stats=GS.read();
     startRows=statsAvailable?GS.rows(stats,g.color):[];
     byId('game').classList.toggle('upright',byId('uprightCpu').checked);
@@ -266,11 +300,12 @@
     if(!g||g.dealt||g.phase!=='setup')return;
     K.rps(g,choice);render();
     status(g.rpsText|| (g.dealt?'10枚ずつ札を配りました。':'あいこ。もう一度。'));
-    if(g.dealt){help('自分の札を2枚選ぶと、場所を入れ替えられます。');controlItems().querySelector('button')?.focus();}
+    if(g.dealt){animateDeal(g.dealFirst);help('自分の札を2枚選ぶと、場所を入れ替えられます。');controlItems().querySelector('button')?.focus();}
   }
   function hit(slot){
     if(!g||g.board[slot]==null||voiceInterrupted)return;
     if(g.dealt&&g.phase==='setup'&&slot>=10){
+      cancelDeal();
       if(selectedSlot===null){selectedSlot=slot;status('入れ替える相手の札を選ぼう。')}
       else if(selectedSlot===slot){selectedSlot=null;status('札の選択を取り消しました。')}
       else{K.swap(g,selectedSlot,slot);selectedSlot=null;status('2枚を入れ替えました。')}
@@ -285,7 +320,7 @@
   }
   function beginMemory(){
     if(!g||g.phase!=='setup'||!g.dealt)return;
-    K.memory(g); selectedSlot=null;peek=false;
+    cancelDeal();K.memory(g); selectedSlot=null;peek=false;
     memoryStarted=now(); status('自分とCPUの札を覚えよう。残り60秒。');
     help('表と裏を見比べられます。並べ替えはできません。');
     const epoch=token; let shown=60;
@@ -324,7 +359,7 @@
   }
   function interruptVoice(){
     if(!g)return;
-    voiceInterrupted=true;if(cpuAt!==null)clearTimeout(cpuAt);cpuAt=null;
+    voiceInterrupted=true;stopTakeAudio();if(cpuAt!==null)clearTimeout(cpuAt);cpuAt=null;
     peek=false;canGlow=false;canTouch=false;showRead('');
     status('読み上げを続けられません。ここで対戦を止めました。');
     help('端末の日本語音声を確認するか、練習の文字読みを選んでください。');
@@ -426,9 +461,50 @@
     if(g.phase==='dispute'){status(g.status);help('読みは一度止まります。手を選んでください。');render();controlItems().querySelector('button')?.focus();return;}
     await outcome(epoch);
   }
+  function animateDeal(first){
+    if(!motionEnabled())return;
+    const field=byId('game').getBoundingClientRect();
+    for(let i=0;i<10;i++){
+      for(let step=0;step<2;step++){
+        const side=step===0?first:1-first, tile=tiles[side*10+i];
+        if(!tile?.animate)continue;
+        const r=tile.getBoundingClientRect();
+        const dx=Math.max(-105,Math.min(105,(field.left+field.width/2-r.left-r.width/2)*.72));
+        const dy=(side===0?1:-1)*Math.min(68,r.height*.78);
+        const motion=tile.animate([
+          {transform:'translate('+dx+'px,'+dy+'px) scale(.84)',opacity:0},
+          {transform:'translate('+dx*.48+'px,'+dy*.38+'px) scale(.93)',opacity:.96,offset:.58},
+          {transform:'none',opacity:1},
+        ],{duration:230,delay:(i*2+step)*24,easing:'cubic-bezier(.19,.81,.3,1)',fill:'backwards'});
+        dealAnimations.add(motion);
+        motion.onfinish=motion.oncancel=()=>dealAnimations.delete(motion);
+      }
+    }
+  }
+  const handDrawing='<svg viewBox="0 0 80 94" focusable="false" xmlns="http://www.w3.org/2000/svg"><path d="M29 85c0-9-8-15-13-23L5 46c-5-8 3-12 9-6l12 13L22 19c-1-8 10-10 12-2l5 24-1-33c0-8 11-8 12 0l2 31 5-25c2-7 11-5 11 2l-4 27 5-10c3-7 12-3 10 4l-6 20c-2 7-10 17-12 28Z" fill="#f4bf9d" stroke="#885741" stroke-width="2.5" stroke-linejoin="round"/><path d="M28 57c10-6 16-3 23 5m-12 10c3-5 9-6 15-4" fill="none" stroke="#bd8066" stroke-width="2.3" stroke-linecap="round"/><rect x="28" y="82" width="35" height="11" rx="3" fill="currentColor" stroke="#5b4941" stroke-width="1.6"/></svg>';
+  function animatePalm(from,winner){
+    const hand=document.createElement('span');hand.className='capture-palm';hand.setAttribute('aria-hidden','true');hand.dataset.side=winner===1?'player':'cpu';
+    hand.innerHTML=handDrawing;
+    const x=from.left+from.width/2, y=from.top+from.height/2;
+    const size=Math.max(48,Math.min(76,from.width*.98));
+    const wing=x<innerWidth/2?-1:1, dy=winner===1?-1:1;
+    const fromX=-wing*size*.92, fromY=-dy*size*.87;
+    const outX=wing*size*.81, outY=dy*size*.44;
+    const tilt=Math.atan2(-fromY,-fromX)*180/Math.PI+90;
+    hand.style.cssText='left:'+x+'px;top:'+y+'px;width:'+size+'px;--cuff:'+(winner===1?'#3c7961':opp().shirt);
+    document.body.append(hand);
+    if(!hand.animate){hand.remove();return;}
+    const pose=(tx,ty,turn,scale)=>'translate(-50%,-50%) translate('+tx+'px,'+ty+'px) rotate('+turn+'deg) scale('+scale+')';
+    trackAnimation(hand.animate([
+      {transform:pose(fromX,fromY,tilt-12,.82),opacity:0},
+      {transform:pose(fromX*.42,fromY*.42,tilt-5,.94),opacity:1,offset:.21},
+      {transform:pose(0,0,tilt,1),opacity:1,offset:.35},
+      {transform:pose(outX,outY,tilt+18,.88),opacity:0},
+    ],{duration:330,easing:'cubic-bezier(.2,.68,.32,1)'}),()=>hand.remove());
+  }
   function animateTaken(from,winner){
-    if(!from||!byId('gentleMotion').checked||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-    if(from.top>=innerHeight||from.bottom<=0)return;
+    if(!from||!motionEnabled()||from.top>=innerHeight||from.bottom<=0)return;
+    animatePalm(from,winner);
     const target=byId(winner===1?'playerScore':'cpuScore').getBoundingClientRect();
     if(target.top>=innerHeight||target.bottom<=0){
       const b=byId(winner===1?'playerCount':'cpuCount'); if(b?.animate)trackAnimation(b.animate([{opacity:.25},{opacity:1}],{duration:220}));return;
@@ -437,7 +513,7 @@
     card.style.cssText='left:'+from.left+'px;top:'+from.top+'px;width:'+from.width+'px;height:'+from.height+'px';
     document.body.append(card);
     if(!card.animate){card.remove();return;}
-    const a=card.animate([{transform:'translate(0,0) scale(1)'},{transform:'translate('+(target.left+target.width/2-from.left-from.width/2)+'px,'+(target.top+target.height/2-from.top-from.height/2)+'px) scale(.22)',opacity:.4}],{duration:340,easing:'ease-out'});
+    const a=card.animate([{transform:'translate(0,0) scale(1)'},{transform:'translate(0,0) scale(1)',offset:.30,easing:'ease-out'},{transform:'translate('+(target.left+target.width/2-from.left-from.width/2)+'px,'+(target.top+target.height/2-from.top-from.height/2)+'px) scale(.22)',opacity:.4}],{duration:385});
     trackAnimation(a,()=>card.remove());
   }
   function trackAnimation(animation,cleanup){
@@ -449,7 +525,9 @@
     if(epoch!==token||!g)return;
     peek=false;recordTurn();
     const turn=g.turn;
-    const taken=turn?.resolved&&turn.winner!=null&&turn.slot>=0?tiles[turn.slot]:null;
+    const capture=turn?.resolved && !turn.blank && turn.winner!=null && turn.slot>=0;
+    const taken=capture?tiles[turn.slot]:null;
+    if(capture && turn.winner===0)playCpuTakeAudio(epoch);
     if(taken){
       animateTaken(taken.getBoundingClientRect(),turn.winner);
       if(document.activeElement===taken)byId('phase').focus({preventScroll:true});

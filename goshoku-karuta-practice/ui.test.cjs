@@ -68,3 +68,53 @@ test('Chromium: fixed board, keyboard capture, motion preference, interrupted sp
  assert.match(await page.locator('#compactStatus').textContent(),/止めました/);
  assert.equal(await page.locator('.grid .card[tabindex="0"]').count(),0);
 });
+
+test('Chromium: actual MP3 decodes once, CPU capture plays it and returning cancels it',async t=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM,headless:true,args:['--no-sandbox']});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:1280,height:850}});
+ await page.addInitScript(()=>{
+  Math.random=()=>.36;
+  window.effects={deals:[],hands:[],audio:[],spoken:[],spokenAt:[],cancels:0};
+  const animate=Element.prototype.animate;
+  Element.prototype.animate=function(frames,opts){
+   if(this.matches?.('.card'))effects.deals.push([+this.dataset.slot,opts.delay]);
+   if(this.matches?.('.capture-palm'))effects.hands.push(this.dataset.side);
+   return animate.call(this,frames,opts);
+  };
+  const start=AudioBufferSourceNode.prototype.start,stop=AudioBufferSourceNode.prototype.stop;
+  AudioBufferSourceNode.prototype.start=function(...args){effects.audio.push(this.buffer.duration);effects.audioAt=performance.now();return start.apply(this,args);};
+  AudioBufferSourceNode.prototype.stop=function(...args){effects.cancels++;return stop.apply(this,args);};
+  const voice={lang:'ja-JP',localService:true};
+  Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class {constructor(text){this.text=text;}}});
+  Object.defineProperty(window,'speechSynthesis',{value:{getVoices:()=>[voice],cancel(){},speak(u){
+   effects.spoken.push(u.text);effects.spokenAt.push(performance.now());setTimeout(()=>{u.onstart?.();u.onboundary?.({charIndex:3});u.onend?.();},100);
+  }}});
+ });
+ await page.clock.install();
+ await page.goto(pathToFileURL(resolve(__dirname,'index.html')).href);
+ const item=name=>page.getByRole('button',{name,exact:true});
+ await page.locator('#rhythmStyle').selectOption('five');
+ await page.locator('#gameForm [type=submit]').click();
+ await item('グー').click();
+ const dealt=await page.evaluate(()=>effects.deals);
+ assert.deepEqual(dealt,Array.from({length:20},(_,i)=>[Math.floor(i/2)+(i%2===0?10:0),i*24]));
+ await item('この並びで覚える').click();
+ assert.equal(await page.locator('.grid .card').evaluateAll(els=>els.some(el=>el.getAnimations().length)),false);
+ await item('覚えた・序歌へ').click();
+ await page.clock.runFor(11800);
+ const result=await page.evaluate(()=>effects);
+ assert.equal(await page.locator('#cpuScore').textContent(),'1',JSON.stringify({result,status:await page.locator('#compactStatus').textContent(),previous:await page.locator('#previousRead').textContent()}));
+ assert.deepEqual(result.hands,['cpu']);
+ assert.equal(result.audio.length,1);
+ assert.ok(result.audio[0]>.19&&result.audio[0]<.48);
+ assert.ok(result.spoken.length>=5);
+ assert.ok(Math.abs(result.spokenAt[4]-result.audioAt)<8,'next upper verse starts without waiting for the MP3');
+ page.on('dialog',dialog=>dialog.accept());
+ await page.locator('#returnSetup').click();
+ assert.equal(await page.locator('.capture-palm').count(),0);
+ assert.equal(await page.locator('#setup').isVisible(),true);
+ // The unit test uses a controllable in-flight buffer; here the actual one may already have ended.
+ await page.clock.runFor(20000);
+ assert.equal((await page.evaluate(()=>effects.audio)).length,1);
+});
