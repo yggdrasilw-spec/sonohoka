@@ -13,27 +13,6 @@ const main=async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.PORTFOLIO_CHROME||undefined,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+fakeAudio]});
  const results=[];
  for(const [id,rel,scenario] of [
- [139,'https://yggdrasilw-spec.github.io/sansu-hitotsuzutsu/',async(p,poster)=>{
-  await p.locator('[data-unit=half]').click();await wait(p,2);
-  const hint=p.locator('#hint');await hint.click();await wait(p,2);
-  await hint.click();await wait(p,2);await hint.click();await poster();await wait(p,4);
-  return ['時計の針から、何時か考える','ヒントを一つずつ開く','針の見分け方をもう一度確かめる'];
- }],
- [140,'kuku_table_extension.html',async(p,poster)=>{
-  await p.locator("[onclick='setDan(3)']").click();await wait(p,2);
-  await p.locator("[onclick='stepAdd(1)']").press('Enter');await wait(p,2);
-  await p.locator("[onclick='pickAdd(30)']").press('Enter');await wait(p,2);
-  await p.locator("[onclick='stepAdd(1)']").press('Enter');await poster();await wait(p,4);
-  return ['3の段の続きを見つける','同じ数をたして3×10を確かめる','同じきまりで3×11を考える'];
- }],
- [144,'https://yggdrasilw-spec.github.io/kamishibai/metric_history.html',async(p,poster)=>{
-  const next = p.locator('[data-action=next]:visible').first();
-  for(let i=0;i<4;i++){await next.click();await wait(p,.4);}
-  await wait(p,2.6);await next.click();await wait(p,2.5);await next.click();await wait(p,2.2);
-  const waves=p.locator('[data-action=wave]:visible:enabled');if(await waves.count())await waves.click();
-  await poster();await wait(p,3.2);
-  return ['地球の大きさを1 mの基準に','時代が進み、金属のものさしへ','光の波を使う長さの決め方を見る'];
- }],
  [174,'lesson-review/run/',async(p,poster)=>{
   // This isolated browser has only the locally generated sine wave, never microphone/child data.
   await p.context().route('**/*',r=>{const x=r.request();return x.method()!=='GET'||!new URL(x.url()).hostname.endsWith('github.io')?r.abort():r.continue();});
@@ -45,7 +24,7 @@ const main=async()=>{
   assert.match(await p.locator('#cue-mark-status').innerText(),/記録しました/);
   await poster();await wait(p,1.5);
   await p.locator('#cue-stop').click();await p.locator('#cue-review').waitFor({state:'visible',timeout:8000});
-  await wait(p,3.5);
+  await wait(p,7.0);
   return ['授業前に、自分で気をつけたいことを設定','デモ音で録音し、聞き直したい場所に印をつける','音と目印は端末内。実際の授業音声は不使用'];
  }]
  ]){
