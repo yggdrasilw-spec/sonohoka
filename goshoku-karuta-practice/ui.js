@@ -67,7 +67,7 @@
   function cancelDeal(){for(const animation of dealAnimations)animation.cancel();dealAnimations.clear();}
   function cancelAll(){
     cancelDeal();stopTakeAudio();
-    for(const animation of captureAnimations) animation.cancel();
+    for(const animation of captureAnimations){animation.cancel();animation.oncancel?.();}
     if (speaking) speaking.finish(false);
     if(ready()) synth.cancel();
     if(cpuAt!==null) clearTimeout(cpuAt); cpuAt=null;
@@ -489,18 +489,19 @@
     const size=Math.max(48,Math.min(76,from.width*.98));
     const wing=x<innerWidth/2?-1:1, dy=winner===1?-1:1;
     const fromX=-wing*size*.92, fromY=-dy*size*.87;
-    const outX=wing*size*.81, outY=dy*size*.44;
+    const edgeSpace=wing===-1?x:innerWidth-x;
+    const outX=wing*Math.min(size*.81,Math.max(0,edgeSpace-size*.66)), outY=dy*size*.44;
     const tilt=Math.atan2(-fromY,-fromX)*180/Math.PI+90;
     hand.style.cssText='left:'+x+'px;top:'+y+'px;width:'+size+'px;--cuff:'+(winner===1?'#3c7961':opp().shirt);
     document.body.append(hand);
     if(!hand.animate){hand.remove();return;}
     const pose=(tx,ty,turn,scale)=>'translate(-50%,-50%) translate('+tx+'px,'+ty+'px) rotate('+turn+'deg) scale('+scale+')';
     trackAnimation(hand.animate([
-      {transform:pose(fromX,fromY,tilt-12,.82),opacity:0},
+      {transform:pose(fromX,fromY,tilt-12,.82),opacity:0,easing:'ease-out'},
       {transform:pose(fromX*.42,fromY*.42,tilt-5,.94),opacity:1,offset:.21},
-      {transform:pose(0,0,tilt,1),opacity:1,offset:.35},
+      {transform:pose(0,0,tilt,1),opacity:1,offset:.35,easing:'ease-out'},
       {transform:pose(outX,outY,tilt+18,.88),opacity:0},
-    ],{duration:330,easing:'cubic-bezier(.2,.68,.32,1)'}),()=>hand.remove());
+    ],{duration:330}),()=>hand.remove());
   }
   function animateTaken(from,winner){
     if(!from||!motionEnabled()||from.top>=innerHeight||from.bottom<=0)return;
@@ -518,7 +519,7 @@
   }
   function trackAnimation(animation,cleanup){
     captureAnimations.add(animation);
-    const finalize=()=>{captureAnimations.delete(animation);cleanup?.();};
+    const finalize=()=>{if(captureAnimations.delete(animation))cleanup?.();};
     animation.onfinish=finalize;animation.oncancel=finalize;
   }
   async function outcome(epoch){
@@ -528,15 +529,16 @@
     const capture=turn?.resolved && !turn.blank && turn.winner!=null && turn.slot>=0;
     const taken=capture?tiles[turn.slot]:null;
     if(capture && turn.winner===0)playCpuTakeAudio(epoch);
-    if(taken){
-      animateTaken(taken.getBoundingClientRect(),turn.winner);
-      if(document.activeElement===taken)byId('phase').focus({preventScroll:true});
-    }
+    if(taken && document.activeElement===taken)byId('phase').focus({preventScroll:true});
     assign('previousRead', g.status?'前の読み：'+g.status:'');
-    if(g.phase==='done'){finishRound();return}
-    status(g.status||'次の札を読みます。');render();
-    // The selected interval has already elapsed from the read onset; UI feedback never adds a second wait.
-    if(epoch===token)void playTurn(epoch);
+    if(g.phase==='done')finishRound();
+    else {
+      status(g.status||'次の札を読みます。');render();
+      // The chosen interval has already elapsed; effects never add a wait.
+      if(epoch===token)void playTurn(epoch);
+    }
+    // The empty slot survives rendering. Read its position after the status/verse layout changes.
+    if(taken && epoch===token)animateTaken(taken.getBoundingClientRect(),turn.winner);
   }
   function settle(choice){
     if(!g||g.phase!=='dispute')return;
