@@ -102,14 +102,15 @@ test('Chromium: actual MP3 decodes once, CPU capture plays it and returning canc
  await item('この並びで覚える').click();
  assert.equal(await page.locator('.grid .card').evaluateAll(els=>els.some(el=>el.getAnimations().length)),false);
  await item('覚えた・序歌へ').click();
- await page.clock.runFor(11800);
+ await page.clock.runFor(12300);
  const result=await page.evaluate(()=>effects);
  assert.equal(await page.locator('#cpuScore').textContent(),'1',JSON.stringify({result,status:await page.locator('#compactStatus').textContent(),previous:await page.locator('#previousRead').textContent()}));
  assert.deepEqual(result.hands,['cpu']);
  assert.equal(result.audio.length,1);
  assert.ok(result.audio[0]>.19&&result.audio[0]<.48);
  assert.ok(result.spoken.length>=5);
- assert.ok(Math.abs(result.spokenAt[4]-result.audioAt)<8,'next upper verse starts without waiting for the MP3');
+ assert.ok(result.spokenAt[4]-result.audioAt>=result.audio[0]*1000-25,'next upper verse starts after the MP3');
+ assert.ok(result.spokenAt[4]-result.audioAt<=505,'audio watchdog caps the delay');
  page.on('dialog',dialog=>dialog.accept());
  await page.locator('#returnSetup').click();
  assert.equal(await page.locator('.capture-palm').count(),0);

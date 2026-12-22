@@ -22,8 +22,10 @@
   let stats=statsAvailable?GS.read():null, recordedTurn=null, turnStarted=0, playerTapAt=null, startRows=[], cleanCaptures=0;
   let g = null, token = 0, cpuAt = null, voice = null, sound = false, voiceInterrupted = false;
   let canTouch=false, canGlow = false, peek = false, selectedSlot = null, memoryStarted = 0, memoryTimer = 0;
+  let cardTouch=null, handledTouch=null;
   let speaking = null, controlsPhase = ''; const tiles = [], captureAnimations = new Set();
-  const dealAnimations = new Set();
+  const dealAnimations = new Set(), layoutAnimations = new Set();
+  const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') || {matches:false};
   const takeAudio = /*APP_TAKE_AUDIO*/ {assignments:{},clips:{}};
   const takeBuffers=new Map(), takeLoading=new Set();
   let takeContext=null, activeTake=null, voiceLookupCancel=null;
@@ -54,7 +56,7 @@
   }
   const normalizeLength = s => Array.from(s.normalize('NFKC').replace(/[\s、。・，．]/gu,'')).length;
   function wait(ms){return new Promise(r=>setTimeout(r,Math.max(0,ms)))}
-  const motionEnabled = () => byId('gentleMotion').checked && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motionEnabled = () => byId('gentleMotion').checked && !reducedMotion.matches;
   function takeCueId(){
     const character=(roster[g?.speed]||roster.normal).id;
     return takeAudio.assignments[character];
@@ -75,16 +77,8 @@
     } catch {} // Sound effects never hold up or interrupt the verse.
   }
   function stopTakeAudio(){
-    const take=activeTake;activeTake=null;
-    if(take){try{take.source.stop();}catch{}}
-  }
-  function duckTakeAudio(){
     const take=activeTake;
-    if(!take || take.ducked)return;
-    take.ducked=true;
-    const gain=take.volume.gain, t=takeContext.currentTime;
-    gain.setValueAtTime(gain.value,t);
-    gain.linearRampToValueAtTime(.035,t+.025);
+    if(take){try{take.source.stop();}catch{}finally{take.finish();}}
   }
   function playCpuTakeAudio(epoch){
     const buffer=takeBuffers.get(takeCueId());
@@ -93,16 +87,25 @@
     try {
       const source=takeContext.createBufferSource(), volume=takeContext.createGain();
       source.buffer=buffer;volume.gain.value=.44;
-      const take={source,volume,ducked:false};
-      source.connect(volume);volume.connect(takeContext.destination);activeTake=take;
-      source.onended=()=>{source.disconnect();volume.disconnect();if(activeTake===take)activeTake=null;};
-      source.start();
+      let finish;
+      const done=new Promise(resolve=>{finish=resolve;});
+      const take={source,finish(){
+        if(activeTake!==take)return;
+        activeTake=null;clearTimeout(watchdog);source.disconnect();volume.disconnect();finish();
+      }};
+      // Current cues are shorter than half a second. Don't stall if the audio
+      // system is suspended or never delivers its ended event.
+      const watchdog=setTimeout(stopTakeAudio,Math.min(500,Math.ceil(buffer.duration*1000)+35));
+      activeTake=take;
+      source.onended=take.finish;
+      source.connect(volume);volume.connect(takeContext.destination);source.start();
+      return done;
     } catch { stopTakeAudio(); }
   }
   function cancelDeal(){for(const animation of dealAnimations)animation.cancel();dealAnimations.clear();}
   function cancelAll(){
     voiceLookupCancel?.();
-    cancelDeal();stopTakeAudio();
+    cancelDeal();cancelLayout();stopTakeAudio();
     for(const animation of captureAnimations){animation.cancel();animation.oncancel?.();}
     if (speaking) speaking.finish(false);
     if(ready()) synth.cancel();
@@ -129,7 +132,7 @@
       let didStart=false;
       const started=()=>{
         if(epoch!==token || done)return false;
-        if(!didStart){didStart=true;duckTakeAudio();onStart?.();}
+        if(!didStart){didStart=true;onStart?.();}
         return true;
       };
       u.onstart=started;
@@ -203,9 +206,71 @@
       const button=document.createElement('button');button.type='button';button.className='card empty';
       button.dataset.owner=i<10?'cpu':'player';button.dataset.slot=String(i);
       const face=document.createElement('span');face.className='card-face';face.setAttribute('aria-hidden','true');button.append(face);
-      button.addEventListener('click',()=>hit(i));
+      button.addEventListener('pointerdown',e=>{
+        if(e.pointerType!=='touch'){handledTouch=null;return;}
+        if(!e.isPrimary)return;
+        cardTouch=null;
+        if(g?.phase!=='reading')return;
+        cardTouch={id:e.pointerId,slot:i,turn:g.turn,epoch:token,x:e.clientX,y:e.clientY,
+          at:now(),eligible:canTouch&&!peek&&!voiceInterrupted};
+        button.setPointerCapture(e.pointerId);
+      });
+      button.addEventListener('pointermove',e=>{
+        if(cardTouch?.id===e.pointerId && Math.hypot(e.clientX-cardTouch.x,e.clientY-cardTouch.y)>12)cardTouch.moved=true;
+      });
+      button.addEventListener('pointercancel',e=>{if(cardTouch?.id===e.pointerId)cardTouch=null;});
+      button.addEventListener('pointerup',e=>{
+        const tap=cardTouch;
+        if(tap?.id!==e.pointerId)return;
+        cardTouch=null;
+        // A layout change can send the synthesized click to a different slot.
+        handledTouch={id:e.pointerId,x:e.clientX,y:e.clientY,at:now()};
+        if(tap.eligible&&!tap.moved&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=12
+          && tap.epoch===token && tap.turn===g?.turn)hit(tap.slot,tap.at);
+      });
+      button.addEventListener('click',e=>{
+        const recent=handledTouch;
+        // Keyboard/AT activation keeps its native click path; only discard the touch echo.
+        if(recent && (e.pointerType==='touch' || e.sourceCapabilities?.firesTouchEvents
+          || (e.detail>0&&!e.pointerType)) && now()-recent.at<700
+          && (e.pointerId===recent.id || Math.hypot(e.clientX-recent.x,e.clientY-recent.y)<=12)){
+          handledTouch=null;return;
+        }
+        hit(i);
+      });
       tiles[i]=button;
       byId(i<10?'cpuGrid':'playerGrid').append(button);
+    }
+  }
+  function cancelLayout(){
+    for(const animation of layoutAnimations)animation.cancel();
+    layoutAnimations.clear();
+  }
+  // Read current on-screen positions by poem, not by slot. A second reorder can
+  // start partway through the first without jumping to the old destination.
+  function playerPositions(){
+    if(!motionEnabled())return null;
+    return new Map(g.board.slice(10).map((id,i)=>[id,tiles[i+10].getBoundingClientRect()]));
+  }
+  function animateLayout(before, exchange=null){
+    if(!before||!motionEnabled())return;
+    for(let i=10;i<20;i++){
+      const tile=tiles[i], from=before.get(g.board[i]);
+      if(!from||!tile.animate)continue;
+      const to=tile.getBoundingClientRect(), dx=from.left-to.left,dy=from.top-to.top;
+      if(Math.hypot(dx,dy)<1)continue;
+      const move=(x,y)=>'translate('+x+'px,'+y+'px)';
+      const frames=[{transform:move(dx,dy),zIndex:4}];
+      // Separate the two paths so the swapped cards don't disappear into each other.
+      if(exchange?.includes(i)){
+        const direction=exchange[0]===i?1:-1, length=Math.hypot(dx,dy);
+        const bend=Math.min(23,Math.min(to.width,to.height)*.40);
+        frames.push({transform:move(dx*.48-dy/length*bend,dy*.48+dx/length*bend),zIndex:direction===1?5:4,offset:.52});
+      }
+      frames.push({transform:'none',zIndex:4});
+      const animation=tile.animate(frames,{duration:290,easing:'cubic-bezier(.24,.65,.32,1)',fill:'backwards'});
+      layoutAnimations.add(animation);
+      animation.onfinish=animation.oncancel=()=>layoutAnimations.delete(animation);
     }
   }
   function mayPeek(){
@@ -220,7 +285,8 @@
     tiles.forEach((b,i)=>{
       const id=g.board[i]; const p=id==null?null:map.get(Number(id));
       const showBack=Boolean(p&&legalPeek&&!(g.phase==='reading'&&g.turn?.slot===i));
-      const text=p?(showBack?p.upper+(p.poet?'、'+p.poet:''):(p.toriKana||p.lVoice)):'';
+      const upperKana=showBack?(p.uCompare||p.uVoice):'', poetKana=showBack?p.poetKana:'';
+      const text=p?(showBack?upperKana+(poetKana?'、'+poetKana:''):(p.toriKana||p.lVoice)):'';
       const cls=['card',g.color||'blue'];
       if(!p)cls.push('empty');
       if(showBack)cls.push('back');
@@ -232,8 +298,16 @@
       if(face.dataset.content!==signature){
         face.dataset.content=signature;face.replaceChildren();
         if(p&&showBack){
-          const upper=document.createElement('span');upper.className='card-upper';upper.textContent=p.upper;face.append(upper);
-          if(p.poet){const poet=document.createElement('span');poet.className='card-poet';poet.textContent=p.poet;face.append(poet);}
+          for(const phrase of upperKana.split(/\s+/)){
+            const upper=document.createElement('span');upper.className='card-upper';upper.textContent=phrase;face.append(upper);
+          }
+          if(poetKana){
+            const poet=document.createElement('span');poet.className='card-poet';
+            for(const part of poetKana.replace(/\s+/g,'').match(/.{1,9}/gu)){
+              const col=document.createElement('span');col.textContent=part;poet.append(col);
+            }
+            face.append(poet);
+          }
         }else if(p){
           const c=Array.from((p.toriKana||p.lVoice).replace(/\s/g,''));
           const cuts=c.length>15?[6,11]:[5,10];
@@ -264,8 +338,12 @@
       controls(act('グー',()=>doRps('rock')),act('チョキ',()=>doRps('scissors')),act('パー',()=>doRps('paper')));
     }else if(phase==='setup'){
       controls(act('おまかせで並べる',()=>{
-        cancelDeal();const rowFocus=document.activeElement;
-        if(K.autoArrange(g)){selectedSlot=null;status('自分の札を下の句の五十音順に並べました。');tileView();rowFocus?.focus();}
+        if(!g||g.phase!=='setup'||!g.dealt)return;
+        const before=playerPositions();
+        if(K.autoArrange(g)){
+          cancelDeal();cancelLayout();selectedSlot=null;
+          status('自分の札を下の句の五十音順に並べました。');tileView();animateLayout(before);
+        }
       }),act('この並びで覚える',beginMemory,true));
     }else if(phase==='memory'){
       const peekControl=act(peek?'札を表に戻す':'札の裏を見る',togglePeek);
@@ -358,17 +436,22 @@
     status(g.rpsText|| (g.dealt?'10枚ずつ札を配りました。':'あいこ。もう一度。'));
     if(g.dealt){animateDeal(g.dealFirst);help('自分の札を2枚選ぶと、場所を入れ替えられます。');controlItems().querySelector('button')?.focus();}
   }
-  function hit(slot){
+  function hit(slot,timestamp=now()){
     if(!g||g.board[slot]==null||voiceInterrupted)return;
     if(g.dealt&&g.phase==='setup'&&slot>=10){
-      cancelDeal();
       if(selectedSlot===null){selectedSlot=slot;status('入れ替える相手の札を選ぼう。')}
       else if(selectedSlot===slot){selectedSlot=null;status('札の選択を取り消しました。')}
-      else{K.swap(g,selectedSlot,slot);selectedSlot=null;status('2枚を入れ替えました。')}
+      else{
+        const from=selectedSlot,before=playerPositions();
+        if(K.swap(g,from,slot)){
+          cancelDeal();cancelLayout();selectedSlot=null;status('2枚を入れ替えました。');
+          render();animateLayout(before,[from,slot]);return;
+        }
+        selectedSlot=null;
+      }
       render();return;
     }
     if(g.phase!=='reading'||!canTouch||peek)return;
-    const timestamp=now();
     const action=K.touch(g,1,slot,timestamp);
     if(action==='correct')playerTapAt=timestamp;
     if(action!=='ignored')feedback(action,1);
@@ -398,6 +481,7 @@
   }
   async function beginOpening(){
     if(!g || g.phase!=='memory' || (!g.practice && now()-memoryStarted<59900))return;
+    prepareTakeAudio(); // A direct gesture can resume audio after asynchronous voice discovery.
     K.opening(g); if(memoryTimer) clearInterval(memoryTimer);memoryTimer=0;
     peek=false;status('よろしくお願いします。序歌は取らずに聞きます。');
     help('この歌に対応する取り札はありません。');render();byId('phase').focus();
@@ -584,17 +668,21 @@
     const turn=g.turn;
     const capture=turn?.resolved && !turn.blank && turn.winner!=null && turn.slot>=0;
     const taken=capture?tiles[turn.slot]:null;
-    if(capture && turn.winner===0)playCpuTakeAudio(epoch);
+    const cueDone=capture && turn.winner===0?playCpuTakeAudio(epoch):null;
     if(taken && document.activeElement===taken)byId('phase').focus({preventScroll:true});
     assign('previousRead', g.status?'前の読み：'+g.status:'');
     if(g.phase==='done')finishRound();
     else {
       status(g.status||'次の札を読みます。');render();
-      // The chosen interval has already elapsed; effects never add a wait.
-      if(epoch===token)void playTurn(epoch);
+      // A CPU cue gets its own brief audio space before the next verse.
+      // The visual animation does not gate the next reading.
     }
     // The empty slot survives rendering. Read its position after the status/verse layout changes.
     if(taken && epoch===token)animateTaken(taken.getBoundingClientRect(),turn.winner);
+    if(g.phase!=='done'){
+      if(cueDone)await cueDone;
+      if(epoch===token && !voiceInterrupted)void playTurn(epoch);
+    }
   }
   function settle(choice){
     if(!g||g.phase!=='dispute')return;
@@ -668,5 +756,7 @@
   byId('gameStats').addEventListener('toggle',()=>{if(g)renderStats(byId('gameStats'),g.color);});
   byId('homeStats').hidden=!statsAvailable;
   byId('returnSetup').addEventListener('click',()=>leave());
+  reducedMotion.addEventListener?.('change',()=>{if(reducedMotion.matches){cancelDeal();cancelLayout();}});
+  byId('gentleMotion').addEventListener('change',()=>{if(!motionEnabled()){cancelDeal();cancelLayout();}});
   setupRoster();buildTiles();
 })();
