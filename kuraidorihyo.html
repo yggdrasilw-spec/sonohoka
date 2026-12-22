@@ -29,6 +29,10 @@ button{touch-action:manipulation}
 .total-number{font-size:clamp(24px,4vw,38px);font-weight:800;letter-spacing:.02em;word-break:break-all}
 .total-kanji{font-size:15px;color:#555;max-width:100%;text-align:center}
 .total-kanji.hidden{display:none}
+.total-panel [hidden]{display:none}
+.answer-toggle{min-height:44px;background:#f6f7f8;border-color:#adb5bd}
+.answer-toggle[aria-pressed="true"]{background:#e8f3fc;border-color:#3974a2}
+#read-total-btn:disabled{opacity:.5;cursor:default}
 .btn-read{background:#fff7d6;border-color:#dfbf3d}
 .btn-reading-toggle{background:#f6f7f8;border-color:#adb5bd}
 
@@ -72,7 +76,17 @@ button{touch-action:manipulation}
 .col.dot-col .col-footer{font-size:24px;min-height:44px;padding:4px 1px}
 .col-svg-area{height:340px;display:flex;align-items:center;justify-content:center;padding:3px;position:relative;overflow:hidden}
 .col-svg-area svg{overflow:visible;display:block}
-.col-footer{padding:8px 4px;text-align:center;font-size:30px;font-weight:800;border-top:2px solid #9da3a9;background:rgba(255,255,255,.75);color:#222;min-height:54px}
+.col-footer{display:flex;align-items:center;justify-content:center;padding:4px;text-align:center;font-size:30px;font-weight:800;border-top:2px solid #9da3a9;background:rgba(255,255,255,.75);color:#222;min-height:54px}
+
+.answers-hidden .col-footer > *{visibility:hidden}
+.leading-zero-btn{min-height:44px;padding:2px 5px;border:1px solid #8094a2;border-radius:7px;background:#fff;color:#344c5f;font-size:16px;font-weight:800;cursor:pointer}
+.dot-col .leading-zero-btn{min-height:34px;font-size:12px}
+.leading-zero-btn:focus-visible,.answer-toggle:focus-visible,.zero-help button:focus-visible{outline:3px solid #0969b0;outline-offset:2px}
+.zero-help{box-sizing:border-box;width:min(440px,calc(100% - 24px));margin:auto;padding:18px;border:1px solid #8094a2;border-radius:12px;color:#2d3436;background:#fff}
+.zero-help::backdrop{background:#18263680}
+.zero-help h2{font-size:20px;margin-bottom:10px}
+.zero-help p{margin-bottom:10px;line-height:1.7}
+.zero-help button{min-height:44px}
 
 .carry-popup{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.5);background:rgba(255,245,202,.97);border:2px solid #ef9b19;color:#bd6200;padding:6px 12px;border-radius:20px;font-weight:800;font-size:17px;white-space:nowrap;pointer-events:none;opacity:0;z-index:500;box-shadow:0 4px 10px rgba(0,0,0,.12);animation:popupAnim 1.15s ease-out forwards}
 @keyframes popupAnim{0%{opacity:0;transform:translate(-50%,-30%) scale(.65)}20%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}75%{opacity:1;transform:translate(-50%,-68%) scale(1)}100%{opacity:0;transform:translate(-50%,-90%) scale(.92)}}
@@ -150,7 +164,8 @@ button{touch-action:manipulation}
     <span id="total-number" class="total-number">5</span>
     <span id="total-kanji" class="total-kanji">五</span>
     <button id="reading-toggle-btn" class="btn-read btn-reading-toggle" onclick="toggleReadingDisplay()">読み方をかくす</button>
-    <button class="btn-read" onclick="readTotal()">🔊 数をよむ</button>
+    <button id="read-total-btn" class="btn-read" onclick="readTotal()">🔊 数をよむ</button>
+    <button type="button" id="answer-toggle-btn" class="btn-read answer-toggle" aria-pressed="false" aria-controls="total-number total-kanji main-chart" onclick="toggleAnswerDisplay()">答えをかくす</button>
   </div>
 
   <div class="chart-scroll" id="chart-scroll">
@@ -164,8 +179,15 @@ button{touch-action:manipulation}
     </div>
   </div>
 
+  <dialog class="zero-help" id="leading-zero-help" aria-labelledby="leading-zero-heading">
+    <h2 id="leading-zero-heading">左はしの 0 は なぜ書かないの？</h2>
+    <p>いちばん左の 0 でない数字より左の位には、まとまりがありません。その 0 を書いても数の大きさは変わらないので、書きません。たとえば、0005 は 5 と書きます。</p>
+    <p>5 は 50 とちがいます。50 の一の位の 0 や、305 の十の位の 0 は、数字の位を表すために書きます。どの位も 0 のときは、0 を一つ書きます。</p>
+    <form method="dialog"><button class="btn-action" autofocus>とじる</button></form>
+  </dialog>
+
   <div class="palette-title" id="palette-title">下のカード・タイルを、同じ位の部屋へドラッグして1こ追加できます</div>
-<span data-edu-feedback="edu-app-21" data-edu-title="大きい数タイル量感・位取り表アプリ" data-edu-version="38bc4175f"></span>
+<span data-edu-feedback="edu-app-21" data-edu-title="大きい数タイル量感・位取り表アプリ" data-edu-version="20261222-1"></span>
 
   <div class="palette-scroll" id="palette-scroll">
     <div class="palette" id="palette"></div>
@@ -264,6 +286,7 @@ let displayMode = 'A'; // A=実物タイル B=数字カード C=赤ドット
 let ruleMode = 'normal'; // normal=自動まとめ free=自分でまとめる
 let isSoundOn = true;
 let isReadingVisible = true;
+let isAnswerHidden = false;
 let dragData = null;
 let overlayEl = null;
 let aggregateState = null;
@@ -607,6 +630,7 @@ function renderAll(){
 function renderChart(){
   const chart=document.getElementById('main-chart'),strip=document.getElementById('group-strip'),canvas=document.getElementById('chart-canvas');
   chart.innerHTML=''; strip.innerHTML='';
+  const highestUsedPlace = Math.max(0, values.findLastIndex(value=>value!==0));
   let totalW=0;
   for(let exp=visibleCount-1;exp>=0;exp--){
     const w=colWidth(exp); totalW+=w;
@@ -628,7 +652,20 @@ function renderChart(){
     else if(displayMode==='B') renderCards(exp,svg,values[exp]);
     else renderDots(exp,svg,values[exp]);
     const footer=document.createElement('div'); footer.className='col-footer';
-    footer.textContent=aggCard ? aggCard.text : values[exp];
+    if(!aggregateState && exp>highestUsedPlace){
+      const explain=document.createElement('button');
+      explain.type='button';
+      explain.className='leading-zero-btn';
+      explain.textContent='書かない';
+      explain.setAttribute('aria-label',placeDef(exp).name+'の 0 を書かない理由');
+      explain.setAttribute('aria-haspopup','dialog');
+      explain.onclick=()=>document.getElementById('leading-zero-help').showModal();
+      footer.appendChild(explain);
+    }else{
+      const digit=document.createElement('span');
+      digit.textContent=aggCard ? aggCard.text : values[exp];
+      footer.appendChild(digit);
+    }
     col.append(header,area,footer); chart.appendChild(col);
   }
   canvas.style.width=totalW+'px';
@@ -732,12 +769,19 @@ function renderPlaceControls(){
 }
 function updateTotalPanel(){
   const t=totalValue();
-  document.getElementById('total-number').textContent=t.toString();
+  const numberEl=document.getElementById('total-number');
+  numberEl.textContent=isAnswerHidden?'？':t.toString();
   const kanjiEl=document.getElementById('total-kanji');
   kanjiEl.textContent=numberToJapaneseKanji(t);
-  kanjiEl.classList.toggle('hidden',!isReadingVisible);
+  kanjiEl.classList.toggle('hidden',isAnswerHidden||!isReadingVisible);
   const toggleBtn=document.getElementById('reading-toggle-btn');
-  if(toggleBtn) toggleBtn.textContent=isReadingVisible?'読み方をかくす':'読み方を表示';
+  toggleBtn.hidden=isAnswerHidden;
+  toggleBtn.textContent=isReadingVisible?'読み方をかくす':'読み方を表示';
+  document.getElementById('read-total-btn').disabled=isAnswerHidden;
+  document.getElementById('main-chart').classList.toggle('answers-hidden',isAnswerHidden);
+  const answerBtn=document.getElementById('answer-toggle-btn');
+  answerBtn.textContent=isAnswerHidden?'答えを見せる':'答えをかくす';
+  answerBtn.setAttribute('aria-pressed',String(isAnswerHidden));
 }
 function fillPlaceSelect(sel,oldValue,defaultExp){
   if(!sel) return;
@@ -875,7 +919,14 @@ function toggleReadingDisplay(){
   updateTotalPanel();
   playSound('click');
 }
+function toggleAnswerDisplay(){
+  isAnswerHidden=!isAnswerHidden;
+  if(isAnswerHidden) window.speechSynthesis?.cancel();
+  updateTotalPanel();
+  playSound('click');
+}
 function readTotal(){
+  if(isAnswerHidden) return;
   const t=totalValue(),kanji=numberToJapaneseKanji(t); speakText(kanji); playSound('click');
 }
 function resetAll(){
