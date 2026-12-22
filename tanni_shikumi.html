@@ -72,6 +72,10 @@ ruby rt{font-size:.62em;font-weight:500}
   let lastSpoken = '';
   let ready = false;
   let changingMode = false;
+  const audioData = __AUDIO_DATA__;
+  let mediaTracks = null;
+  let mediaTimeout;
+  let playSerial = 0;
   if(__LAB_TAP__){var pt=0;var o=window.__sfx;window.__sfx=function(k){if(k!=="tap")clearTimeout(pt);return o(k);};
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("button");if(!b||b.id==="tts-read")return;clearTimeout(pt);pt=setTimeout(function(){o("tap");},0);},true);}
 
@@ -91,6 +95,72 @@ return t.replace(/Q\s*(\d+)[.．]?\s*/g,"もんだい$1、")
 .replace(/\s+/g," ").trim();
 }
 
+  function key(text) {
+    return fix(text).replace(/\s+/g, '').replace(/[。！？!?.]+$/, '');
+  }
+  const questions = new Map(audioData.questions.map(([text, id, choices]) => [
+    key(text), {id, choices: new Map(choices.map(([label, choiceId]) => [key(label), choiceId]))}
+  ]));
+  const fixedLines = new Map(audioData.events.map(([text, id]) => [key(text), id]));
+
+  function recordableParts(parts) {
+    const ids = [];
+    let current;
+    for (const element of parts) {
+      const value = key(readText(element));
+      let id;
+      if (element.matches(questionSelector + ',.quiz-q')) {
+        current = questions.get(value);
+        id = current?.id;
+      } else if (element.matches('button')) {
+        id = current?.choices.get(value);
+      } else {
+        current = undefined;
+        id = fixedLines.get(value);
+      }
+      if (!id) return null;
+      ids.push(id);
+    }
+    return ids.length ? ids : null;
+  }
+
+  function speakParts(parts, text) {
+    const ids = recordableParts(parts);
+    stop();
+    if (!ids) {
+      say(text);
+      return;
+    }
+    const serial = playSerial;
+    const tracks = ids.map(id => new Audio(audioData.base + id + '.mp3'));
+    mediaTracks = tracks;
+    function fallback() {
+      if (serial !== playSerial) return;
+      stop();
+      say(text);
+    }
+    function play(index) {
+      if (serial !== playSerial) return;
+      if (index === tracks.length) {
+        mediaTracks = null;
+        return;
+      }
+      const track = tracks[index];
+      track.onended = () => play(index + 1);
+      track.play().catch(fallback);
+    }
+    mediaTimeout = setTimeout(fallback, 6000);
+    Promise.all(tracks.map(track => new Promise(resolve => {
+      track.onerror = fallback;
+      if (track.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) resolve();
+      else track.oncanplay = resolve;
+    }))).then(() => {
+      if (serial !== playSerial) return;
+      clearTimeout(mediaTimeout);
+      play(0);
+    });
+  }
+
   function visible(element) {
     return element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible';
   }
@@ -106,6 +176,15 @@ return t.replace(/Q\s*(\d+)[.．]?\s*/g,"もんだい$1、")
 
   function stop() {
     clearTimeout(changeTimer);
+    clearTimeout(mediaTimeout);
+    playSerial++;
+    if (mediaTracks) {
+      for (const track of mediaTracks) {
+        track.onended = track.onerror = track.oncanplay = null;
+        track.pause();
+      }
+      mediaTracks = null;
+    }
     speech.cancel();
   }
 
@@ -152,7 +231,7 @@ return t.replace(/Q\s*(\d+)[.．]?\s*/g,"もんだい$1、")
         const text = readText(source);
         if (text && text !== lastSpoken) {
           lastSpoken = text;
-          say(text);
+          speakParts([source], text);
         }
       }, reduceMotion ? 100 : 350);
     });
@@ -183,10 +262,10 @@ return t.replace(/Q\s*(\d+)[.．]?\s*/g,"もんだい$1、")
     const separateQuiz = document.querySelector('#quiz-grid')?.closest('.quiz-card') ||
       document.querySelector('#quiz-q')?.closest('.quiz-card,#quiz-card');
     function readCurrent(readQuiz = false) {
-      const active = speech.speaking || speech.pending;
+      const active = mediaTracks || speech.speaking || speech.pending;
       clearTimeout(changeTimer);
       if (active) {
-        speech.cancel();
+        stop();
         return;
       }
       const question = [...document.querySelectorAll(questionSelector)].find(visible);
@@ -201,7 +280,7 @@ return t.replace(/Q\s*(\d+)[.．]?\s*/g,"もんだい$1、")
       } else {
         parts = lessons;
       }
-      say(parts.map(readText).filter(Boolean).join('。') || 'うごかして みよう。せつめいが でるよ。');
+      speakParts(parts, parts.map(readText).filter(Boolean).join('。') || 'うごかして みよう。せつめいが でるよ。');
     }
     button.addEventListener('click', () => readCurrent());
     document.querySelector('header').append(button);
@@ -221,6 +300,8 @@ return t.replace(/Q\s*(\d+)[.．]?\s*/g,"もんだい$1、")
 "use strict";
 var APPS=JSON.parse(document.getElementById("apps").textContent);
 var narration=document.getElementById("lab-narration").textContent;
+var lessonAudio={"length":{"questions":[["Q1. 1kmは、1mが いくつ あつまった 長さかな？","length-q1",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["Q2. 校庭の 100mそうの コースが いくつ つながると 1kmになるかな？","length-q2",[["5こ","length-q2-choice-1"],["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"]]],["Q3. 大型バス（約10m）は、手を ひろげた はばが 1mの 子ども なんにんぶん かな？","length-q3",[["5にんぶん","length-q3-choice-1"],["10にんぶん","length-q3-choice-2"],["100にんぶん","length-q3-choice-3"]]],["Q4. 小学校から えきまで 1km。ふつうに あるくと だいたい どのくらい かかるかな？","length-q4",[["1ふん","length-q4-choice-1"],["12〜15ふん","length-q4-choice-2"],["1じかん","length-q4-choice-3"]]]],"events":[["りょう手を ぱっと ひろげた 長さが だいたい 1mだよ。","length-step-1"],["1mが 10こ あつまると 10m！ おおがたバス 1だいぶんの 長さだよ。","length-step-2"],["10mが 10こで 100m！ こうていの 100mそうの 長さ。手を ひろげた はばが 1mの 子どもは もう こんなに 小さいよ！","length-step-3"],["100mの こうていが 10こぶんで 1000m ＝ 1km！ 小学校から えきまで、あるくと だいたい 12〜15ふん かかるよ。","length-step-4"]]},"mm":{"questions":[["Q1. つぎの 🎲 サイコロの 1へんが 1cmなら、1mmが いくつぶん かな？","mm-q1",[["5 こぶん","length-q2-choice-1"],["10 こぶん","length-q1-choice-1"],["100 こぶん","length-q1-choice-2"]]],["Q2. つぎの ✉️ はがきの よこはば（10cm）は、1mmが いくつぶん かな？","mm-q2",[["10 こぶん","length-q1-choice-1"],["100 こぶん","length-q1-choice-2"],["1000 こぶん","length-q1-choice-3"]]],["Q3. つぎの ✏️ えんぴつ 1ぽん（17cm）は、1mmが だいたい いくつぶん かな？","mm-q3",[["17 こぶん","mm-q3-choice-1"],["170 こぶん","mm-q3-choice-2"],["1700 こぶん","mm-q3-choice-3"]]],["Q4. つぎの 🪑 よこはばが 60cmの つくえは、1mmが いくつぶん かな？","mm-q4",[["60 こぶん","mm-q4-choice-1"],["600 こぶん","mm-q4-choice-2"],["6000 こぶん","mm-q4-choice-3"]]],["Q5. さいご！ 📏 1mものさし（1m）は、1mmが いくつぶん あつまっているかな？","mm-q5",[["100 こぶん","length-q1-choice-2"],["500 こぶん","mm-q5-choice-2"],["1000 こぶん","length-q1-choice-3"]]]],"events":[["⭕ せいかい！ サイコロ（1cm）は 1mmが 10こぶんだよ！","mm-q1-ok"],["⭕ せいかい！ はがきの よこ（10cm）は 1mmが 100こぶんだよ！","mm-q2-ok"],["⭕ せいかい！ えんぴつ 1ぽん（17cm）は 1mmが だいたい 170こぶん！","mm-q3-ok"],["❌ おしい！ 1cm＝10mm だから、17cmは 1mmが 170こぶんだよ！","mm-q3-retry"],["⭕ せいかい！ つくえの よこ（60cm）は 1mmが 600こぶんだよ！","mm-q4-ok"],["⭕ せいかい！ 1mは 1mmが 1000こぶん！ 1mmが 1000こ あつまると 1mになるよ！","mm-q5-ok"],["❌ おしい！ 1mは 1mmが 1000こ あつまった 長さだよ！","mm-q5-retry"],["えんぴつの しんの さきが 1mm！ 定規の 0〜1mm に ピタッと あっているね。","mm-step-1"],["1mmが 10こぶんで サイコロ 1こ（10mm ＝ 1cm）！ となりどうし くらべてみよう。","mm-step-2"],["あたらしい えんぴつ 1ぽんは だいたい 170mm（17cm）！ 1mmが 170こぶんだよ。","mm-step-4"],["がっこうの つくえの よこはばは 600mm（60cm）！ 1mmが 600こも ならぶよ。","mm-step-5"],["1mは 1mmが 1000こ あつまった 長さ！『m（ミリ）』は 1000こ あつまると もとの大きさになるよ！","mm-step-6"]]},"volume":{"questions":[["Q1. 目ぐすり 1本（10mL）には、1mL（スポイト 1すい）が いくつぶん 入っている？","volume-q1",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["Q2. えいようドリンク 1本（100mL）は 1dLます と おなじかさ。1mL が いくつぶん？","volume-q2",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["Q3. 1Lぎゅうにゅうパックを まんたんにするには、えいようドリンク（100mL）が 何本ぶん いる？","volume-q3",[["10本","volume-q3-choice-1"],["100本","volume-q3-choice-2"],["1000本","volume-q3-choice-3"]]],["Q4. 1Lは、1mLの水キューブが ぜんぶで いくつ あつまった かさ？","volume-q4",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]]],"events":[["⭕ せいかい！ 目ぐすり 1本（10mL）は、1mL が 10こぶんだよ！","volume-q1-ok"],["⭕ せいかい！ 100mL（1dL）は、1mL が 100こぶんだよ！","volume-q2-ok"],["⭕ せいかい！ 100mL が 10本ぶんで 1000mL ＝ 1L に なるよ！","volume-q3-ok"],["⭕ せいかい！ 1mL が 1000こ あつまると 1L！ m（ミリ）の ひみつ ばっちりだね！","volume-q4-ok"],["❌ おしい！ 1mL が 1000こ あつまると 1L に なるよ。","volume-q4-retry"]]},"weight":{"questions":[["Q1. 1kgの おもりと つりあうには、1円玉（1g）は 何まい ひつよう？","weight-q1",[["10まい","weight-q1-choice-1"],["100まい","weight-q1-choice-2"],["1000まい","weight-q1-choice-3"]]],["Q2. 100gの かたまりは、いくつ あつまると 1kgに なる？","weight-q2",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["Q3. キロ（k）は、もとの単位が いくつ あつまった 大きさ？","weight-q3",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]]],"events":[["⭕ せいかい！ 1gが 1000こ あつまると 1kg（1000g）になるよ！","weight-q1-ok"],["❌ おしい！ てんびんで 1000g をためしてみよう。","weight-q1-retry"],["⭕ せいかい！ 100gが 10こで 1000g（1kg）！ゲージも10マスだね！","weight-q2-ok"],["❌ おしい！ 上の100gゲージが 何マスあるか 数えてみよう。","weight-q2-retry"],["⭕ せいかい！ キロ（k）は「1000こ あつまった 大きさ」の しるしだよ！","weight-q3-ok"]]},"summary":{"questions":[["1mが 1000こ あつまった 長さを、なんと かくかな？","summary-q1",[["1km","summary-q1-choice-1"],["1cm","summary-q1-choice-2"],["1mm","summary-q1-choice-3"]]],["1kgの おもりと 天びんで ちょうど つりあうには、1円玉（1g）が 何こ いるかな？","summary-q2",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["太さが 1mmの しんを すきまなく 1000本 ならべると、どの 長さと おなじに なるかな？","summary-q3",[["1cm","summary-q1-choice-2"],["10cm","summary-q3-choice-2"],["1m","summary-q3-choice-3"]]],["1Lの ぎゅうにゅうパックの なかには、1mLの 水キューブが 何こ 入るかな？","summary-q4",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["校庭の 100m走トラックが 10こ ならぶと、ちょうど どれくらいの 長さに なるかな？","summary-q5",[["10m","summary-q5-choice-1"],["1km","summary-q1-choice-1"],["10km","summary-q5-choice-3"]]],["1へんが 1cmの サイコロが 何こ ならぶと、1mものさしと おなじ 長さに なるかな？","summary-q7",[["10こ","length-q1-choice-1"],["100こ","length-q1-choice-2"],["1000こ","length-q1-choice-3"]]],["「k（キロ）」と「m（ミリ）」、どちらの 単位でも かぎに なる 大切な 数は いくつかな？","summary-q8",[["10","summary-q8-choice-1"],["100","summary-q8-choice-2"],["1000","summary-q8-choice-3"]]],["水 1L（1000mL）の 重さは、だいたい どれくらいかな？","summary-q9",[["10g","summary-q9-choice-1"],["100g","summary-q9-choice-2"],["1kg","summary-q9-choice-3"]]],["3kg は、1g が 何こ あつまった 重さかな？","summary-q10",[["30こ","summary-q10-choice-1"],["300こ","summary-q10-choice-2"],["3000こ","summary-q10-choice-3"]]]],"events":[]}};
+var lessonAudioBase=new URL("media/tanni-lessons/",location.href).href;
 var NAMES={length:"長さ 1mから1km",weight:"重さ 1gから1kg",mm:"長さ 1mmから1m",volume:"かさ 1mLから1L",summary:"まとめとクイズ"};
 var ORDER=["length","weight","mm","volume","summary"];
 var tabs=[].slice.call(document.querySelectorAll(".tab"));
@@ -234,7 +315,7 @@ function show(id,focus){
  [].slice.call(document.querySelectorAll("iframe")).forEach(function(f){f.remove();});
  if(APPS[id]){
   var f=document.createElement("iframe");
-  f.title=NAMES[id];f.setAttribute("sandbox","allow-scripts");f.srcdoc=APPS[id].replace("__SND__",snd?"true":"false").replace("__LAB_NARRATION__",function(){return "<script>"+narration.replace("__TTS__",tts?"true":"false").replace("__LAB_TAP__",String(id==="length"||id==="volume"))+"<"+"/script>";});
+  f.title=NAMES[id];f.setAttribute("sandbox","allow-scripts");f.srcdoc=APPS[id].replace("__SND__",snd?"true":"false").replace("__LAB_NARRATION__",function(){return "<script>"+narration.replace("__TTS__",tts?"true":"false").replace("__LAB_TAP__",String(id==="length"||id==="volume")).replace("__AUDIO_DATA__",function(){return JSON.stringify({...lessonAudio[id],base:lessonAudioBase});})+"<"+"/script>";});
   document.querySelector("#panel-"+id+" .slot").appendChild(f);fit();
  }
  try{history.replaceState(null,"","#"+id);}catch(e){}
