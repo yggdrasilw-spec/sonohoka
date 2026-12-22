@@ -9202,6 +9202,15 @@ body.modal-open{overflow:hidden;}
     'practice-clock-hint', 'practice-elapsed-from', 'practice-elapsed-until',
     'practice-first-back', 'practice-first-forward', 'practice-forward-result',
     'practice-then-forward', 'practice-time-q',
+    'capture-01-hint', 'capture-02-hint', 'capture-03-hint',
+    'capture-04-hint', 'capture-05-hint', 'capture-06-hint',
+    'mission-01-hint-1', 'mission-01-hint-2', 'mission-01-hint-3',
+    'mission-02-hint-1', 'mission-02-hint-2', 'mission-02-hint-3',
+    'mission-03-hint-1', 'mission-03-hint-2', 'mission-03-hint-3',
+    'mission-04-hint-1', 'mission-04-hint-2', 'mission-04-hint-3',
+    'mission-05-hint-1', 'mission-05-hint-2', 'mission-05-hint-3',
+    'test-01-hint', 'test-02-hint', 'test-03-hint',
+    'test-04-hint', 'test-05-hint', 'test-06-hint',
     'sec-sprint-lead', 'sec-rope-lead', 'sec-dive-lead',
     'sec-sprint-clock', 'sec-rope-clock', 'sec-dive-clock',
     'sec-sprint-length', 'sec-rope-length', 'sec-dive-length',
@@ -9217,6 +9226,13 @@ body.modal-open{overflow:hidden;}
   function markLessonNarration(element,key){
     if(lessonRecordingIds.has(key))element.dataset.lessonRecording=key;
     else delete element.dataset.lessonRecording;
+  }
+  function setScheduleFeedback(element,text,recording){
+    markLessonNarration(element,recording);
+    element.textContent=text;
+  }
+  function scheduleHintId(mode,index,stage){
+    return mode+'-'+String(index+1).padStart(2,'0')+'-hint'+(stage?'-'+stage:'');
   }
   function markScheduleNarration(prefix,index,prompt,answer){
     const item=prefix+'-'+String(index+1).padStart(2,'0');
@@ -9347,6 +9363,11 @@ body.modal-open{overflow:hidden;}
       return true;
     }
     function speakLesson(changed){
+      const hint=changed.find(({el})=>/^(test|capture|mission)-\d\d-hint(?:-\d)?$/.test(el.dataset.lessonRecording));
+      if(hint){
+        AppAudio.speak(hint.text,{recordings:[lessonRecording(hint.el.dataset.lessonRecording)],rate:.94,delay:35});
+        return true;
+      }
       const answer=changed.find(({el})=>el.dataset.lessonAnswer || el.dataset.lessonRecording?.endsWith('-answer'));
       const lesson=answer || changed.find(({el})=>el.dataset.lessonRecording);
       if(!lesson)return false;
@@ -10472,21 +10493,22 @@ const SCHEDULE_TEST_SCENES=[
   [{person:'E',key:'penguin',phase:'end',label:'ペンギンを見終わる'},{person:'E',key:'aquarium',phase:'mid',label:'近くの水そう'},{person:'E',key:'dolphin',phase:'start',label:'イルカショーへ向かう'}]
 ];
 function renderScheduleTest(){
+  AppAudio.stopSpeech();
   const p=SCHEDULE_TEST_PROBLEMS[testIndex];
   markScheduleNarration('test',testIndex,testQuestionEl,testExplainEl);
   testLevelEl.textContent=p.level;testStoryEl.textContent=p.story;renderProblemSceneStrip(testScenesEl,SCHEDULE_TEST_SCENES[testIndex],'🖼️ この問題の場面');testFactsEl.innerHTML=p.facts.map(x=>`<span class="sch-back-chip">${x}</span>`).join('');testQuestionEl.textContent=p.question;
   testChoicesEl.innerHTML=p.choices.map((x,i)=>`<button class="sch-back-choice" data-i="${i}">${x}</button>`).join('');
-  testFeedbackEl.textContent='必要な情報だけを見つけて考えよう。';testSolutionEl.classList.add('hidden');testExplainEl.textContent=p.explain;testHintBtn.disabled=false;
+  setScheduleFeedback(testFeedbackEl,'必要な情報だけを見つけて考えよう。');testSolutionEl.classList.add('hidden');testExplainEl.textContent=p.explain;testHintBtn.disabled=false;
   testNextBtn.textContent=testIndex===SCHEDULE_TEST_PROBLEMS.length-1?'最初にもどる ↺':'つぎの問題 →';
   testChoicesEl.querySelectorAll('.sch-back-choice').forEach(btn=>btn.addEventListener('click',()=>{
     const chosen=p.choices[Number(btn.dataset.i)],ok=chosen===p.answer;
     AppAudio.playSound(ok?'correct':'wrong');
     testChoicesEl.querySelectorAll('.sch-back-choice').forEach(b=>{b.disabled=true;if(p.choices[Number(b.dataset.i)]===p.answer)b.classList.add('correct');});if(!ok)btn.classList.add('wrong');
-    testFeedbackEl.textContent=ok?'正解。':'ちがいます。どの数字が「時刻」で、どの数字が「時間」か整理しよう。';testSolutionEl.classList.remove('hidden');
+    setScheduleFeedback(testFeedbackEl,ok?'正解。':'ちがいます。どの数字が「時刻」で、どの数字が「時間」か整理しよう。');testSolutionEl.classList.remove('hidden');
   }));
 }
 testOpenBtn?.addEventListener('click',()=>{testIndex=0;renderScheduleTest();testOverlay.classList.remove('hidden');});testCloseBtn?.addEventListener('click',()=>{testOverlay.classList.add('hidden');AppAudio.stopSpeech();});testOverlay?.addEventListener('click',e=>{if(e.target===testOverlay){testOverlay.classList.add('hidden');AppAudio.stopSpeech();}});
-testHintBtn?.addEventListener('click',()=>{const p=SCHEDULE_TEST_PROBLEMS[testIndex];testFeedbackEl.textContent=`ヒント：${p.hint}`;testHintBtn.disabled=true;});
+testHintBtn?.addEventListener('click',()=>{const p=SCHEDULE_TEST_PROBLEMS[testIndex];setScheduleFeedback(testFeedbackEl,`ヒント：${p.hint}`,scheduleHintId('test',testIndex));testHintBtn.disabled=true;});
 testNextBtn?.addEventListener('click',()=>{testIndex=(testIndex+1)%SCHEDULE_TEST_PROBLEMS.length;renderScheduleTest();});
 
 
@@ -10506,6 +10528,7 @@ let capQuizIndex=0, capQuizSelectedKind='', capQuizSelectedConcept='', capQuizAn
 document.body.appendChild(capQuizOverlay);
 function renderCapChoiceWrap(root, opts, selected, onPick){root.innerHTML=opts.map(o=>`<button class="sch-capquiz-choice ${selected===o.value?'selected':''}" data-v="${o.value}">${o.label}</button>`).join('');root.querySelectorAll('.sch-capquiz-choice').forEach(btn=>btn.addEventListener('click',()=>onPick(btn.dataset.v)));}
 function renderCaptureQuiz(){
+  AppAudio.stopSpeech();
   const q=CAPTURE_CHALLENGES[capQuizIndex]; capQuizSelectedKind=''; capQuizSelectedConcept=''; capQuizAnswered=false;
   markScheduleNarration('capture',capQuizIndex,capQuizStoryEl,capQuizExplainEl);
   const card=capQuizOverlay.querySelector('.sch-capquiz-card'); if(card) card.scrollTop=0;
@@ -10518,7 +10541,7 @@ function renderCaptureQuiz(){
   function pickConcept(v){ if(capQuizAnswered)return; capQuizSelectedConcept=v; renderCapChoiceWrap(capQuizConceptChoicesEl,conceptOpts,capQuizSelectedConcept,pickConcept); capQuizCheckBtn.disabled=!(capQuizSelectedKind&&capQuizSelectedConcept); }
   renderCapChoiceWrap(capQuizKindChoicesEl,kindOpts,capQuizSelectedKind,pickKind);
   renderCapChoiceWrap(capQuizConceptChoicesEl,conceptOpts,capQuizSelectedConcept,pickConcept);
-  capQuizFeedbackEl.textContent='① と ② の両方を選んでから答えよう。'; capQuizExplainEl.classList.add('hidden'); capQuizExplainEl.innerHTML=q.explain; capQuizCheckBtn.disabled=true; capQuizHintBtn.disabled=false; capQuizHintBtn.textContent='💡 ヒント'; capQuizNextBtn.textContent=capQuizIndex===CAPTURE_CHALLENGES.length-1?'最初にもどる ↺':'つぎの問題 →';
+  setScheduleFeedback(capQuizFeedbackEl,'① と ② の両方を選んでから答えよう。'); capQuizExplainEl.classList.add('hidden'); capQuizExplainEl.innerHTML=q.explain; capQuizCheckBtn.disabled=true; capQuizHintBtn.disabled=false; capQuizHintBtn.textContent='💡 ヒント'; capQuizNextBtn.textContent=capQuizIndex===CAPTURE_CHALLENGES.length-1?'最初にもどる ↺':'つぎの問題 →';
 }
 capQuizCheckBtn?.addEventListener('click',()=>{
   if(!(capQuizSelectedKind&&capQuizSelectedConcept)) return;
@@ -10527,10 +10550,10 @@ capQuizCheckBtn?.addEventListener('click',()=>{
   AppAudio.playSound(kindOk&&conceptOk?'correct':'wrong');
   capQuizKindChoicesEl.querySelectorAll('.sch-capquiz-choice').forEach(b=>{b.disabled=true; if(b.dataset.v===q.kind) b.classList.add('correct'); if(b.dataset.v===capQuizSelectedKind && !kindOk) b.classList.add('wrong');});
   capQuizConceptChoicesEl.querySelectorAll('.sch-capquiz-choice').forEach(b=>{b.disabled=true; if(b.dataset.v===q.concept) b.classList.add('correct'); if(b.dataset.v===capQuizSelectedConcept && !conceptOk) b.classList.add('wrong');});
-  capQuizFeedbackEl.textContent=(kindOk&&conceptOk)?'正解。見方と、きいていることの両方を分けて考えられました。':'おしい。1コマなのか、長さなのかをもう一度見よう。';
+  setScheduleFeedback(capQuizFeedbackEl,(kindOk&&conceptOk)?'正解。見方と、きいていることの両方を分けて考えられました。':'おしい。1コマなのか、長さなのかをもう一度見よう。');
   capQuizExplainEl.classList.remove('hidden'); capQuizCheckBtn.disabled=true;
 });
-capQuizHintBtn?.addEventListener('click',()=>{ const q=CAPTURE_CHALLENGES[capQuizIndex]; capQuizFeedbackEl.textContent=`ヒント：${q.hint}`; capQuizHintBtn.disabled=true; capQuizHintBtn.textContent='ヒント表示中';});
+capQuizHintBtn?.addEventListener('click',()=>{ const q=CAPTURE_CHALLENGES[capQuizIndex]; setScheduleFeedback(capQuizFeedbackEl,`ヒント：${q.hint}`,scheduleHintId('capture',capQuizIndex)); capQuizHintBtn.disabled=true; capQuizHintBtn.textContent='ヒント表示中';});
 capQuizOpenBtn?.addEventListener('click',()=>{ capQuizIndex=0; renderCaptureQuiz(); capQuizOverlay.classList.remove('hidden'); });
 capQuizCloseBtn?.addEventListener('click',()=>{capQuizOverlay.classList.add('hidden');AppAudio.stopSpeech();}); capQuizOverlay?.addEventListener('click',e=>{ if(e.target===capQuizOverlay){capQuizOverlay.classList.add('hidden');AppAudio.stopSpeech();}});
 capQuizNextBtn?.addEventListener('click',()=>{ capQuizIndex=(capQuizIndex+1)%CAPTURE_CHALLENGES.length; renderCaptureQuiz(); });
@@ -10617,33 +10640,34 @@ const MISSION_SCENES=[
 ];
 function missionRequiredIds(p){return p.docs.flatMap(d=>d.rows.filter(r=>r.need).map(r=>r.id));}
 function renderMission(){
+  AppAudio.stopSpeech();
   const p=MISSION_PROBLEMS[missionIndex]; missionSelected=new Set(); missionHintStage=0;
   const card=missionOverlay.querySelector('.sch-mission-card'); if(card) card.scrollTop=0;
   missionLevelEl.textContent=p.level;missionKindEl.textContent=p.kind;missionKindEl.classList.toggle('advanced',!!p.advanced);
   markScheduleNarration('mission',missionIndex,missionQuestionEl,missionSolutionEl);
   missionStoryEl.textContent=p.story;renderProblemSceneStrip(missionScenesEl,MISSION_SCENES[missionIndex],'🖼️ 予定を思いうかべよう');missionQuestionEl.textContent=p.question;
   missionSourcesEl.innerHTML=p.docs.map((doc,di)=>`<section class="sch-mission-doc"><div class="sch-mission-doc-title">${doc.title}</div>${doc.rows.map(r=>`<button class="sch-mission-row" data-id="${r.id}" data-doc="${di}">${r.text}</button>`).join('')}</section>`).join('');
-  missionSourcesEl.querySelectorAll('.sch-mission-row').forEach(btn=>btn.addEventListener('click',()=>{const id=btn.dataset.id;if(missionSelected.has(id)){missionSelected.delete(id);btn.classList.remove('selected');}else{missionSelected.add(id);btn.classList.add('selected');}missionFeedbackEl.textContent='選んだ情報を見ながら考えてみよう。';}));
+  missionSourcesEl.querySelectorAll('.sch-mission-row').forEach(btn=>btn.addEventListener('click',()=>{const id=btn.dataset.id;if(missionSelected.has(id)){missionSelected.delete(id);btn.classList.remove('selected');}else{missionSelected.add(id);btn.classList.add('selected');}setScheduleFeedback(missionFeedbackEl,'選んだ情報を見ながら考えてみよう。');}));
   missionAnswerArea.classList.add('hidden');missionChoicesEl.innerHTML=p.choices.map((x,i)=>`<button class="sch-mission-choice" data-i="${i}">${x}</button>`).join('');
-  missionFeedbackEl.textContent='まず、答えを出すのに使いそうな情報を資料から選ぼう。';missionSolutionEl.classList.add('hidden');missionSolutionEl.innerHTML=p.explain;
+  setScheduleFeedback(missionFeedbackEl,'まず、答えを出すのに使いそうな情報を資料から選ぼう。');missionSolutionEl.classList.add('hidden');missionSolutionEl.innerHTML=p.explain;
   missionHintBtn.disabled=false;missionHintBtn.textContent='💡 ヒント';missionUseBtn.disabled=false;
   missionNextBtn.textContent=missionIndex===MISSION_PROBLEMS.length-1?'最初にもどる ↺':'つぎの問題 →';
   missionChoicesEl.querySelectorAll('.sch-mission-choice').forEach(btn=>btn.addEventListener('click',()=>{
     const chosen=p.choices[Number(btn.dataset.i)],ok=chosen===p.answer;
     AppAudio.playSound(ok?'correct':'wrong');
     missionChoicesEl.querySelectorAll('.sch-mission-choice').forEach(b=>{b.disabled=true;if(p.choices[Number(b.dataset.i)]===p.answer)b.classList.add('correct');});if(!ok)btn.classList.add('wrong');
-    missionFeedbackEl.textContent=ok?'正解。資料から必要な時刻と時間をつなげられました。':'ちがいます。使う情報を時間の順に並べてみよう。';missionSolutionEl.classList.remove('hidden');
+    setScheduleFeedback(missionFeedbackEl,ok?'正解。資料から必要な時刻と時間をつなげられました。':'ちがいます。使う情報を時間の順に並べてみよう。');missionSolutionEl.classList.remove('hidden');
   }));
 }
 missionUseBtn?.addEventListener('click',()=>{
   const p=MISSION_PROBLEMS[missionIndex],req=missionRequiredIds(p),missing=req.filter(id=>!missionSelected.has(id));
-  if(missing.length){missionFeedbackEl.textContent=`まだ必要な情報が ${missing.length}こ ありそう。迷ったらヒントを使ってOK。`;return;}
+  if(missing.length){setScheduleFeedback(missionFeedbackEl,`まだ必要な情報が ${missing.length}こ ありそう。迷ったらヒントを使ってOK。`);return;}
   const extra=[...missionSelected].filter(id=>!req.includes(id)).length;
-  missionFeedbackEl.textContent=extra?'必要な情報はそろったよ。使わない情報が混ざっていても大丈夫。答えを考えよう。':'必要な情報をしぼれたよ。答えを考えよう。';missionAnswerArea.classList.remove('hidden');
+  setScheduleFeedback(missionFeedbackEl,extra?'必要な情報はそろったよ。使わない情報が混ざっていても大丈夫。答えを考えよう。':'必要な情報をしぼれたよ。答えを考えよう。');missionAnswerArea.classList.remove('hidden');
 });
-missionDirectBtn?.addEventListener('click',()=>{missionAnswerArea.classList.remove('hidden');missionFeedbackEl.textContent='情報選びはあとから確かめてもOK。まず答えを考えてみよう。';});
+missionDirectBtn?.addEventListener('click',()=>{missionAnswerArea.classList.remove('hidden');setScheduleFeedback(missionFeedbackEl,'情報選びはあとから確かめてもOK。まず答えを考えてみよう。');});
 missionHintBtn?.addEventListener('click',()=>{
-  const p=MISSION_PROBLEMS[missionIndex];missionHintStage=Math.min(3,missionHintStage+1);missionFeedbackEl.textContent=`ヒント${missionHintStage}：${p.hints[missionHintStage-1]}`;
+  const p=MISSION_PROBLEMS[missionIndex];missionHintStage=Math.min(3,missionHintStage+1);setScheduleFeedback(missionFeedbackEl,`ヒント${missionHintStage}：${p.hints[missionHintStage-1]}`,scheduleHintId('mission',missionIndex,missionHintStage));
   if(missionHintStage>=2){const req=new Set(missionRequiredIds(p));missionSourcesEl.querySelectorAll('.sch-mission-row').forEach(b=>b.classList.toggle('needed',req.has(b.dataset.id)));}
   if(missionHintStage>=3){missionAnswerArea.classList.remove('hidden');missionHintBtn.disabled=true;missionHintBtn.textContent='ヒントはここまで';}
 });
