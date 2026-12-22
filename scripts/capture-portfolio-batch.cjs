@@ -13,37 +13,26 @@ const main=async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.PORTFOLIO_CHROME||undefined,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+fakeAudio]});
  const results=[];
  for(const [id,rel,scenario] of [
- [163,'hyakunin_recorder.html',async(p,poster)=>{
-  await p.locator('#btnPartKami').click();await wait(p,2);
-  let first=await p.locator('#poemHeading').innerText();
-  await p.locator('#btnPartShimo').click();await wait(p,2.5);
-  await p.locator('#btnNext').click();await wait(p,2.3);
-  assert.notEqual(await p.locator('#poemHeading').innerText(),first);
-  await poster();await wait(p,3);
-  return ['録音する歌の上の句を確認する','下の句へ切り替えてカンペを読む','次の歌へ進む。ここでは録音しない'];
+ [139,'https://yggdrasilw-spec.github.io/sansu-hitotsuzutsu/',async(p,poster)=>{
+  await p.locator('[data-unit=half]').click();await wait(p,2);
+  const hint=p.locator('#hint');await hint.click();await wait(p,2);
+  await hint.click();await wait(p,2);await hint.click();await poster();await wait(p,4);
+  return ['時計の針から、何時か考える','ヒントを一つずつ開く','針の見分け方をもう一度確かめる'];
  }],
- [166,'junishi_master.html',async(p,poster)=>{
-  await p.locator('[data-menu-mode=learn]').click();await wait(p,2);
-  await p.locator('#rhythmStartBtn').click();await wait(p,3.0);
-  await p.locator('#rhythmStopBtn:enabled').click();
-  await p.locator('#menuBtn').click();await p.locator('[data-menu-mode=sort]').click();
-  assert.equal(await p.locator('.nav-tab[data-mode=sort]').getAttribute('aria-selected'),'true');
-  await poster();await wait(p,4);
-  return ['十二支の絵と漢字を見る','リズムで順番を確かめる','並べ替えに切り替えて練習する'];
+ [140,'kuku_table_extension.html',async(p,poster)=>{
+  await p.locator("[onclick='setDan(3)']").click();await wait(p,2);
+  await p.locator("[onclick='stepAdd(1)']").press('Enter');await wait(p,2);
+  await p.locator("[onclick='pickAdd(30)']").press('Enter');await wait(p,2);
+  await p.locator("[onclick='stepAdd(1)']").press('Enter');await poster();await wait(p,4);
+  return ['3の段の続きを見つける','同じ数をたして3×10を確かめる','同じきまりで3×11を考える'];
  }],
- [168,'jidousha_kougyou.html',async(p,poster)=>{
-  await p.locator('#cards .card').first().click();await wait(p,3);
-  await p.locator('#tocBtn').click();await wait(p,.6);await p.locator('#cards .card').nth(1).click();await wait(p,3);
-  await poster();await wait(p,3.4);
-  return ['組み立て工場のテーマをひらく','図や短い説明で作業を確かめる','目次で違う工程を選び、比べる'];
- }],
- [170,'bunsuu_master5.html',async(p,poster)=>{
-  await p.locator('#cards button[data-id]').first().click();await wait(p,2.2);
-  const choices=p.locator('.choice-btn:visible');const next=p.locator('#next-btn:enabled');
-  if(await choices.count())await choices.first().click();await wait(p,1.8);
-  if(await next.count())await next.click();else if(await choices.count()>1)await choices.nth(1).click();
-  await wait(p,2);await poster();await wait(p,4);
-  return ['じっくりモードの問題を始める','図を見ながら考えを選ぶ','一段ずつ、分数のしくみを確かめる'];
+ [144,'https://yggdrasilw-spec.github.io/kamishibai/metric_history.html',async(p,poster)=>{
+  const next = p.locator('[data-action=next]:visible').first();
+  for(let i=0;i<4;i++){await next.click();await wait(p,.4);}
+  await wait(p,2.6);await next.click();await wait(p,2.5);await next.click();await wait(p,2.2);
+  const waves=p.locator('[data-action=wave]:visible:enabled');if(await waves.count())await waves.click();
+  await poster();await wait(p,3.2);
+  return ['地球の大きさを1 mの基準に','時代が進み、金属のものさしへ','光の波を使う長さの決め方を見る'];
  }],
  [174,'lesson-review/run/',async(p,poster)=>{
   // This isolated browser has only the locally generated sine wave, never microphone/child data.
