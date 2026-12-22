@@ -13,30 +13,19 @@ const main=async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.PORTFOLIO_CHROME||undefined,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+fakeAudio]});
  const results=[];
  for(const [id,rel,scenario] of [
- [149,'https://yggdrasilw-spec.github.io/kuku-dungeon-rpg/',async(p,poster)=>{
-  const key=async sel=>{const button=p.locator(sel).first();await button.waitFor({state:'visible',timeout:6000});await button.press('Enter');};
-  await key('#btn-start');await wait(p,2.0);await key('.dungeon-card:visible');await wait(p,1.4);await key('.course-btn:visible');await wait(p,2.2);
-  assert.ok(await p.locator('#choices-grid .choice-btn:visible').count()>0);await key('#choices-grid .choice-btn:visible');await poster();await wait(p,4.5);
-  return ['九九の段をえらぶ','コースをえらんでバトルへ','九九の答えを選んで戦う'];
- }],
- [152,'pixel_irokazu.html',async(p,poster)=>{
-  const b=s=>p.locator(s).first();await b('button[data-sample=apple]').click();await wait(p,1.8);
-  await b("button[data-depth='1']").click();await wait(p,2.2);
-  const pix=()=>p.locator('canvas:visible').evaluateAll(cs=>cs.map(c=>c.toDataURL()));
-  const white=await pix();assert(white.length);
-  await b("button[data-depth='8']").click();await wait(p,2.2);assert.notDeepEqual(await pix(),white);
-  await b("button[data-depth='24']").click();await poster();await wait(p,4.0);
-  return ['りんごの画像を白黒に変換','8ビットで色の見え方を比べる','24ビットの色とデータ量を確認'];
- }],
- [158,'https://yggdrasilw-spec.github.io/kanji-machigai/',async(p,poster)=>{
-  await p.locator("button[data-grade='3']").click();await wait(p,2);
-  await p.locator('button.modeCard.c1:visible').first().click();
-  const frame=p.frameLocator('#modeFrame');
-  await frame.locator('#questionLine').waitFor({state:'visible',timeout:7000});await wait(p,2);
-  await frame.locator('#giveupBtn:visible').click();await wait(p,2.3);
-  assert.equal(await frame.locator('#nextBtn').isEnabled(),true);
-  await poster();await frame.locator('#nextBtn').click();await wait(p,4);
-  return ['学年と練習のしかたを選ぶ','まちがっている画を探す','答えを確かめて次の漢字へ進む'];
+ [174,'lesson-review/run/',async(p,poster)=>{
+  // This isolated browser has only the locally generated sine wave, never microphone/child data.
+  await p.context().route('**/*',r=>{const x=r.request();return x.method()!=='GET'||!new URL(x.url()).hostname.endsWith('github.io')?r.abort():r.continue();});
+  await p.locator('#show-teacher').click();await p.locator('#cue-title').click();await p.getByLabel('気を付けること',{exact:true}).first().fill('説明は一つずつ、短く');await wait(p,2);
+  await p.locator('#mic-consent').check({timeout:8000});
+  await p.locator('#show-recorder').click();await p.locator('#mic-start').click();await p.locator('#mic-phase').filter({hasText:'ろくおんちゅう'}).waitFor({state:'visible',timeout:12000});
+  await p.locator('#show-teacher').click();await p.locator('#cue-live').waitFor({state:'visible',timeout:10000});await wait(p,1.2);
+  await p.getByRole('button',{name:/ここを記録：説明は一つずつ/}).click();
+  assert.match(await p.locator('#cue-mark-status').innerText(),/記録しました/);
+  await poster();await wait(p,1.5);
+  await p.locator('#cue-stop').click();await p.locator('#cue-review').waitFor({state:'visible',timeout:8000});
+  await wait(p,7.0);
+  return ['授業前に、自分で気をつけたいことを設定','デモ音で録音し、聞き直したい場所に印をつける','音と目印は端末内。実際の授業音声は不使用'];
  }]
  ]){
   const context=await browser.newContext({viewport:id===187?{width:1200,height:930}:{width:1280,height:720},deviceScaleFactor:1,serviceWorkers:id===174?'block':'allow',permissions:['microphone'],recordVideo:{dir:DIR,size:{width:1280,height:720}}});
