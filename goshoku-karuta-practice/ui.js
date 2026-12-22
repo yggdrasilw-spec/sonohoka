@@ -159,7 +159,7 @@
   function cancelDeal(){for(const animation of dealAnimations)animation.cancel();dealAnimations.clear();}
   function cancelAll(){
     voiceLookupCancel?.();
-    lifted=null;cardTouch=null;
+    clearLift();cardTouch=null;
     hideRpsPopup();stopRpsSound();
     cancelDeal();cancelLayout();stopTakeAudio();
     for(const animation of captureAnimations){animation.cancel();animation.oncancel?.();}
@@ -510,20 +510,10 @@
       render();return;
     }
     if(g.phase!=='reading'||!canTouch||peek)return;
-    const action=K.touch(g,1,slot,timestamp), tile=tiles[slot];
-    if(action==='correct'){
-      playerTapAt=timestamp;
-      const from=tile.getBoundingClientRect();
-      const face=tile.firstChild.cloneNode(true);
-      lifted={turn:g.turn,slot};
-      feedback(action,1);render();
-      animateTaken(from,1,{anchor:'playerCount',face});
-      return;
-    }
-    const returned=action==='foul'?clearLift():null;
+    const action=K.touch(g,1,slot,timestamp);
+    if(action==='correct')playerTapAt=timestamp;
     if(action!=='ignored')feedback(action,1);
-    render();
-    if(returned)animateReturn(returned);
+    else render();
   }
   function beginMemory(){
     if(!g||g.phase!=='setup'||!g.dealt)return;
@@ -573,7 +563,7 @@
     peek=false;canGlow=false;canTouch=false;showRead('');
     status('読み上げを続けられません。ここで対戦を止めました。');
     help('端末の日本語音声を確認するか、練習の文字読みを選んでください。');
-    render();if(returned)animateReturn(returned);controlItems().querySelector('button')?.focus();
+    render();if(returned?.shown)animateReturn(returned);controlItems().querySelector('button')?.focus();
   }
   // For each poem, speak upper and lower exactly once. Guard all callbacks by game token.
   async function deliver(poem,epoch,onPrefix,isOpening=false){
@@ -629,12 +619,23 @@
     return epoch===token;
   }
   function feedback(action,side){
-    if(action==='correct')status(side===1?'正しい札をとったよ。読み終わったら判定します。':lifted?'ふたりが札に触れました。判定中です。':'CPUが正しい札に触れました。');
+    const claim=K.claim(g);
+    const returned=lifted&&claim.winner!==1?clearLift():null;
+    if(action==='correct'){
+      if(claim.tied)status('ほぼ同時。読み終わったら、じゃんけんで決めます。');
+      else if(claim.winner===1){
+        if(!lifted){
+          previewPlayerTake(g.turn);
+          status('正しい札に先に触れたよ。歌は最後まで読むよ。');
+        }
+      }else status(side===1?'相手が先でした。次の札をねらおう。':'CPUが正しい札に触れました。');
+    }
     if(action==='foul'){
       const penalty=g.turn?.attempts[side]?.penalty;
       status((side===1?'お手付き。この札は取れません。':'CPUがお手付き。')+(penalty==='card'?'取っていた札を1枚、場に出しました。':'次の読みも1回休みです。'));
     }
-    if(action==='simultaneous')status('同時です。じゃんけんで決めます。');
+    render();
+    if(returned?.shown)animateReturn(returned);
   }
   async function playTurn(epoch){
     if(!g||epoch!==token)return;
@@ -659,7 +660,7 @@
         const slot=K.cpuMove(g);
         if(Number.isInteger(slot)){
           const action=K.touch(g,0,slot,now());
-          if(action!=='ignored')feedback(action,0);render();
+          if(action!=='ignored')feedback(action,0);
         }
       },(base+Math.random()*random)*(g.practice?Math.min(1.7,rhythm.cycleMs/7000):1));
     });
@@ -713,11 +714,22 @@
       {transform:pose(outX,outY,tilt+18,.88),opacity:0},
     ],{duration:330}),()=>hand.remove());
   }
+  function previewPlayerTake(turn){
+    const tile=tiles[turn.slot], preview={turn,slot:turn.slot,shown:false,timer:0};
+    lifted=preview;
+    // An input in the same clock tick can turn a lead into a tie. Only show
+    // a hand after that comparison window; keep the empty slot visual meanwhile.
+    preview.timer=setTimeout(()=>{
+      if(lifted!==preview||g?.turn!==turn||K.claim(g).winner!==1)return;
+      preview.shown=true;
+      animateTaken(tile.getBoundingClientRect(),1,{anchor:'playerCount',face:tile.firstChild.cloneNode(true)});
+    },12);
+  }
   function clearLift(){
     if(!lifted)return null;
-    const {slot}=lifted;
-    lifted=null;
-    return {slot,from:byId('playerCount').getBoundingClientRect()};
+    const {slot,shown,timer}=lifted;
+    clearTimeout(timer);lifted=null;
+    return {slot,shown,from:shown?byId('playerCount').getBoundingClientRect():null};
   }
   function animateReturn({slot,from}){
     const tile=tiles[slot];
@@ -766,8 +778,8 @@
       // The visual animation does not gate the next reading.
     }
     // The empty slot survives rendering. Read its position after the status/verse layout changes.
-    if(taken && epoch===token && !(preview&&turn.winner===1))animateTaken(taken.getBoundingClientRect(),turn.winner);
-    if(preview&&!capture)animateReturn(preview);
+    if(taken && epoch===token && !(preview?.shown&&turn.winner===1))animateTaken(taken.getBoundingClientRect(),turn.winner);
+    if(preview?.shown&&!capture)animateReturn(preview);
     if(rpsDone)await rpsDone;
     if(epoch!==token || voiceInterrupted)return;
     const nextCue=rpsDone && cpuTook?playCpuTakeAudio(epoch):cueDone;

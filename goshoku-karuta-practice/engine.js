@@ -113,16 +113,25 @@ const K = (() => {
   g.status=outcome+(fouls.length?" お手付きがありました。":"")+(earned?" 場から1枚もらいました。":"");
   g.phase="between";return g.phase;
  }
+ // One source of truth for the in-reading lead and the final award.
+ // A slower contact can only inherit the card if the lead is later fouled.
+ function claim(g){
+  const t=g.turn;
+  if(!t||t.blank||t.slot<0)return {winner:null,tied:false};
+  const hits=actors.filter(i=>!t.attempts[i].foul&&t.attempts[i].first===t.slot);
+  if(hits.length!==2)return {winner:hits[0]??null,tied:false};
+  const a=t.attempts[0].at,b=t.attempts[1].at;
+  if(a===null||b===null||Math.abs(a-b)<1)return {winner:null,tied:true};
+  return {winner:a<b?0:1,tied:false};
+ }
  function finish(g){
   const t=g.turn;
   if(g.phase!=="reading"||!t||t.resolved)return g.phase;
-  const hits=actors.filter(i=>!t.blank&&!t.attempts[i].foul&&t.attempts[i].first===t.slot);
-  if(hits.length!==2)return tickWinner(g,hits[0]??null);
-  const a=t.attempts[0].at,b=t.attempts[1].at;
-  if(a===null||b===null||Math.abs(a-b)<1){
+  const {winner,tied}=claim(g);
+  if(tied){
    g.phase="dispute";g.status="ほぼ同時。じゃんけんで札を取る人を決めます。";t.canPeek=true;return "dispute";
   }
-  return tickWinner(g,a<b?0:1);
+  return tickWinner(g,winner);
  }
  function resolve(g,choice){
    if(g.phase!=="dispute")return false;
@@ -155,6 +164,6 @@ const K = (() => {
   return null;
  }
  function lowerPasses(timing,isOpening=false){return isOpening?1:timing.lowerCount;}
- return {game,prefixes,rps:choose,swap,autoArrange,memory,opening,next,touch,finish,resolve,cpuMove,timing,remaining,lowerPasses};
+ return {game,prefixes,rps:choose,swap,autoArrange,memory,opening,next,touch,claim,finish,resolve,cpuMove,timing,remaining,lowerPasses};
 })();
 const makeGame=K.game;

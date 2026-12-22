@@ -150,3 +150,35 @@ test("orange #44 and #95 are distinguished at the third sound in learning and to
  assert.equal(y.color,"yellow");assert.equal(g.prefix[60],undefined);
  assert.equal(K.prefixes(POEMS)[60],"おおえ");
 });
+test('the same timed lead drives the preview and single award: late correct, out-of-order delivery, ties and foul inheritance',()=>{
+ const make=()=>{const g=start();return [g,K.next(g)];};
+ {
+  const [g,t]=make();
+  assert.equal(K.touch(g,0,t.slot,700),'correct');
+  assert.equal(K.touch(g,1,t.slot,715),'correct');
+  assert.deepEqual(plain(K.claim(g)),{winner:0,tied:false});
+  K.finish(g);K.finish(g);
+  assert.deepEqual(plain(g.score),[1,0]);
+ }
+ {
+  const [g,t]=make();
+  K.touch(g,0,t.slot,700);K.touch(g,1,t.slot,699);
+  assert.deepEqual(plain(K.claim(g)),{winner:1,tied:false});
+  K.finish(g);assert.deepEqual(plain(g.score),[0,1]);
+ }
+ {
+  const [g,t]=make();
+  K.touch(g,1,t.slot,700);K.touch(g,0,t.slot,700.5);
+  assert.deepEqual(plain(K.claim(g)),{winner:null,tied:true});
+  assert.equal(K.finish(g),'dispute');
+  assert.deepEqual(plain(g.score),[0,0]);
+ }
+ {
+  const [g,t]=make();
+  K.touch(g,1,t.slot,700);K.touch(g,0,t.slot,720);
+  assert.deepEqual(plain(K.claim(g)),{winner:1,tied:false});
+  assert.equal(K.touch(g,1,g.board.findIndex((id,i)=>id!=null&&i!==t.slot),750),'foul');
+  assert.deepEqual(plain(K.claim(g)),{winner:0,tied:false});
+  K.finish(g);assert.deepEqual(plain(g.score),[1,0]);
+ }
+});

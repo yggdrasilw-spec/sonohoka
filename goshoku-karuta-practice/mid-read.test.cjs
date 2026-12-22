@@ -26,7 +26,7 @@ async function enterFirstVerse(t,{tournament=false,motion=false}={}){
  });
  await page.clock.install();
  await page.clock.pauseAt(new Date(Date.now()+1000));
- await page.goto(pathToFileURL(resolve(__dirname,'index.html')).href);
+ await page.goto(process.env.KARUTA_URL||pathToFileURL(resolve(__dirname,'index.html')).href);
  const complete=async(index,event)=>{
   assert.ok(await page.evaluate(({index,event})=>{
    const u=window.speechFixture.utterances[index];
@@ -134,3 +134,45 @@ test('Chromium: provisional pickup also works during the lower verse and a later
  assert.equal(await first.getAttribute('aria-hidden'),null);
  assert.equal(await score(),'0');
 });
+test('Chromium: a second touch cannot make the player hand play or take the CPU-first point',async t=>{
+ const {page,complete,count,score,tapSlot}=await enterFirstVerse(t,{motion:true});
+ await complete(2,'start');
+ await page.clock.runFor(2570); // deterministic easy CPU at 1900 + .36 * 1600ms
+ assert.match(await page.locator('#compactStatus').textContent(),/CPUが正しい/);
+ await tapSlot(page.locator('.grid .card.glow'));
+ await page.clock.runFor(20);
+ assert.match(await page.locator('#compactStatus').textContent(),/相手が先/);
+ assert.equal(await count(),0);
+ assert.equal(await page.evaluate(()=>window.playerHands),0);
+ await finishPracticeVerse(page,complete);
+ assert.equal(await score(),'0');
+ assert.equal(await page.locator('#cpuScore').textContent(),'1');
+ assert.equal(await page.evaluate(()=>window.playerHands),0);
+});
+
+test('Chromium: the real pointerdown time wins even when the CPU callback fires before touchend',async t=>{
+ const {page,complete,count,score}=await enterFirstVerse(t,{motion:true});
+ await complete(2,'start');
+ await page.clock.runFor(2430);
+ const slot=page.locator('.grid .card.glow');
+ const bounds=await slot.boundingBox();
+ const cdp=await page.context().newCDPSession(page);
+ const pinpoint={x:Math.round(bounds.x+bounds.width/2),y:Math.round(bounds.y+bounds.height/2)};
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pinpoint]});
+ await page.clock.runFor(120);
+ assert.match(await page.locator('#compactStatus').textContent(),/CPUが正しい/);
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await page.clock.runFor(20);
+ assert.equal(await count(),1);
+ assert.equal(await page.evaluate(()=>window.playerHands),1);
+ await finishPracticeVerse(page,complete);
+ assert.equal(await score(),'1');
+ assert.equal(await page.locator('#cpuScore').textContent(),'0');
+ assert.equal(await page.evaluate(()=>window.playerHands),1);
+});
+async function finishPracticeVerse(page,complete){
+ await complete(2,'end');await complete(3,'start');await complete(3,'end');
+ await page.clock.runFor(426);
+ await complete(4,'start');await complete(4,'end');
+ await page.clock.runFor(4300);
+}
