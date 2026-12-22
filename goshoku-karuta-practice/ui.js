@@ -26,13 +26,31 @@
   const dealAnimations = new Set();
   const takeAudio = /*APP_TAKE_AUDIO*/ {assignments:{},clips:{}};
   const takeBuffers=new Map(), takeLoading=new Set();
-  let takeContext=null, activeTake=null;
+  let takeContext=null, activeTake=null, voiceLookupCancel=null;
   const synth = typeof window.speechSynthesis!=='undefined' ? window.speechSynthesis : null;
   const now = () => performance.now();
   const ready = () => typeof window.SpeechSynthesisUtterance === 'function' && synth;
-  function getVoice(){
-    const list = ready() ? synth.getVoices() : [];
-    return list.find(v=>v.localService===true && /^ja(?:[-_]|$)/i.test(v.lang)) || null;
+  const getVoices = () => ready() ? synth.getVoices() : [];
+  const localJapanese = list => list.find(v=>v.localService===true && /^ja(?:[-_]|$)/i.test(v.lang)) || null;
+  const getVoice = () => localJapanese(getVoices());
+  function waitForVoiceList(){
+    if(!ready() || !synth.addEventListener || !synth.removeEventListener)return Promise.resolve(null);
+    return new Promise(resolve=>{
+      function finish(result){
+        clearTimeout(timer);
+        synth.removeEventListener('voiceschanged',changed);
+        voiceLookupCancel=null;
+        resolve(result);
+      }
+      function changed(){
+        const list=getVoices();
+        if(list.length)finish(localJapanese(list));
+      }
+      const timer=setTimeout(()=>finish(getVoice()),1200);
+      voiceLookupCancel=()=>finish(null);
+      synth.addEventListener('voiceschanged',changed);
+      changed(); // The list may have loaded while start and listener registration were in flight.
+    });
   }
   const normalizeLength = s => Array.from(s.normalize('NFKC').replace(/[\s、。・，．]/gu,'')).length;
   function wait(ms){return new Promise(r=>setTimeout(r,Math.max(0,ms)))}
@@ -57,8 +75,16 @@
     } catch {} // Sound effects never hold up or interrupt the verse.
   }
   function stopTakeAudio(){
-    const source=activeTake;activeTake=null;
-    if(source){try{source.stop();}catch{}}
+    const take=activeTake;activeTake=null;
+    if(take){try{take.source.stop();}catch{}}
+  }
+  function duckTakeAudio(){
+    const take=activeTake;
+    if(!take || take.ducked)return;
+    take.ducked=true;
+    const gain=take.volume.gain, t=takeContext.currentTime;
+    gain.setValueAtTime(gain.value,t);
+    gain.linearRampToValueAtTime(.035,t+.025);
   }
   function playCpuTakeAudio(epoch){
     const buffer=takeBuffers.get(takeCueId());
@@ -66,14 +92,16 @@
     stopTakeAudio();
     try {
       const source=takeContext.createBufferSource(), volume=takeContext.createGain();
-      source.buffer=buffer;volume.gain.value=.58;
-      source.connect(volume);volume.connect(takeContext.destination);activeTake=source;
-      source.onended=()=>{source.disconnect();volume.disconnect();if(activeTake===source)activeTake=null;};
+      source.buffer=buffer;volume.gain.value=.44;
+      const take={source,volume,ducked:false};
+      source.connect(volume);volume.connect(takeContext.destination);activeTake=take;
+      source.onended=()=>{source.disconnect();volume.disconnect();if(activeTake===take)activeTake=null;};
       source.start();
     } catch { stopTakeAudio(); }
   }
   function cancelDeal(){for(const animation of dealAnimations)animation.cancel();dealAnimations.clear();}
   function cancelAll(){
+    voiceLookupCancel?.();
     cancelDeal();stopTakeAudio();
     for(const animation of captureAnimations){animation.cancel();animation.oncancel?.();}
     if (speaking) speaking.finish(false);
@@ -98,10 +126,16 @@
         // Never march the board on silently if the device's speech service stalled.
         if(epoch===token) {voiceInterrupted=true; synth.cancel();}
       },22000);
-      u.onstart=()=>{if(epoch===token&&!done)onStart?.();};
+      let didStart=false;
+      const started=()=>{
+        if(epoch!==token || done)return false;
+        if(!didStart){didStart=true;duckTakeAudio();onStart?.();}
+        return true;
+      };
+      u.onstart=started;
       u.onboundary = e=>{
-        if(epoch!==token || done || !heard || !Number.isFinite(e.charIndex))return;
-        onStart?.(); heard(normalizeLength(line.slice(0,e.charIndex)));
+        if(!started() || !heard || !Number.isFinite(e.charIndex))return;
+        heard(normalizeLength(line.slice(0,e.charIndex)));
       };
       u.onend=()=>finish(true);
       u.onerror=()=>finish(false);
@@ -174,10 +208,15 @@
       byId(i<10?'cpuGrid':'playerGrid').append(button);
     }
   }
+  function mayPeek(){
+    if(!g || voiceInterrupted)return false;
+    // Tournament attempts can still change until finish(); only the dispute pauses that reading.
+    return g.phase==='memory' || g.phase==='dispute' || (g.phase==='reading' && g.practice && canTouch && g.turn?.canPeek);
+  }
   function tileView(){
     if(!g)return;
     const active = g.phase==='reading' && canTouch && !voiceInterrupted;
-    const legalPeek=peek && (g.phase==='memory'||g.phase==='dispute'||(active && g.turn?.canPeek));
+    const legalPeek=peek && mayPeek();
     tiles.forEach((b,i)=>{
       const id=g.board[i]; const p=id==null?null:map.get(Number(id));
       const showBack=Boolean(p&&legalPeek&&!(g.phase==='reading'&&g.turn?.slot===i));
@@ -217,7 +256,7 @@
     assign('playerCount',g.dealt?g.board.slice(10,20).filter(x=>x!=null).length+'枚':'');
   }
   function setControls(phase){
-    const legalPeek=phase==='memory'||phase==='dispute'||(phase==='reading'&&g.turn?.canPeek);
+    const legalPeek=mayPeek();
     const key=phase+'|'+legalPeek+'|'+(peek?'back':'front')+'|'+voiceInterrupted;
     if(controlsPhase===key) return;
     controlsPhase=key;
@@ -266,24 +305,33 @@
     tag.append(title,document.createElement('br'),line); area.append(tag);
   }
   function togglePeek(){
-    if(!g || (g.phase!=='memory' && g.phase!=='dispute' && !(g.phase==='reading' && g.turn?.canPeek))) return;
+    if(!mayPeek())return;
     const from=document.activeElement; const had=controlItems().contains(from);
     peek=!peek; render();
     if(had)controlItems().querySelector('button')?.focus();
   }
-  function startGame(event){
+  async function startGame(event){
     event?.preventDefault();
-    token++;
+    const epoch=++token;
     cancelAll();
     selectedSlot=null; peek=false; canTouch=false;canGlow=false; controlsPhase='';voiceInterrupted=false; recordedTurn=null;playerTapAt=null;turnStarted=0;cleanCaptures=0;
     const fd=new FormData(byId('gameForm')); const practice=fd.get('mode')==='practice';
     rhythm=K.timing({practice,style:byId('rhythmStyle').value,cycle:byId('rhythmCycle').value,gap:byId('rhythmGap').value,repeatLower:byId('repeatLower').checked});
     sound=!(practice && byId('silent').checked);
-    voice=getVoice();
-    if(sound&&!voice){
-      showError('端末内の日本語音声が見つかりません。対戦モードで「音声の代わりに文字で読む」を選ぶこともできます。');
-      return;
-    }
+    if(sound){
+      const list=getVoices();
+      let chosen=localJapanese(list);
+      if(!list.length){
+        chosen=await waitForVoiceList();
+        if(epoch!==token)return;
+      }
+      voice=chosen;
+      if(!voice){
+        if(g?.phase==='done')leave(false);
+        showError('端末内の日本語音声が見つかりません。大会には日本語音声が必要です。文字で読む場合は、対戦モードで「音声の代わりに文字で読む」を選んでください。');
+        return;
+      }
+    }else voice=null;
     try {
       g=makeGame({poems:POEMS,color:fd.get('color'),practice,hints:practice&&byId('hints').checked,extras:practice&&byId('extras').checked,speed:speedPick()});
     }catch{
@@ -597,14 +645,23 @@
   updateMode();
   byId('gameForm').addEventListener('submit',startGame);
   byId('gameForm').addEventListener('change',e=>{
+    if(voiceLookupCancel){token++;voiceLookupCancel();}
     updateMode();
     assign('opponentNote',roster[speedPick()]?.motto||'');showError('');
     if(e.target.name==='color'||e.target===byId('gameForm'))renderStats(byId('homeStats'),new FormData(byId('gameForm')).get('color'));
   });
   byId('sampleVoice').addEventListener('click',async()=>{
-    token++;cancelAll();voice=getVoice();sound=true;voiceInterrupted=false;
+    const epoch=++token;
+    cancelAll();sound=true;voiceInterrupted=false;
+    const list=getVoices();
+    let chosen=localJapanese(list);
+    if(!list.length){
+      chosen=await waitForVoiceList();
+      if(epoch!==token)return;
+    }
+    voice=chosen;
     if(!voice){showError('端末内の日本語音声が見つかりません。');return}
-    const epoch=token;showError('');
+    showError('');
     if(!(await readPart('ひゃくにんいっしゅ。よくきいて、ふだをとろう。',epoch))&&epoch===token)showError('日本語音声の再生に失敗しました。');
   });
   byId('homeStats').addEventListener('toggle',()=>renderStats(byId('homeStats'),new FormData(byId('gameForm')).get('color')));

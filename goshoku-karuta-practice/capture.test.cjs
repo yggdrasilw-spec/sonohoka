@@ -15,14 +15,16 @@ function fixture({reduce=false,motion=true}={}){
    },remove(){this.removed=true;}
  });
  const track=new class {
-  state='suspended';destination={};
+  state='suspended';destination={};currentTime=10;
   resume(){audio.resumes++;this.state='running';return Promise.resolve();}
   decodeAudioData(bytes){audio.decodes++;return Promise.resolve({code:new Uint8Array(bytes)[0]});}
   createBufferSource(){return {connect(){},disconnect(){},start(){audio.starts++;(audio.codes??=[]).push(this.buffer.code);},stop(){audio.stops++;this.onended?.();}};}
-  createGain(){const gain={value:1};audio.gains.push(gain);return {gain,connect(){},disconnect(){}};}
+  createGain(){const gain={value:1,events:[],setValueAtTime(v,t){this.events.push(['start',v,t])},linearRampToValueAtTime(v,t){this.events.push(['ramp',v,t])}};audio.gains.push(gain);return {gain,connect(){},disconnect(){}};}
  };
  const document={getElementById(k){if(!byId.has(k))byId.set(k,elem(k));return byId.get(k);},createElement:elem,body:{append(n){nodes.push(n)}}};
- const context=vm.createContext({document,window:{AudioContext:function(){return track;}},atob,matchMedia:()=>({matches:reduce}),innerWidth:800,innerHeight:900});
+ const TTS=function(){};
+ const synth={cancel(){},speak(u){u.onstart();u.onboundary({charIndex:1});u.onend()}};
+ const context=vm.createContext({document,window:{AudioContext:function(){return track;},speechSynthesis:synth},SpeechSynthesisUtterance:TTS,setTimeout,clearTimeout,atob,matchMedia:()=>({matches:reduce}),innerWidth:800,innerHeight:900});
  const ui=source[2].replace('/*APP_TAKE_AUDIO*/ {assignments:{},clips:{}}',JSON.stringify({
    assignments:{koharu:'b-warm',aoi:'c-clear',hayate:'d-quick'},clips:{'b-warm':'Yg==','c-clear':'Yw==','d-quick':'ZA=='}
  }));
@@ -30,6 +32,7 @@ function fixture({reduce=false,motion=true}={}){
    render=()=>{};status=()=>{};recordTurn=()=>{};finishRound=()=>{};playTurn=()=>{};
    for(let i=0;i<20;i++)tiles.push(byId('tile'+i));
    globalThis.api={
+    nextSound(){voice={lang:'ja-JP'};window.SpeechSynthesisUtterance=function(){};return readPart('いまは',token,()=>{});},
     boot(useAudio=true,speed='normal'){token++;cancelAll();sound=useAudio;voiceInterrupted=false;g={speed};prepareTakeAudio();return token;},
     award(t,epoch=token){g={turn:t,phase:'between',speed:g?.speed||'normal'};return outcome(epoch);},
     animateDeal,cancelDeal,cancelAll,interruptVoice,
@@ -99,4 +102,12 @@ test('the three rivals select their own voice and re-use the corresponding cache
    api.boot(true,speed);await Promise.resolve();await api.award(won(0));
  }
  assert.equal(audio.decodes,3);assert.deepEqual(audio.codes,[98,99,100,98]);
+});
+
+test('the next spoken verse ducks a still-playing CPU cue over 25 ms without waiting or muting it completely',async()=>{
+ const {api,audio}=fixture();api.boot();await Promise.resolve();await api.award(won(0));
+ assert.equal(audio.starts,1);assert.deepEqual(audio.gains[0].events,[]);
+ assert.equal(await api.nextSound(),true);
+ assert.deepEqual(audio.gains[0].events,[['start',.44,10],['ramp',.035,10.025]]);
+ assert.equal(audio.stops,0);api.cancelAll();assert.equal(audio.stops,1);
 });
