@@ -42,16 +42,18 @@ const main=async()=>{
    const snap=(await frame.locator('body').innerText()).slice(0,3500);assert.match(snap,/面積|三角形|平行四辺形/);
    await frame.locator('[onclick="openShape(\'parallelogram\')"]').click();
    const next=frame.locator('#btnNext');
-   await next.click();await wait(p,1.2);await poster();
-   await next.click();await wait(p,1.4);
-   if(await next.isEnabled()){await next.click();await wait(p,1.4);}
-   return ['面積のコースを選ぶ','図と式を行き来して、面積を考える','形によって、求め方をくらべる'];
+   await wait(p,2.0);
+   await next.click();await wait(p,2.0);await poster();
+   await next.click();await wait(p,2.5);
+   if(await next.isEnabled())await next.click();
+   await wait(p,3.2);
+   return ['平行四辺形の面積を考える','切った部分を反対側へ動かす','長方形に変えて、底辺と高さを確かめる'];
   }],
   [174,'lesson-review/run/',async(p,poster)=>{
    await p.locator('#show-teacher').click();
    const teacher=p.locator('#teacher-view');
    await teacher.waitFor();await p.locator('#cue-title').click();
-   const entry=p.locator('#cue-fields').locator('input[type=text],textarea').first();
+   const entry=p.locator('#cue-fields').getByLabel('気を付けること',{exact:true}).first();
    if(await entry.isVisible())await entry.fill('説明は一つずつ、短く');
    await p.locator('#cue-title').scrollIntoViewIfNeeded();await poster();
    const controls=(await teacher.innerText()).slice(0,2000);
@@ -60,22 +62,22 @@ const main=async()=>{
   }]
  ]){
   const [id,rel,scenario]=spec;
-  const context=await browser.newContext({viewport:{width:1280,height:720},deviceScaleFactor:1,permissions:['microphone'],recordVideo:{dir:DIR,size:{width:1280,height:720}}});
+  const context=await browser.newContext({viewport:id===187?{width:1200,height:930}:{width:1280,height:720},deviceScaleFactor:1,permissions:['microphone'],recordVideo:{dir:DIR,size:{width:1280,height:720}}});
   const p=await context.newPage(), started=performance.now();
   let lines=null,lastShot=false,err=null;
   try{
    const res=await p.goto(BASE+rel,{waitUntil:'domcontentloaded',timeout:30000});
    if(!res?.ok())throw Error('URL response '+res?.status());
    await p.locator('h1:visible').first().waitFor();
-   lines=await scenario(p,async()=>{await p.screenshot({path:out(id,'png'),animations:'disabled'});lastShot=true;});
+   lines=await scenario(p,async()=>{const shot=out(id,'png');const raw=shot+'.raw.png';await p.screenshot({path:raw,animations:'disabled'});execFileSync('ffmpeg',['-v','error','-y','-i',raw,'-vf','scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=0x192d21',shot]);await fs.unlink(raw);lastShot=true;});
   }catch(e){err=String(e);console.error(id,e);}
   const end=(performance.now()-started)/1000;
   const v=p.video();await context.close();const video=await v.path();
   if(lines?.length===3&&!err&&lastShot){
-   const secs=9.5, start=Math.max(.1,end-secs);
+   const secs=9.5, start=Math.max(.1,end-secs-.25);
    const wash='scale=1280:672:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:0:color=0x111b25';
    const draw=lines.map((text,i)=>"drawtext=fontfile=/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc:text='"+text+"':fontsize=30:fontcolor=white:x=(w-tw)/2:y=681:enable='between(t,"+(i*secs/3).toFixed(2)+","+((i+1)*secs/3).toFixed(2)+")'").join(',');
-   execFileSync('ffmpeg',['-v','error','-y','-ss',start.toFixed(2),'-i',video,'-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t',String(secs),'-vf',wash+','+draw+',fps=30,tpad=stop_mode=clone:stop_duration=1','-c:v','libx264','-pix_fmt','yuv420p','-crf','21','-preset','fast','-c:a','aac','-b:a','32k','-movflags','+faststart',out(id,'mp4')],{stdio:'inherit'});
+   execFileSync('ffmpeg',['-v','error','-y','-ss',start.toFixed(2),'-i',video,'-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t',String(secs),'-vf',wash+','+draw+',fps=30,tpad=stop_mode=clone:stop_duration=2','-c:v','libx264','-pix_fmt','yuv420p','-crf','21','-preset','fast','-c:a','aac','-b:a','32k','-movflags','+faststart',out(id,'mp4')],{stdio:'inherit'});
   }
   await fs.unlink(video).catch(()=>{});
   results.push({id,poster:lastShot,movie:!!lines&&!err,durationSource:startTime(end),error:err});
