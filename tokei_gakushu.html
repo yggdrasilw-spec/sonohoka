@@ -1164,6 +1164,7 @@ select{
 .sch-sec-q-title{font-weight:900;color:#6b4f3c;line-height:1.5;}
 .sch-sec-q-buttons{display:flex;gap:8px;flex-wrap:wrap;}
 .sch-sec-q-btn{flex:1 1 110px;border:2px solid #d8c4a7;background:#fffefb;color:#5c4434;border-radius:12px;padding:9px 12px;font-family:inherit;font-weight:900;cursor:pointer;}
+.sch-sec-q-read{align-self:flex-start;flex:0 0 auto;}
 .sch-sec-q-btn.correct{background:#e9f7e9;border-color:#6eb574;color:#245b29;}
 .sch-sec-q-btn.wrong{background:#fff0ef;border-color:#dc8b86;color:#8f332b;}
 .sch-sec-q-feedback{min-height:1.4em;font-weight:800;font-size:0.86rem;color:#785f49;}
@@ -9201,6 +9202,14 @@ body.modal-open{overflow:hidden;}
     'practice-clock-hint', 'practice-elapsed-from', 'practice-elapsed-until',
     'practice-first-back', 'practice-first-forward', 'practice-forward-result',
     'practice-then-forward', 'practice-time-q',
+    'sec-sprint-lead', 'sec-rope-lead', 'sec-dive-lead',
+    'sec-sprint-clock', 'sec-rope-clock', 'sec-dive-clock',
+    'sec-sprint-length', 'sec-rope-length', 'sec-dive-length',
+    'sec-sprint-length-why', 'sec-rope-length-why', 'sec-dive-length-why',
+    'sec-clock-why', 'sec-short-unit', 'sec-short-unit-why',
+    'sec-brush-q', 'sec-sprint-compare', 'sec-rope-compare',
+    'sec-dive-compare', 'sec-watch-start', 'sec-choose-concept',
+    'sec-choose-unit',
   ]);
   function lessonRecording(key){
     return lessonRecordingIds.has(key) ? 'tokei-lessons/'+key : null;
@@ -11094,7 +11103,9 @@ function resetSecondsPlayer({keepPauseQuiz=false}={}){
   renderSecondsPlayer();
 }
 function playSeconds(){
+  const starting=!secModel.paused;
   AppAudio.playSound('start');
+  if(starting)AppAudio.speak(secWatchText,{recordings:[lessonRecording('sec-watch-start')]});
   if(secModel.finished) resetSecondsPlayer();
   secModel.playAnchorElapsed=secModel.elapsed;
   secModel.playAnchorPerf=performance.now();
@@ -11106,6 +11117,7 @@ function playSeconds(){
 }
 function pauseSeconds(){
   if(!secModel.playing) return;
+  AppAudio.stopSpeech();
   AppAudio.playSound('pause');
   syncSecElapsed(performance.now());
   cancelSecondsAnimation();
@@ -11127,12 +11139,26 @@ function renderPauseConceptCheck(){
   secPauseCheckEl.classList.remove('hidden');
 }
 
-function buildSecQuestion(title, choices, correctIndex, explanation){
+const secRecordingScenes={A:'sprint',B:'rope',C:'dive'};
+const secWatchText='秒針とストップウォッチを見比べながら、はじめから終わりまでを測ろう。';
+
+function buildSecQuestion(title, choices, correctIndex, explanation, narration){
   const wrap=document.createElement('div');
   wrap.className='sch-sec-q';
   const q=document.createElement('div'); q.className='sch-sec-q-title'; q.textContent=title; wrap.appendChild(q);
   const row=document.createElement('div'); row.className='sch-sec-q-buttons';
   const fb=document.createElement('div'); fb.className='sch-sec-q-feedback';
+  if(narration){
+    const read=document.createElement('button');
+    read.type='button'; read.className='sch-sec-q-btn sch-sec-q-read'; read.textContent='問題を読む';
+    read.addEventListener('click',()=>{
+      const recordings=[lessonRecording(narration.question)];
+      if(narration.choices)recordings.push(lessonRecording(narration.choices));
+      const text=narration.choices ? title+'。えらぶものは、'+choices.join('、')+'。' : title;
+      AppAudio.speak(text,{recordings});
+    });
+    wrap.appendChild(read);
+  }
   choices.forEach((label,i)=>{
     const b=document.createElement('button'); b.className='sch-sec-q-btn'; b.textContent=label;
     b.addEventListener('click',()=>{
@@ -11140,6 +11166,7 @@ function buildSecQuestion(title, choices, correctIndex, explanation){
       AppAudio.playSound(i===correctIndex?'correct':'wrong');
       if(i===correctIndex){ b.classList.add('correct'); fb.textContent='○ '+explanation; }
       else { b.classList.add('wrong'); row.children[correctIndex].classList.add('correct'); fb.textContent='△ '+explanation; }
+      if(narration)AppAudio.speak(explanation,{recordings:[lessonRecording(narration.explanation)]});
     });
     row.appendChild(b);
   });
@@ -11149,10 +11176,19 @@ function renderSecQuiz(personKey){
   const item=BONUS_SECONDS[personKey];
   const endTime=formatClockSeconds(item.startClockSec+item.durationSec);
   secQuizEl.replaceChildren();
-  secQuizEl.appendChild(buildSecQuestion(`「${item.durationSec}秒間」は、時こく？ 時間？`, ['時こく','時間'], 1, `${item.durationSec}秒間は、はじめからおわりまでの長さなので「時間」です。`));
-  secQuizEl.appendChild(buildSecQuestion(`時計の「${endTime}」は、時こく？ 時間？`, ['時こく','時間'], 0, '「今はいつ？」を秒までくわしく表したものなので「時こく」です。秒が入っていても、時こくのことがあります。'));
-  secQuizEl.appendChild(buildSecQuestion('この短い時間は、何で表すと分かりやすい？', ['秒','分'], 0, '1分より短いような時間は「秒」で表すと分かりやすいです。'));
-  secQuizEl.appendChild(buildSecQuestion('歯みがき3分とくらべると、どちらが短い？', [`${item.label}（${item.durationSec}秒）`,'歯みがき（3分）'], 0, `${item.durationSec}秒は3分より短い時間です。`));
+  const scene=secRecordingScenes[personKey];
+  secQuizEl.appendChild(buildSecQuestion(`「${item.durationSec}秒間」は、時こく？ 時間？`,
+    ['時こく','時間'], 1, `${item.durationSec}秒間は、はじめからおわりまでの長さなので「時間」です。`,
+    {question:`sec-${scene}-length`,choices:'sec-choose-concept',explanation:`sec-${scene}-length-why`}));
+  secQuizEl.appendChild(buildSecQuestion(`時計の「${endTime}」は、時こく？ 時間？`,
+    ['時こく','時間'], 0, '「今はいつ？」を秒までくわしく表したものなので「時こく」です。秒が入っていても、時こくのことがあります。',
+    {question:`sec-${scene}-clock`,choices:'sec-choose-concept',explanation:'sec-clock-why'}));
+  secQuizEl.appendChild(buildSecQuestion('この短い時間は、何で表すと分かりやすい？',
+    ['秒','分'], 0, '1分より短いような時間は「秒」で表すと分かりやすいです。',
+    {question:'sec-short-unit',choices:'sec-choose-unit',explanation:'sec-short-unit-why'}));
+  secQuizEl.appendChild(buildSecQuestion('歯みがき3分とくらべると、どちらが短い？',
+    [`${item.label}（${item.durationSec}秒）`,'歯みがき（3分）'], 0, `${item.durationSec}秒は3分より短い時間です。`,
+    {question:'sec-brush-q',explanation:`sec-${scene}-compare`}));
 }
 function renderSecComparisons(){
   secCompareGridEl.replaceChildren();
@@ -11190,15 +11226,33 @@ function renderBonusSeconds(personKey){
   renderSecQuiz(personKey);
   renderSecComparisons();
 }
-function openBonusSeconds(){ renderBonusSeconds(currentSecPerson); secOverlay.classList.remove('hidden'); }
-function closeBonusSeconds(){ cancelSecondsAnimation(); secOverlay.classList.add('hidden'); }
+function speakSecIntro(){
+  const scene=secRecordingScenes[currentSecPerson];
+  AppAudio.speak(BONUS_SECONDS[currentSecPerson].lead,{recordings:[lessonRecording(`sec-${scene}-lead`)]});
+}
+function openBonusSeconds(){
+  renderBonusSeconds(currentSecPerson);
+  secOverlay.classList.remove('hidden');
+  speakSecIntro();
+}
+function closeBonusSeconds(){
+  AppAudio.stopSpeech();
+  cancelSecondsAnimation();
+  secOverlay.classList.add('hidden');
+}
 secOpenBtn.addEventListener('click',openBonusSeconds);
 secCloseBtn.addEventListener('click',closeBonusSeconds);
 secOverlay.addEventListener('click',(e)=>{ if(e.target===secOverlay) closeBonusSeconds(); });
-secTabs.querySelectorAll('.seg-btn').forEach(btn=>btn.addEventListener('click',()=>renderBonusSeconds(btn.dataset.person)));
+secTabs.querySelectorAll('.seg-btn').forEach(btn=>btn.addEventListener('click',()=>{
+  renderBonusSeconds(btn.dataset.person);
+  speakSecIntro();
+}));
 secPlayBtn.addEventListener('click',playSeconds);
 secPauseBtn.addEventListener('click',pauseSeconds);
-secResetBtn.addEventListener('click',()=>resetSecondsPlayer());
+secResetBtn.addEventListener('click',()=>{
+  AppAudio.stopSpeech();
+  resetSecondsPlayer();
+});
 
     const scopeToggle = document.getElementById('schScopeToggle');
     scopeToggle.querySelectorAll('.seg-btn').forEach(btn=>{
