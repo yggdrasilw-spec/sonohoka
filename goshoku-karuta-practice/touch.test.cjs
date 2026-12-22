@@ -42,7 +42,7 @@ test('Chromium touch: one correct tap survives repeat-read reflow; swipe and cli
  assert.ok(moved.y+20<rect.y,'the board shifted while the tap was in flight');
  await dispatch('touchEnd');
  assert.match(await page.locator('#compactStatus').textContent(),/正しい札/);
- await correct.tap(); // another tap on the same card cannot award another point
+ await correct.tap({force:true}); // another tap on the same card cannot award another point
  await page.clock.runFor(4100);
  const otherRect=await wrong.boundingBox();
  const late={x:Math.round(otherRect.x+otherRect.width/2),y:Math.round(otherRect.y+otherRect.height/2)};

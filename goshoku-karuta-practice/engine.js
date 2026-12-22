@@ -13,7 +13,7 @@ const K = (() => {
   if(deck.length!==20||new Set(deck.map(p=>p.id)).size!==20)throw new Error("同じ色に異なる20枚が必要です。");
   const g={poems,color,deck,rand,speed,practice,hints:practice&&hints,extras:practice&&extras,
     board:Array(20).fill(null), piles:[[],[]],penalties:[],skip:[false,false], prefix:prefixes(practice&&extras?poems:deck),
-    phase:"setup",dealt:false,rpsText:"",status:"じゃんけんで、札を配る人を決めます。",
+    phase:"setup",dealt:false,lastRps:null,rpsText:"",status:"じゃんけんで、札を配る人を決めます。",
     readCount:0, turnCount:0,regulation:[],extrasBefore:new Map(),tiebreak:false,turn:null,result:null};
   return Object.defineProperties(g,{score:{get:()=>g.piles.map(a=>a.length)},bank:{get:()=>g.penalties.length}});
  }
@@ -23,7 +23,7 @@ const K = (() => {
   const ours=rps.indexOf(choice), cpu=rps.indexOf(theirs);
   const winner=ours===cpu?null:(ours+1)%3===cpu?1:0;
   g.rpsText="じぶん："+asJP[choice]+" ／ CPU："+asJP[theirs]+"。"+(winner===null?"あいこ。もう一回。":winner?"あなたの勝ち。":"CPUの勝ち。");
-  return {winner};
+  return g.lastRps={player:choice,cpu:theirs,winner};
  }
  function choose(g,choice) {
   if(g.phase!=="setup"||g.dealt)return false;

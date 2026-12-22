@@ -1,0 +1,136 @@
+
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {resolve}=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+
+async function enterFirstVerse(t,{tournament=false,motion=false}={}){
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM,headless:true,args:['--no-sandbox']});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:360,height:780},hasTouch:true,isMobile:true,reducedMotion:motion?'no-preference':'reduce'});
+ await page.addInitScript(()=>{
+  Math.random=()=>.36;
+  window.playerHands=0;
+  const nativeAnimate=Element.prototype.animate;
+  Element.prototype.animate=function(...args){
+   if(this.classList.contains('capture-palm')&&this.dataset.side==='player')window.playerHands++;
+   return nativeAnimate.apply(this,args);
+  };
+  const utterances=[], voice={lang:'ja-JP',localService:true};
+  window.speechFixture={utterances,cancelled:0};
+  Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class{constructor(text){this.text=text;}}});
+  Object.defineProperty(window,'speechSynthesis',{value:{
+   getVoices:()=>[voice],cancel(){window.speechFixture.cancelled++;},speak(u){utterances.push(u);}
+  }});
+ });
+ await page.clock.install();
+ await page.clock.pauseAt(new Date(Date.now()+1000));
+ await page.goto(pathToFileURL(resolve(__dirname,'index.html')).href);
+ const complete=async(index,event)=>{
+  assert.ok(await page.evaluate(({index,event})=>{
+   const u=window.speechFixture.utterances[index];
+   if(!u)return false;
+   if(event==='start'){u.onstart?.();u.onboundary?.({charIndex:99});}
+   else if(event==='end')u.onend?.();
+   else u.onerror?.();
+   return true;
+  },{index,event}), 'expected queued utterance '+index);
+  await page.clock.runFor(1);
+ };
+ if(tournament)await page.locator('input[name=mode][value=contest]').check();
+ else {
+  await page.locator('#hints').check();
+  await page.locator('#repeatLower').check();
+  await page.locator('#rhythmStyle').selectOption('five');
+ }
+ await page.locator('input[name=speed][value=easy]').check();
+ await page.locator('#gameForm [type=submit]').tap();
+ await page.getByRole('button',{name:'グー',exact:true}).tap();
+ await page.getByRole('button',{name:'この並びで覚える',exact:true}).tap();
+ if(tournament){
+  await page.clock.runFor(60100);
+  await page.getByRole('button',{name:'礼・序歌へ',exact:true}).tap();
+ }else await page.getByRole('button',{name:'覚えた・序歌へ',exact:true}).tap();
+ await complete(0,'start');
+ await complete(0,'end');
+ await complete(1,'start');
+ await complete(1,'end');
+ await page.clock.runFor(4450);
+ assert.match(await page.locator('#phase').textContent(),/読み上げ中/);
+ const count=()=>page.locator('.grid .card.lifted').count();
+ const score=()=>page.locator('#playerScore').textContent();
+ const tapSlot=async el=>{
+  const r=await el.boundingBox();
+  assert.ok(r);
+  await page.touchscreen.tap(r.x+r.width/2,r.y+r.height/2);
+ };
+ return {page,complete,count,score,tapSlot};
+}
+
+test('Chromium: a touch lifts during speech, but earns one point only after the final spoken phrase',async t=>{
+ const {page,complete,count,score,tapSlot}=await enterFirstVerse(t,{motion:true});
+ const cancelCount=await page.evaluate(()=>window.speechFixture.cancelled);
+ const first=page.locator('.grid .card[data-slot="10"]');
+ await tapSlot(first); // upper phrase is queued, but speech has not started
+ assert.equal(await count(),0);
+ assert.equal(await score(),'0');
+ await complete(2,'start');
+ const indicated=page.locator('.grid .card.glow');
+ assert.equal(await indicated.getAttribute('data-slot'),'10');
+ await tapSlot(indicated);
+ assert.equal(await first.evaluate(el=>el.classList.contains('lifted')),true);
+ assert.equal(await count(),1);
+ assert.equal(await score(),'0');
+ assert.equal(await page.evaluate(()=>window.speechFixture.utterances.length),3);
+ await complete(2,'end');
+ await complete(3,'start');
+ await page.clock.runFor(7500);
+ assert.equal(await score(),'0');
+ assert.equal(await count(),1);
+ await complete(3,'end');
+ await page.clock.runFor(425);
+ await complete(4,'start');
+ assert.equal(await score(),'0');
+ await complete(4,'end');
+ assert.equal(await score(),'1');
+ assert.equal(await count(),0);
+ assert.equal(await first.getAttribute('aria-hidden'),'true');
+ assert.equal(await page.evaluate(()=>window.playerHands),1,'player hand moves only once, at the initial tap');
+ assert.equal(await page.evaluate(()=>window.speechFixture.cancelled),cancelCount);
+});
+
+test('Chromium: in tournament mode touch opens at actual speech start; an interrupted reading restores the card',async t=>{
+ const {page,complete,count,score,tapSlot}=await enterFirstVerse(t,{tournament:true});
+ const first=page.locator('.grid .card[data-slot="10"]');
+ await tapSlot(first);
+ assert.equal(await count(),0);
+ await complete(2,'start');
+ assert.equal(await page.locator('.grid .card.glow').count(),0);
+ await tapSlot(first);
+ assert.equal(await count(),1);
+ assert.equal(await score(),'0');
+ await complete(2,'error');
+ assert.match(await page.locator('#compactStatus').textContent(),/止めました/);
+ assert.equal(await count(),0);
+ assert.equal(await first.getAttribute('aria-hidden'),null);
+ assert.equal(await score(),'0');
+});
+
+
+
+test('Chromium: provisional pickup also works during the lower verse and a later wrong tap restores it',async t=>{
+ const {page,complete,count,score,tapSlot}=await enterFirstVerse(t);
+ await complete(2,'start');
+ await complete(2,'end');
+ await complete(3,'start');
+ const first=page.locator('.grid .card.glow');
+ await tapSlot(first);
+ assert.equal(await count(),1);
+ assert.equal(await score(),'0');
+ await tapSlot(page.locator('.grid .card:not(.glow):not(.empty)').first());
+ assert.equal(await count(),0);
+ assert.match(await page.locator('#compactStatus').textContent(),/お手付き/);
+ assert.equal(await first.getAttribute('aria-hidden'),null);
+ assert.equal(await score(),'0');
+});
