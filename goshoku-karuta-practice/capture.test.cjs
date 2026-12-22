@@ -17,19 +17,21 @@ function fixture({reduce=false,motion=true}={}){
  const track=new class {
   state='suspended';destination={};
   resume(){audio.resumes++;this.state='running';return Promise.resolve();}
-  decodeAudioData(){audio.decodes++;return Promise.resolve({});}
-  createBufferSource(){return {connect(){},disconnect(){},start(){audio.starts++;},stop(){audio.stops++;this.onended?.();}};}
+  decodeAudioData(bytes){audio.decodes++;return Promise.resolve({code:new Uint8Array(bytes)[0]});}
+  createBufferSource(){return {connect(){},disconnect(){},start(){audio.starts++;(audio.codes??=[]).push(this.buffer.code);},stop(){audio.stops++;this.onended?.();}};}
   createGain(){const gain={value:1};audio.gains.push(gain);return {gain,connect(){},disconnect(){}};}
  };
  const document={getElementById(k){if(!byId.has(k))byId.set(k,elem(k));return byId.get(k);},createElement:elem,body:{append(n){nodes.push(n)}}};
  const context=vm.createContext({document,window:{AudioContext:function(){return track;}},atob,matchMedia:()=>({matches:reduce}),innerWidth:800,innerHeight:900});
- const ui=source[2].replace('/*APP_TAKE_MP3*/','YQ==');
+ const ui=source[2].replace('/*APP_TAKE_AUDIO*/ {assignments:{},clips:{}}',JSON.stringify({
+   assignments:{koharu:'b-warm',aoi:'c-clear',hayate:'d-quick'},clips:{'b-warm':'Yg==','c-clear':'Yw==','d-quick':'ZA=='}
+ }));
  vm.runInContext(source[0]+'\n'+source[1]+'\n'+ui.slice(0,ui.indexOf("  ['rhythmStyle'"))+`
    render=()=>{};status=()=>{};recordTurn=()=>{};finishRound=()=>{};playTurn=()=>{};
    for(let i=0;i<20;i++)tiles.push(byId('tile'+i));
    globalThis.api={
-    boot(useAudio=true){token++;cancelAll();sound=useAudio;voiceInterrupted=false;prepareTakeAudio();return token;},
-    award(t,epoch=token){g={turn:t,phase:'between',speed:'normal'};return outcome(epoch);},
+    boot(useAudio=true,speed='normal'){token++;cancelAll();sound=useAudio;voiceInterrupted=false;g={speed};prepareTakeAudio();return token;},
+    award(t,epoch=token){g={turn:t,phase:'between',speed:g?.speed||'normal'};return outcome(epoch);},
     animateDeal,cancelDeal,cancelAll,interruptVoice,
     mute(){sound=false;stopTakeAudio();},get engine(){return K;},get poems(){return POEMS;},
    };
@@ -89,4 +91,12 @@ test('reduced motion and explicit effects-off place all cards immediately but do
   api.animateDeal(0);await api.award(won(0));
   assert.equal(animated.length,0);assert.equal(nodes.length,0);assert.equal(audio.starts,1);
  }
+});
+
+test('the three rivals select their own voice and re-use the corresponding cached decoded cue',async()=>{
+ const {api,audio}=fixture();
+ for(const speed of ['easy','normal','hard','easy']){
+   api.boot(true,speed);await Promise.resolve();await api.award(won(0));
+ }
+ assert.equal(audio.decodes,3);assert.deepEqual(audio.codes,[98,99,100,98]);
 });

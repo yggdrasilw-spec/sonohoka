@@ -24,8 +24,9 @@
   let canTouch=false, canGlow = false, peek = false, selectedSlot = null, memoryStarted = 0, memoryTimer = 0;
   let speaking = null, controlsPhase = ''; const tiles = [], captureAnimations = new Set();
   const dealAnimations = new Set();
-  const takeMp3 = '/*APP_TAKE_MP3*/';
-  let takeContext = null, takeBuffer = null, takeLoading = null, activeTake = null;
+  const takeAudio = /*APP_TAKE_AUDIO*/ {assignments:{},clips:{}};
+  const takeBuffers=new Map(), takeLoading=new Set();
+  let takeContext=null, activeTake=null;
   const synth = typeof window.speechSynthesis!=='undefined' ? window.speechSynthesis : null;
   const now = () => performance.now();
   const ready = () => typeof window.SpeechSynthesisUtterance === 'function' && synth;
@@ -36,16 +37,22 @@
   const normalizeLength = s => Array.from(s.normalize('NFKC').replace(/[\s、。・，．]/gu,'')).length;
   function wait(ms){return new Promise(r=>setTimeout(r,Math.max(0,ms)))}
   const motionEnabled = () => byId('gentleMotion').checked && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function takeCueId(){
+    const character=(roster[g?.speed]||roster.normal).id;
+    return takeAudio.assignments[character];
+  }
   function prepareTakeAudio(){
-    if(!sound || !takeMp3 || takeMp3.startsWith('/*'))return;
+    const id=takeCueId(), mp3=takeAudio.clips[id];
+    if(!sound || !mp3)return;
     const Context = window.AudioContext || window.webkitAudioContext;
     if(!Context)return;
     try {
       takeContext ??= new Context();
       if(takeContext.state==='suspended')void takeContext.resume().catch(()=>{});
-      if(!takeBuffer && !takeLoading) {
-        const bytes=Uint8Array.from(atob(takeMp3),c=>c.charCodeAt(0));
-        takeLoading=takeContext.decodeAudioData(bytes.buffer).then(buffer=>{takeBuffer=buffer;},()=>{}).finally(()=>{takeLoading=null;});
+      if(!takeBuffers.has(id) && !takeLoading.has(id)) {
+        const bytes=Uint8Array.from(atob(mp3),c=>c.charCodeAt(0));
+        takeLoading.add(id);
+        void takeContext.decodeAudioData(bytes.buffer).then(buffer=>{takeBuffers.set(id,buffer);},()=>{}).finally(()=>{takeLoading.delete(id);});
       }
     } catch {} // Sound effects never hold up or interrupt the verse.
   }
@@ -54,11 +61,12 @@
     if(source){try{source.stop();}catch{}}
   }
   function playCpuTakeAudio(epoch){
-    if(epoch!==token || !sound || voiceInterrupted || !takeBuffer || takeContext?.state!=='running')return;
+    const buffer=takeBuffers.get(takeCueId());
+    if(epoch!==token || !sound || voiceInterrupted || !buffer || takeContext?.state!=='running')return;
     stopTakeAudio();
     try {
       const source=takeContext.createBufferSource(), volume=takeContext.createGain();
-      source.buffer=takeBuffer;volume.gain.value=.58;
+      source.buffer=buffer;volume.gain.value=.58;
       source.connect(volume);volume.connect(takeContext.destination);activeTake=source;
       source.onended=()=>{source.disconnect();volume.disconnect();if(activeTake===source)activeTake=null;};
       source.start();

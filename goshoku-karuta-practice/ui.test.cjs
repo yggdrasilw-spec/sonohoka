@@ -118,3 +118,30 @@ test('Chromium: actual MP3 decodes once, CPU capture plays it and returning canc
  await page.clock.runFor(20000);
  assert.equal((await page.evaluate(()=>effects.audio)).length,1);
 });
+
+test('Chromium: all six offline Neural2 cues are present and decode as distinct audio', async t=>{
+ const fs=require('node:fs'), crypto=require('node:crypto');
+ const manifest=JSON.parse(fs.readFileSync(resolve(__dirname,'assets/cpu-take-voices.json'),'utf8'));
+ const html=fs.readFileSync(resolve(__dirname,'index.html'),'utf8');
+ const audio=JSON.parse(html.match(/const takeAudio = (\{"assignments":.*?\});/)[1]);
+ assert.deepEqual(audio.assignments,{koharu:'b-warm',aoi:'c-clear',hayate:'d-quick'});
+ assert.deepEqual(Object.keys(audio.clips),Object.keys(manifest.variants));
+ assert.equal(new Set(Object.values(audio.clips)).size,6);
+ for(const [id,asset] of Object.entries(manifest.variants)){
+  assert.equal(crypto.createHash('sha256').update(Buffer.from(audio.clips[id],'base64')).digest('hex'),asset.sha256);
+ }
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM,headless:true,args:['--no-sandbox']});
+ t.after(()=>browser.close());
+ const page=await browser.newPage();
+ await page.goto(pathToFileURL(resolve(__dirname,'index.html')).href);
+ const metrics=await page.evaluate(async clips=>{
+  const context=new OfflineAudioContext(1,24000,24000);
+  return Promise.all(Object.entries(clips).map(async ([id,base64])=>{
+   const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+   const audio=await context.decodeAudioData(bytes.buffer);
+   const peak=audio.getChannelData(0).reduce((m,s)=>Math.max(m,Math.abs(s)),0);
+   return {id,duration:audio.duration,channels:audio.numberOfChannels,peak};
+  }));
+ },audio.clips);
+ assert.ok(metrics.every(x=>x.duration>.25&&x.duration<.48&&x.channels===1&&x.peak>.25&&x.peak<.99),JSON.stringify(metrics));
+});
