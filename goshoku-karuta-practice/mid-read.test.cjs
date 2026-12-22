@@ -11,10 +11,15 @@ async function enterFirstVerse(t,{tournament=false,motion=false}={}){
  const page=await browser.newPage({viewport:{width:360,height:780},hasTouch:true,isMobile:true,reducedMotion:motion?'no-preference':'reduce'});
  await page.addInitScript(()=>{
   Math.random=()=>.36;
-  window.playerHands=0;
+  window.playerHands=0;window.cpuHands=0;window.cpuCues=0;
+  const start=AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start=function(...args){window.cpuCues++;return start.apply(this,args);};
   const nativeAnimate=Element.prototype.animate;
   Element.prototype.animate=function(...args){
-   if(this.classList.contains('capture-palm')&&this.dataset.side==='player')window.playerHands++;
+   if(this.classList.contains('capture-palm')){
+    if(this.dataset.side==='player')window.playerHands++;
+    if(this.dataset.side==='cpu')window.cpuHands++;
+   }
    return nativeAnimate.apply(this,args);
   };
   const utterances=[], voice={lang:'ja-JP',localService:true};
@@ -134,20 +139,26 @@ test('Chromium: provisional pickup also works during the lower verse and a later
  assert.equal(await first.getAttribute('aria-hidden'),null);
  assert.equal(await score(),'0');
 });
-test('Chromium: a second touch cannot make the player hand play or take the CPU-first point',async t=>{
+test('Chromium: CPU first moves the card before the verse ends, with no double hand or early cue',async t=>{
  const {page,complete,count,score,tapSlot}=await enterFirstVerse(t,{motion:true});
  await complete(2,'start');
  await page.clock.runFor(2570); // deterministic easy CPU at 1900 + .36 * 1600ms
  assert.match(await page.locator('#compactStatus').textContent(),/CPUが正しい/);
- await tapSlot(page.locator('.grid .card.glow'));
+ const slot=page.locator('.grid .card.glow');
+ assert.equal(await count(),1);
+ assert.equal(await slot.getAttribute('aria-label'),'CPUが取った札・判定中');
+ assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.playerHands,window.cpuCues]),[1,0,0]);
+ assert.equal(await page.locator('#cpuScore').textContent(),'0');
+ assert.equal(await page.evaluate(()=>window.speechFixture.utterances.length),3,'upper verse is still in progress');
+ await tapSlot(slot);
  await page.clock.runFor(20);
  assert.match(await page.locator('#compactStatus').textContent(),/相手が先/);
- assert.equal(await count(),0);
- assert.equal(await page.evaluate(()=>window.playerHands),0);
+ assert.equal(await count(),1);
+ assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.playerHands,window.cpuCues]),[1,0,0]);
  await finishPracticeVerse(page,complete);
  assert.equal(await score(),'0');
  assert.equal(await page.locator('#cpuScore').textContent(),'1');
- assert.equal(await page.evaluate(()=>window.playerHands),0);
+ assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.playerHands,window.cpuCues]),[1,0,1]);
 });
 
 test('Chromium: the real pointerdown time wins even when the CPU callback fires before touchend',async t=>{
@@ -161,6 +172,8 @@ test('Chromium: the real pointerdown time wins even when the CPU callback fires 
  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pinpoint]});
  await page.clock.runFor(120);
  assert.match(await page.locator('#compactStatus').textContent(),/CPUが正しい/);
+ assert.equal(await page.evaluate(()=>window.cpuHands),0,'no wrong hand while an earlier finger can still tap');
+ assert.equal(await count(),0);
  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  await page.clock.runFor(20);
  assert.equal(await count(),1);
@@ -168,7 +181,7 @@ test('Chromium: the real pointerdown time wins even when the CPU callback fires 
  await finishPracticeVerse(page,complete);
  assert.equal(await score(),'1');
  assert.equal(await page.locator('#cpuScore').textContent(),'0');
- assert.equal(await page.evaluate(()=>window.playerHands),1);
+ assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.playerHands]),[0,1]);
 });
 async function finishPracticeVerse(page,complete){
  await complete(2,'end');await complete(3,'start');await complete(3,'end');
@@ -176,3 +189,25 @@ async function finishPracticeVerse(page,complete){
  await complete(4,'start');await complete(4,'end');
  await page.clock.runFor(4300);
 }
+
+test('Chromium: scrolling out of an earlier touch releases only the CPU preview',async t=>{
+ const {page,complete,count,score}=await enterFirstVerse(t,{motion:true});
+ await complete(2,'start');
+ await page.clock.runFor(2430);
+ const bounds=await page.locator('.grid .card.glow').boundingBox();
+ const cdp=await page.context().newCDPSession(page);
+ const point={x:Math.round(bounds.x+bounds.width/2),y:Math.round(bounds.y+bounds.height/2)};
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+ await page.clock.runFor(120);
+ assert.equal(await count(),0);
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,y:point.y+24}]});
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+ await page.clock.runFor(30);
+ assert.equal(await count(),1);
+ assert.doesNotMatch(await page.locator('#compactStatus').textContent(),/お手付き/);
+ assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.playerHands,window.cpuCues]),[1,0,0]);
+ await finishPracticeVerse(page,complete);
+ assert.equal(await score(),'0');
+ assert.equal(await page.locator('#cpuScore').textContent(),'1');
+ assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.playerHands]),[1,0]);
+});
