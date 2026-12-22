@@ -191,6 +191,59 @@ function extractPcm(wave, from, to) {
   return samples;
 }
 
+// Scan the playback samples in place, yielding periodically even for a full lesson.
+async function recordingQuality(wave, isCurrent) {
+  const framesPerSecond = 50;
+  const frameSamples = SAMPLE_RATE / framesPerSecond;
+  const minEnergy = (0.001 * 32768) ** 2;
+  const maxQuietEnergy = (0.0126 * 32768) ** 2;
+  const maxRun = wave.compact ? 16 : 4;
+  const marks = [];
+  let previousSample = 0;
+  let peakRun = 0;
+
+  for (let second = 0; second * SAMPLE_RATE < wave.samples; second++) {
+    if (second % 10 === 0) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (!isCurrent()) return [];
+    }
+    const start = second * SAMPLE_RATE;
+    const end = Math.min(start + SAMPLE_RATE, wave.samples);
+    let activeFrames = 0;
+    let quietFrames = 0;
+    let clipped = false;
+
+    for (let from = start; from < end; from += frameSamples) {
+      const to = Math.min(from + frameSamples, end);
+      let sumSquares = 0;
+      for (let i = from; i < to; i++) {
+        const sample = pcm16At(wave, i);
+        sumSquares += sample * sample;
+        const atRail = wave.compact ? Math.abs(sample) === 32124 : sample === 32767 || sample === -32768;
+        peakRun = atRail ? (sample === previousSample ? peakRun + 1 : 1) : 0;
+        if (peakRun >= maxRun) clipped = true;
+        previousSample = sample;
+      }
+      const energy = sumSquares / (to - from);
+      if (energy < minEnergy) continue;
+      activeFrames++;
+      if (energy <= maxQuietEnergy) quietFrames++;
+    }
+
+    // Require at least 160 ms of low-level sound and ignore nominal silence.
+    const quiet = quietFrames >= 8 && quietFrames * 2 >= activeFrames;
+    if (!quiet && !clipped) continue;
+    const finish = end / SAMPLE_RATE;
+    const last = marks.at(-1);
+    if (last?.end === second && last.quiet === quiet && last.clipped === clipped && finish - last.start <= 8) {
+      last.end = finish;
+    } else {
+      marks.push({ start: second, end: finish, quiet, clipped });
+    }
+  }
+  return marks;
+}
+
 function windowPlan(wave, start, finish) {
   const spans = speechSpans(wave, start, finish);
   const groups = [];

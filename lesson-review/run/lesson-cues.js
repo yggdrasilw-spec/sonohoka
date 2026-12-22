@@ -210,12 +210,60 @@ function setupLessonCues() {
     if (rows.length) positionChanged(recordedPlayer.currentTime);
   }
 
+  const qualityPanel = $("recording-quality");
+  const qualityList = $("quality-list");
+  let qualityMarks = [];
+  let qualityTake = null;
+  let qualityShown = 0;
+
+  function showQualityMarks() {
+    for (const mark of qualityMarks.slice(qualityShown, qualityShown + 20)) {
+      const reason = mark.quiet && mark.clipped ? "音が小さい・音割れの疑い"
+        : mark.clipped ? "音割れの疑い" : "音が小さい";
+      const row = document.createElement("li");
+      const title = "要確認 " + cueStamp(mark.start) + " 〜 " + cueStamp(mark.end) + "　" + reason;
+      row.append(action(title, () => jump(mark.start - 0.4, mark.end + 0.4)));
+      qualityList.append(row);
+      qualityShown++;
+    }
+    display("quality-more", qualityShown < qualityMarks.length);
+  }
+
+  function resetQuality() {
+    qualityPanel.open = false;
+    qualityTake = null;
+    qualityMarks = [];
+    qualityShown = 0;
+    qualityList.replaceChildren();
+    status("quality-status", "");
+    display("quality-more", false);
+  }
+
+  qualityPanel.addEventListener("toggle", async () => {
+    const wave = state.wave;
+    if (!qualityPanel.open || !wave || qualityTake) return;
+    qualityTake = wave;
+    status("quality-status", "録音の音量を確認しています。");
+    const active = () => qualityTake === wave && state.wave === wave;
+    const marks = await recordingQuality(wave, active);
+    if (!active()) return;
+    qualityMarks = marks;
+    status("quality-status", marks.length ? "要確認 " + marks.length + "か所。時刻を押すと原音を聞けます。" : "要確認の候補はありません。");
+    showQualityMarks();
+  });
+  $("quality-more").addEventListener("click", () => {
+    const nextIndex = qualityShown;
+    showQualityMarks();
+    qualityList.children[nextIndex]?.querySelector("button").focus();
+  });
+
   $("cue-stop").addEventListener("click", () => groupRecorder.stop());
 
   return {
     get hasLive() { return groupRecorder.recording && Boolean(draft?.points.length); },
     updateLive, tick, begin, render, positionChanged,
     useTake(wave, recordedHere) {
+      resetQuality();
       const source = recordedHere && draft ? draft : { points: plan(), marks: [] };
       take = {
         points: source.points,
@@ -226,6 +274,7 @@ function setupLessonCues() {
       render();
     },
     clearTake() {
+      resetQuality();
       take = null;
       status("cue-selected", "");
       render();

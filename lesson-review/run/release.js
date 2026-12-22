@@ -1,11 +1,11 @@
 const RELEASE = {
-  "version": "0.1.10",
-  "id": "becc5690bb099130",
+  "version": "0.1.11",
+  "id": "c88f5a417ff77d3a",
   "files": [
     {
       "name": "index.html",
-      "bytes": 17503,
-      "sha256": "66ee486881887d76cd506a76d8cdc5c15ad6de55a0425d35c9d6c2bb8909dbe4",
+      "bytes": 17987,
+      "sha256": "a15af4d24425504e5d3e49d34660ac9e243954c82947ba9ea7b4a45fdad8d828",
       "type": "text/html; charset=utf-8",
       "runtime": false
     },
@@ -18,8 +18,8 @@ const RELEASE = {
     },
     {
       "name": "audio.js",
-      "bytes": 12984,
-      "sha256": "715f3f46a08ecc3a8ee0226ebc8ae3f79eccb5b10f69a372b44afce2783886b4",
+      "bytes": 14982,
+      "sha256": "fefef970a4010833e42bde4e3756370386699836fa32da97d51921056dec4083",
       "type": "text/javascript",
       "runtime": false
     },
@@ -46,8 +46,8 @@ const RELEASE = {
     },
     {
       "name": "lesson-cues.js",
-      "bytes": 9354,
-      "sha256": "457391de282e583a4798ea71539b2d78cfd7cc7bdff89b8fddfb12e266bdcce1",
+      "bytes": 11246,
+      "sha256": "3014f778083d8aceda096a8ee6ad8798478996bb59db6129b3cbd03ebdb91a53",
       "type": "text/javascript",
       "runtime": false
     },

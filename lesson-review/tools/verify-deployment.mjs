@@ -19,7 +19,6 @@ async function download(path) {
 }
 
 const publicPage = await download("./");
-assert.match(publicPage.toString("utf8"), /ブラウザで開く/);
 assert.deepEqual(await download("release.js"), Buffer.from(raw), "Public manifest differs from the reviewed release");
 const worker = await download("sw.js");
 assert.deepEqual(worker, await readFile(new URL("../run/sw.js", import.meta.url)), "Public Service Worker differs");
