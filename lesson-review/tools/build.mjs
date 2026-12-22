@@ -34,7 +34,7 @@ const files = [...Array.from(items, ([name, bytes]) => ({
   runtime: name === "worker.js" || /^assets\/(model|runtime)\//.test(name)
 })), ...(prior?.files.filter(file => file.name.startsWith("assets/")) ?? [])];
 const id = hash(JSON.stringify(files)).slice(0, 16);
-const release = "const RELEASE = " + JSON.stringify({ version: "0.1.9", id, files }, null, 2) + ";\n";
+const release = "const RELEASE = " + JSON.stringify({ version: "0.1.10", id, files }, null, 2) + ";\n";
 await writeFile(resolve(root, "release.js"), release);
 const sw = await readFile(resolve(root, "sw-source.js"), "utf8");
 const bootstrap = Object.fromEntries(["index.html", "style.css", ...scripts, "release.js"].map(name =>

@@ -43,7 +43,8 @@ function controls() {
   $("purge").disabled = state.checking || working || capturing;
   $("review").inert = state.busy;
   $("note-panel").inert = state.busy;
-  for (const id of ["start", "finish", "start-here", "finish-here", "first-five", "five-here", "half-minute-here", "brief-scene", "select-range", "transcribe"]) $(id).disabled = working || capturing;
+  for (const id of ["start", "finish", "start-here", "finish-here", "first-five", "five-here", "half-minute-here", "brief-scene", "select-range", "transcribe",
+    "reduce-noise", "normalize-level"]) $(id).disabled = working || capturing;
   $("first-five").disabled ||= briefScene();
   $("five-here").disabled ||= briefScene();
   $("cue-review").inert = working || capturing;
@@ -274,6 +275,8 @@ function discardRecording() {
   $("start").value = "";
   $("finish").value = "";
   $("brief-scene").checked = false;
+  $("reduce-noise").checked = false;
+  $("normalize-level").checked = false;
   status("half-minute-here", "ここから30秒");
   clearTimeout(selectionTimer);
   status("selection-time", "");
@@ -514,6 +517,8 @@ $("transcribe").addEventListener("click", async () => {
   else recordedPlayer.pause();
   clearProgress();
   const segments = [];
+  const reduceNoise = $("reduce-noise").checked;
+  const normalizeLevel = $("normalize-level").checked;
   const totalSamples = windows.reduce((total, window) => total + window.to - window.from, 0);
   const ticket = ++state.active;
   state.busy = true;
@@ -553,7 +558,7 @@ $("transcribe").addEventListener("click", async () => {
       if (ticket !== state.active) return;
       const windowStart = performance.now();
       const pcm = extractPcm(state.wave, window.from, window.to);
-      const reply = await workerReply(worker, { type: "window", pcm }, [pcm.buffer]);
+      const reply = await workerReply(worker, { type: "window", pcm, reduceNoise, normalizeLevel }, [pcm.buffer]);
       if (ticket !== state.active) return;
       if (reply.type !== "result") throw new Error("Recognition");
       processingMs += performance.now() - windowStart;

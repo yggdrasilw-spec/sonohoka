@@ -1,11 +1,11 @@
 const RELEASE = {
-  "version": "0.1.9",
-  "id": "5c4543cf8bed32c9",
+  "version": "0.1.10",
+  "id": "becc5690bb099130",
   "files": [
     {
       "name": "index.html",
-      "bytes": 16890,
-      "sha256": "3c48a4b07f89e2e94a1d5e211eaf5815806f4b47e96772ec67bb8359a2719abb",
+      "bytes": 17503,
+      "sha256": "66ee486881887d76cd506a76d8cdc5c15ad6de55a0425d35c9d6c2bb8909dbe4",
       "type": "text/html; charset=utf-8",
       "runtime": false
     },
@@ -53,8 +53,8 @@ const RELEASE = {
     },
     {
       "name": "app.js",
-      "bytes": 27574,
-      "sha256": "8e07889dd39a6f35ff6b3fd3923fd9c31c07dfe583ead4028a382e2dffe224d7",
+      "bytes": 27823,
+      "sha256": "674fee5770303ee41c8d273fd53196bf3f15691f9b6a4e5da2de2c2db7cfd6f3",
       "type": "text/javascript",
       "runtime": false
     },
@@ -67,8 +67,8 @@ const RELEASE = {
     },
     {
       "name": "worker.js",
-      "bytes": 2592,
-      "sha256": "37bfff6772ca0b4d5bf371916a4de70f82ee9eb621567fde0f94f9e40a1c73d9",
+      "bytes": 6705,
+      "sha256": "4df82ea1e06297c8c1e57a9e4178d0406c28440d993440907ba85afcbabb0ffd",
       "type": "text/javascript",
       "runtime": true
     },
