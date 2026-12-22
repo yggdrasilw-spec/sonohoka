@@ -12,18 +12,55 @@ const main=async()=>{
  execFileSync('ffmpeg',['-y','-f','lavfi','-i','sine=frequency=315:sample_rate=44100:duration=20','-ac','1',fakeAudio],{stdio:'ignore'});
  const browser=await chromium.launch({headless:true,executablePath:process.env.PORTFOLIO_CHROME||undefined,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+fakeAudio]});
  const results=[];
- for(const [id, rel, scenario] of [{"id":149,"url":"https://yggdrasilw-spec.github.io/kuku-dungeon-rpg/","start":"#btn-start","sequence":[".dungeon-card:visible",".course-btn:visible","#choices-grid .choice-btn:visible"],"lines":["九九の段をえらぶ","コースをえらんでバトルへ","九九の答えを選んで戦う"]},{"id":150,"url":"digital_himitsu.html","start":".step-tab[data-step='2']","sequence":["#modeTwoHandsBtn","button[onclick='setBinaryValue(100)']","button[onclick='setBinaryValue(1023)']"],"lines":["指に数の重みをわりあてる","100を指の組み合わせで表す","両手ぜんぶで1023になる"]},{"id":151,"url":"iro_jouhou.html","start":".nav-tab[data-target='sec-1']","sequence":[".preset-chip:visible >> nth=2",".depth-btn[data-depth='1']:visible",".depth-btn[data-depth='24']:visible"],"lines":["色のプリセットをえらぶ","1ビットでは白と黒だけ","24ビットでは色の情報が増える"]},{"id":152,"url":"pixel_irokazu.html","start":"button[data-sample=apple]","sequence":["button[data-depth='1']","button[data-depth='8']","button[data-depth='24']"],"lines":["りんごの画像を白黒に変換","8ビットで色の見え方を比べる","24ビットの色とデータ量を確認"]},{"id":153,"url":"kokugo_dokkai3.html","start":null,"sequence":["#hint-btn","#choices-card .choice-btn >> nth=3","#next-btn"],"lines":["赤せんで答えの根拠を探す","本文を見返して答えを選ぶ","次の問題へ進む"]},{"id":154,"url":"sansuu_fukushuu2.html","start":"#btn-next","sequence":["#btn-next","#btn-next"],"lines":["くり上がる筆算をふり返る","一の位から順に確かめる","二度のくり上がりを見て答えを確認"]},{"id":155,"url":"sansuu_fukushuu3.html","start":"#btn-next","sequence":["#btn-next","#btn-next","#btn-next"],"lines":["あまりのあるわり算をふり返る","あまりの大きさを確かめる","たしかめ算で答えを確認"]},{"id":156,"url":"sansuu_master3_challenge.html","start":"#unit-grid button:visible","sequence":["#btn-hint1","#btn-hint2"],"lines":["単元をえらんで問題に挑戦","ヒント1で考え方を見つける","ヒント2で解き方を確かめる"]},{"id":157,"url":"shinjou_ruigo_zukan.html","start":null,"sequence":[".vocab:visible","#vocab-close","#btn-next"],"lines":["本文のことばを選ぶ","例文と気持ちの強さを比べる","ページをめくって別のことばへ"]},{"id":158,"url":"https://yggdrasilw-spec.github.io/kanji-machigai/","start":"button[data-grade='3']","sequence":["#zukanBtn","button[data-close=zukanModal]"],"lines":["学年をえらんで練習内容をしぼる","漢字まちがい図鑑で記録を確認","ホームに戻って練習モードを選べる"]},{"id":160,"url":"konkyo_master3.html","start":null,"sequence":[".num-chip[onclick='clickNumberInSentence(0)']",".num-chip[onclick='clickNumberInSentence(1)']","button[onclick='goFlowStep(2)']:visible"],"lines":["文章の中から一つめの数を見つける","もう一つの数と意味を確かめる","どんな式になるか、根拠を考える"]},{"id":161,"url":"shiki_no_moto2.html","start":"button.btn.primary.huge[onclick='selectProblem(0)']:visible","sequence":[".num-chip[onclick='clickNumberInSentence(0)']",".num-chip[onclick='clickNumberInSentence(1)']","button[onclick='goFlowStep(2)']:visible"],"lines":["文章題をはじめる","文章をタップして必要な数を見つける","たし算・ひき算の根拠を考える"]},{"id":162,"url":"bunshodai1.html","start":"#map-map-base .stage-card","sequence":["button[onclick='__B1Base.advanceTheater()']","#base-th-choices .act-card"],"lines":["おはなしシアターをえらぶ","文を一つずつ読んで場面を思いうかべる","「やってくる・ふえる」を図で確かめる"]},{"id":172,"url":"https://yggdrasilw-spec.github.io/kanji-hint-drill/kanken10/","start":"#start-practice","sequence":["#reveal","#next","#reveal"],"lines":["10級のれんしゅうを始める","漢字の読み方を自分で考える","答えを見て次の問題へ進む"]}].map(s=>[s.id,s.url,async(p,poster)=>{
-  const swing = async (sel,scope=p)=>{await scope.locator(sel).first().click({timeout:6000});};
-  await wait(p,1.4);if(s.start)await swing(s.start);await wait(p,1.8);
-  const scope=s.frame?p.frameLocator(s.frame):p;
-  const before=await scope.locator('body').innerText({timeout:5000});
-  for(const target of s.sequence){await swing(target,scope);await wait(p,1.85);}
-  const after=await scope.locator('body').innerText({timeout:5000});
-  assert.notEqual(after,before,'Expected app state to change after the selection.');
-  await poster();await wait(p,3.0);
-  return s.lines;
- }])){
-  const context=await browser.newContext({viewport:id===187?{width:1200,height:930}:{width:1280,height:720},deviceScaleFactor:1,permissions:['microphone'],recordVideo:{dir:DIR,size:{width:1280,height:720}}});
+ for(const [id,rel,scenario] of [
+ [163,'hyakunin_recorder.html',async(p,poster)=>{
+  await p.locator('#btnPartKami').click();await wait(p,2);
+  let first=await p.locator('#poemHeading').innerText();
+  await p.locator('#btnPartShimo').click();await wait(p,2.5);
+  await p.locator('#btnNext').click();await wait(p,2.3);
+  assert.notEqual(await p.locator('#poemHeading').innerText(),first);
+  await poster();await wait(p,3);
+  return ['録音する歌の上の句を確認する','下の句へ切り替えてカンペを読む','次の歌へ進む。ここでは録音しない'];
+ }],
+ [166,'junishi_master.html',async(p,poster)=>{
+  await p.locator('[data-menu-mode=learn]').click();await wait(p,2);
+  await p.locator('#rhythmStartBtn').click();await wait(p,3.0);
+  await p.locator('#rhythmStopBtn:enabled').click();
+  await p.locator('#menuBtn').click();await p.locator('[data-menu-mode=sort]').click();
+  assert.equal(await p.locator('.nav-tab[data-mode=sort]').getAttribute('aria-selected'),'true');
+  await poster();await wait(p,4);
+  return ['十二支の絵と漢字を見る','リズムで順番を確かめる','並べ替えに切り替えて練習する'];
+ }],
+ [168,'jidousha_kougyou.html',async(p,poster)=>{
+  await p.locator('#cards .card').first().click();await wait(p,3);
+  await p.locator('#tocBtn').click();await wait(p,.6);await p.locator('#cards .card').nth(1).click();await wait(p,3);
+  await poster();await wait(p,3.4);
+  return ['組み立て工場のテーマをひらく','図や短い説明で作業を確かめる','目次で違う工程を選び、比べる'];
+ }],
+ [170,'bunsuu_master5.html',async(p,poster)=>{
+  await p.locator('#cards button[data-id]').first().click();await wait(p,2.2);
+  const choices=p.locator('.choice-btn:visible');const next=p.locator('#next-btn:enabled');
+  if(await choices.count())await choices.first().click();await wait(p,1.8);
+  if(await next.count())await next.click();else if(await choices.count()>1)await choices.nth(1).click();
+  await wait(p,2);await poster();await wait(p,4);
+  return ['じっくりモードの問題を始める','図を見ながら考えを選ぶ','一段ずつ、分数のしくみを確かめる'];
+ }],
+ [174,'lesson-review/run/',async(p,poster)=>{
+  // This isolated browser has only the locally generated sine wave, never microphone/child data.
+  await p.context().route('**/*',r=>{const x=r.request();return x.method()!=='GET'||!new URL(x.url()).hostname.endsWith('github.io')?r.abort():r.continue();});
+  await p.locator('#show-teacher').click();await p.locator('#cue-title').click();await p.getByLabel('気を付けること',{exact:true}).first().fill('説明は一つずつ、短く');await wait(p,2);
+  await p.locator('#mic-consent').check({timeout:8000});
+  await p.locator('#show-recorder').click();await p.locator('#mic-start').click();
+  await p.locator('#show-teacher').click();await p.locator('#cue-live').waitFor({state:'visible',timeout:10000});await wait(p,1.2);
+  await p.getByRole('button',{name:/ここを記録：説明は一つずつ/}).click();
+  assert.match(await p.locator('#cue-mark-status').innerText(),/記録しました/);
+  await poster();await wait(p,1.5);
+  await p.locator('#cue-stop').click();await p.locator('#cue-review').waitFor({state:'visible',timeout:8000});
+  await wait(p,3.5);
+  return ['授業前に、自分で気をつけたいことを設定','デモ音で録音し、聞き直したい場所に印をつける','音と目印は端末内。実際の授業音声は不使用'];
+ }]
+ ]){
+  const context=await browser.newContext({viewport:id===187?{width:1200,height:930}:{width:1280,height:720},deviceScaleFactor:1,serviceWorkers:id===174?'block':'allow',permissions:['microphone'],recordVideo:{dir:DIR,size:{width:1280,height:720}}});
   const p=await context.newPage(), started=performance.now();
   let lines=null,lastShot=false,err=null;
   try{
