@@ -221,6 +221,11 @@
             transition: all 0.3s ease;
         }
 
+        #ink { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:15; overflow:visible }
+        .grid-cell.ink-still { animation:none!important; transform:none!important }
+        .ink-hidden { visibility:hidden!important; animation:none!important }
+        #division-grid .grid-cell.ink-top { border-top-color:transparent!important }
+        #division-grid .grid-cell.ink-bottom { border-bottom-color:transparent!important }
         #hint-svg {
             position: absolute;
             top: 0;
@@ -409,6 +414,7 @@
         .workspace{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;align-items:start}
         .paper-head{padding:14px 20px;border-bottom:1px solid #e5eff1;justify-content:space-between}
         .paper-head h2,.dialog-head h2{font-size:19px}
+        #see-diagram{flex:none;padding-inline:8px;font-size:14px}
         #scroll-note{font-size:14px;color:var(--muted)}
         #sheet{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-color:#7f9ba7 #edf5f7;border-radius:0 0 18px 18px;scroll-padding:12px}
         #notebook-container{position:relative;width:max-content;margin:auto;padding:28px 18px 18px}
@@ -432,6 +438,14 @@
         #narration{font-weight:650;font-size:clamp(17px,1.55vw,22px);line-height:1.65;margin-top:5px}
         #narration div{font-variant-numeric:tabular-nums}
         #hissanIllustrationPanel{display:none;padding:10px;flex-direction:column;align-items:center}
+
+        .bundle-collect{animation:bundle-collect .48s ease-out both}
+        .bundle-exchange{animation:bundle-exchange .45s ease-out both}
+        .bundle-uncover{animation:bundle-uncover .45s ease-out both}
+        @keyframes bundle-collect{from{opacity:0;transform:translateY(-22px)}}
+        @keyframes bundle-exchange{from{opacity:0;transform:translateY(-18px)}}
+        @keyframes bundle-uncover{from{opacity:0;transform:translateX(35px)}}
+        @media(prefers-reduced-motion:reduce){.bundle-collect,.bundle-exchange,.bundle-uncover{animation:none}}
         #hissan-illustration-svg{width:100%;height:auto;display:block;max-width:680px}
         #brain-box summary{padding:12px 18px;min-height:48px;color:#245a77}
         #brain-work{padding:0 18px 18px}
@@ -564,7 +578,7 @@
         </div>
         <div class="workspace">
             <section class="paper surface" aria-label="筆算">
-                <div class="paper-head"><h2><ruby>筆算<rt>ひっさん</rt></ruby>ノート</h2><span id="scroll-note"></span></div>
+                <div class="paper-head"><h2><ruby>筆算<rt>ひっさん</rt></ruby>ノート</h2><span id="scroll-note"></span><button id="see-diagram" type="button" hidden>図解へ</button></div>
                 <div id="sheet" tabindex="0" role="region" aria-label="筆算ノート。矢印キーでスクロール">
                     <div class="notebook-wrapper" id="notebook-container">
                 <svg id="hint-svg"></svg>
@@ -635,6 +649,7 @@
         <button id="btn-grade-change"><b id="grade-label">4年生</b>　学年をかえる</button>
         <p>学年を変えると、同じ問題を最初から見られます。</p>
         <h3>筆算のヒント</h3>
+        <button id="pencil-mode" type="button" aria-pressed="true">えんぴつで書く ON</button>
         <button class="btn-toggle" id="btn-toggle-hints">循環カード・背景ヒント：ON</button>
         <button class="btn-toggle" id="btn-toggle-zero-mode">0が立つとき：かける・ひくを省略する</button>
         <div id="order" hidden>
@@ -681,6 +696,7 @@ for (const [button, dialog] of [['edit',problem],['mode',method],['settings',opt
             byId('gaisu-sub-row').style.display = currentRoute === 'advance' ? 'flex' : 'none';
             setActiveChoiceButton(byId('route-choice-row'),btn=>btn.dataset.route===currentRoute);
         }
+        finishWriting();
         dialog.showModal();
         if (dialog === problem) {
             byId('num-dividend').focus();
@@ -715,10 +731,25 @@ function updatePaperHint() {
         : wide ? '左右に動かせます ↔' : tall ? '上下に動かせます ↕' : '';
 }
 
-function followStep(step) {
+function diagramInView() {
+    const box = byId('hissan-illustration-svg').getBoundingClientRect();
+    return box.height > 0 && box.top >= Math.max(0, document.querySelector('header').getBoundingClientRect().bottom)
+        && box.top + Math.min(80, box.height) < document.querySelector('.dock').getBoundingClientRect().top;
+}
+function bringDiagramIntoView() {
+    const panel = byId('hissanIllustrationPanel');
+    const control = byId('control-panel');
+    const offset = Math.max(0, document.querySelector('header').getBoundingClientRect().bottom) + 8;
+    if (control.scrollHeight > control.clientHeight + 1) {
+        control.scrollTop += panel.getBoundingClientRect().top - control.getBoundingClientRect().top;
+    } else {
+        window.scrollBy(0, panel.getBoundingClientRect().top - offset);
+    }
+}
+function followStep(step, keepDiagram = false) {
     updatePaperHint();
     const panel = byId('control-panel');
-    panel.scrollTop = 0;
+    if (!keepDiagram) panel.scrollTop = 0;
     if (step.phase === 'init') {
         sheet.scrollTo(0,0);
         window.scrollTo(0,0);
@@ -739,7 +770,9 @@ function followStep(step) {
         if (rect.top < box.top+12 || rect.bottom > box.bottom-18)
             sheet.scrollTop += rect.top - box.top - box.height * .48;
     }
-    if (matchMedia('(max-width:760px), (max-height:500px)').matches) {
+    if (keepDiagram) {
+        bringDiagramIntoView();
+    } else if (matchMedia('(max-width:760px), (max-height:500px)').matches) {
         const paperTop = sheet.parentElement.getBoundingClientRect().top;
         const top = innerHeight <= 500 ? 0 : byId('app').querySelector('header').offsetHeight;
         if (Math.abs(paperTop-top-6)>2)
@@ -941,6 +974,7 @@ function illustrationFrame(fn) {
     illustrationFrames.add(id);
 }
 function stopPresentation() {
+    finishWriting(false);
     presentationId++;
     clearIllusTimingTimers();
     clearHissanIllusTimers();
@@ -1775,7 +1809,9 @@ class AdvancedDivisionEngine {
                         }
                     } else {
                         currentRemainder = currentTargetValue;
-                        prevRemainderCells = [];
+                        // 0の積と差を省いても、残った桁は次の割り算の参照元。
+                        prevRemainderCells = currentRemainder && i + 1 < stopI
+                            ? currentDvdPartCells.slice(-String(currentRemainder).length) : [];
                     }
 
                     if (!hasFirstQuotientStarted) continue;
@@ -2451,7 +2487,7 @@ function renderGridStructure() {
             const mainNum = document.createElement('div');
             mainNum.classList.add('main-num');
 
-            if (cellMeta.isDropping) {
+            if (cellMeta.isDropping && !pencilEnabled) {
                 mainNum.classList.add('digit-dropping');
                 mainNum.style.setProperty('--drop-start-y', `-${(r-1)*cellSize}px`);
             }
@@ -4098,34 +4134,52 @@ function findHissanRoundIndex(round) {
   return -1;
 }
 
-// 大きな包含除は1個ずつ描かず、商の数だけ束を描く（最大9束）。
+// 大きな包含除も、数を記したカードで「まとめる」「おろす」を示す。
 function drawBundles(svg, round, view) {
     svg.replaceChildren();
-    svg.setAttribute('viewBox','0 0 460 275');
+    svg.setAttribute('viewBox', '0 0 460 275');
     const {value, divisor, quotient, remainder, exponent} = round;
-    function line(y, text) {
-        svg.appendChild(bigText(230, y, text, null, {size:Math.min(22, 410 / text.length)}));
+    const place = e => e < -6 ? '小数第' + (-e) + '位' : formatPlaceValueLabel(e) + 'の位';
+    function line(y, text, size = 22) {
+        svg.appendChild(bigText(230, y, text, null, {size:Math.min(size, 410 / text.length)}));
     }
-    line(32, (exponent < -6 ? '小数第' + (-exponent) + '位' : formatPlaceValueLabel(exponent) + 'の位') + '　' + value + 'こ');
+    function card(x, y, width, text, color, animation = '', delay = 0) {
+        const g = el('g', {transform:`translate(${x}, ${y})`});
+        const contents = el('g', {class:animation, style:`animation-delay:${delay}ms`});
+        contents.appendChild(el('rect', {width,height:38,rx:8,fill:color,stroke:'#385a79'}));
+        contents.appendChild(bigText(width/2, 25, text, null, {size:Math.min(18, (width-12)/text.length)}));
+        g.appendChild(contents);
+        svg.appendChild(g);
+    }
+    line(28, place(exponent) + '　' + value + 'こ');
     if (view.roundStage === 0) {
-        line(115, divisor + 'こずつまとめよう');
-        line(170, 'いくつのまとまりができるかな？');
+        card(119, 78, 222, value + 'こ', '#e2e8f0');
+        line(157, divisor + 'こずつのまとまりは、いくつできるかな？');
         return;
     }
-    for (let i=0; i<quotient; i++) {
-        const x=15+(i%3)*145, y=48+Math.floor(i/3)*43;
-        svg.appendChild(el('rect',{x,y,width:136,height:36,rx:8,fill:'#dbeafe',stroke:'#2563eb',class:'fade-in'}));
-        svg.appendChild(bigText(x+68,y+25,String(divisor),null,{size:18}));
+    if (view.phase === 'drop') {
+        const digit = view.nextDigit;
+        const remainingInNextPlace = remainder * 10;
+        card(129, 51, 202, '残り ' + remainder + 'こ', '#ffedd5');
+        line(113, '↓ 次の位へ');
+        card(18, 133, 260, remainder + ' × 10 ＝ ' + remainingInNextPlace, '#ffedd5', 'bundle-exchange');
+        card(293, 133, 148, 'おろす ' + digit, '#dbeafe', 'bundle-uncover', 190);
+        line(214, place(exponent-1) + '　' + remainingInNextPlace + ' ＋ ' + digit + ' ＝ ' + (remainingInNextPlace + digit), 20);
+        return;
+    }
+    for (let i = 0; i < quotient; i++) {
+        const x = 15 + (i % 3) * 145, y = 46 + Math.floor(i / 3) * 43;
+        card(x, y, 136, divisor + 'こ', '#dbeafe', view.phase === 'build' ? 'bundle-collect' : '', i*45);
     }
     if (view.phase === 'build') {
-        line(218, divisor + 'こずつ、' + quotient + '組できるよ');
+        line(200, divisor + 'こずつ、' + quotient + '組');
+        card(129, 221, 202, '残り ' + remainder + 'こ', '#ffedd5', 'bundle-exchange', quotient*45);
         return;
     }
     line(202, divisor + ' × ' + quotient + ' ＝ ' + divisor*quotient);
-    if (view.phase === 'multiply') return;
-    line(246, view.roundStage === 2
-        ? remainder + ' × 10 ＋ ' + view.nextDigit + ' ＝ ' + (remainder*10+view.nextDigit)
-        : value + ' − ' + divisor*quotient + ' ＝ ' + remainder);
+    if (view.phase === 'subtract') {
+        card(95, 221, 270, value + ' − ' + divisor*quotient + ' ＝ ' + remainder + '（残り）', '#ffedd5');
+    }
 }
 function buildHissanIllustration(step) {
   if (!step || !step.hissanRound) return;
@@ -4140,7 +4194,7 @@ function buildHissanIllustration(step) {
   var nextDigit = (round.nextRoundDigit !== undefined) ? round.nextRoundDigit : 0;
   var renderRound = (round.kind === "quotitive") ? renderHissanRoundQuotitive : renderHissanRound;
     if (phase !== 'cover' && round.kind === 'quotitive' &&
-        (round.value > 120 || round.divisor > 120 || round.remainder * 10 > 120 && phase === 'drop')) {
+        (round.value > 120 || round.divisor > 120 || phase === 'drop' && round.remainder * 10 + nextDigit > 120)) {
         drawBundles(hissanSvg, round, computeHissanViewForStep(step));
         return;
     }
@@ -4313,7 +4367,268 @@ function gridAt(state, index) {
     return rows;
 }
 
+// Digit strokes only: KanjiVG © 2009–2011 Ulrich Apel, CC BY-SA 3.0.
+// http://kanjivg.tagaini.net/ · https://creativecommons.org/licenses/by-sa/3.0/
+// Original path coordinates from kakijun/svg/00030.svg … 00039.svg.
+const digitStrokes = {
+    "0": [
+        "M54.89,15.5c-10.26,0-27.89,8.82-27.89,38.15c0,29.33,15.46,38.58,28.32,38.58c12.86,0,27.6-10.69,27.6-38.73c0.01-28.03-15.02-38-28.03-38"
+    ],
+    "1": [
+        "M40.5,31.97c6.5-2.02,17.3-9.54,20.63-16.47c0,11.71,0,71.27,0,77.34"
+    ],
+    "2": [
+        "M30.51,35.83c2.93-14.12,14.92-20.05,25.33-20.05c13.87,0,25.18,5.64,25.18,19.06c0,14.74-6.25,22.99-53.52,55.89c12.28,0,49.25,0,56.05,0"
+    ],
+    "3": [
+        "M32.23,28.07c3.61-7.23,13.73-12.39,23.37-12.39c15.36,0,23.16,6.78,23.16,15.88c0,8.96-3.61,18.61-22.98,18.33c-6.44-0.1-6.37,0.27,0,0c20.81-0.87,27.46,8.53,27.46,20.81c0,11.99-12.86,21.68-26.73,21.68c-13.87,0-24.38-5.67-29.01-13.18"
+    ],
+    "4": [
+        "M60.96,16.08c-5.06,9.1-28.1,48.04-34.46,58.45c14.16,0,50.53,0,57.03,0",
+        "M66.55,47.33c0,7.23,0,38.76,0,45.11"
+    ],
+    "5": [
+        "M34.49,16.94c-0.29,7.51-1.66,30.19-2.1,38.57c8.67-7.66,15.75-12.27,27.21-12.27c13.69,0,24.45,6.76,24.45,23.22c0,16.96-13.49,25.67-26.64,25.67c-12.01,0-22.99-3.94-28.91-12.1",
+        "M34.49,16.94c4.62,0,39.08,0,45.58,0"
+    ],
+    "6": [
+        "M67.87,15.79c-14.6,9.39-38.87,23.99-38.87,53.61c0,15.14,14.02,23.02,27.86,23.02c15.17,0,26.9-8.48,26.9-25.4c0-14.93-11.47-23.92-26.15-23.92c-17.05,0-28.61,10.26-28.61,26.3"
+    ],
+    "7": [
+        "M25.5,17.81c0,3.61,0,13.01,0,17.34",
+        "M26.61,17.15c5.35,0,46.48,0,53.71,0c-8.09,18.36-29.36,67.56-32.54,75.5"
+    ],
+    "8": [
+        "M82.19,31.68c0.29,3.03-24.19,14.34-27.75,16.33c-13.43,7.52-26.44,12.28-26.44,25.29c0,10.98,8.67,18.86,26.16,18.86c18.21,0,28.76-8.28,28.76-19.11c0-12.03-12.88-17.77-27.6-24.75c-14.02-6.65-24.13-8.67-23.99-18.93c0.12-8.67,8.82-13.73,22.98-13.73c14.16,0,27.31,6.94,29.19,21.68"
+    ],
+    "9": [
+        "M77.1,31.68c0.72-7.08-1.59-16.47-16.91-16.47c-15.32,0-35.69,12.14-35.69,30.49c0,11.13,10.8,14.63,16.44,14.63c5.64,0,26.81-3.31,34.65-23.31c2.89-7.37,8.98-19.31,3.32-5.2c-8.17,20.38-20.12,48.94-24.74,60.79"
+    ]
+};
+digitStrokes['✕'] = ['M27 26 L82 83','M82 26 L27 83'];
+let pencilEnabled = true;
+let writing = null;
+function updatePencilButton() {
+    const button = byId('pencil-mode');
+    button.disabled = motion.matches;
+    button.setAttribute('aria-pressed', String(pencilEnabled && !motion.matches));
+    button.textContent = motion.matches ? 'すぐ表示（端末の動き軽減）'
+        : pencilEnabled ? 'えんぴつで書く ON' : 'えんぴつ OFF・すぐ表示';
+}
+byId('pencil-mode').onclick = () => {
+    pencilEnabled = !pencilEnabled;
+    updatePencilButton();
+};
+motion.addEventListener('change', updatePencilButton);
+updatePencilButton();
+
+// The grid already contains the final answer. Only mask the marks being drawn.
+function finishWriting(showFollowing = true) {
+    if (!writing) return;
+    const session = writing;
+    writing = null;
+    cancelAnimationFrame(session.frame);
+    session.overlay.remove();
+    for (const node of session.hidden) node.classList.remove('ink-hidden','ink-top','ink-bottom','ink-still');
+    if (showFollowing) session.after?.();
+}
+function writeWithPencil(step) {
+    if (!pencilEnabled || motion.matches || document.querySelector('dialog[open]')) return;
+    const notebook = byId('notebook-container');
+    const origin = notebook.getBoundingClientRect();
+    const hints = byId('hint-svg');
+    const overlay = el('svg', {id:'ink', 'aria-hidden':'true'});
+    notebook.append(overlay);
+    const session = writing = {overlay, hidden:new Set(), frame:0};
+    const actions = [];
+    const old = currentStepIdx ? gridAt(appState, currentStepIdx-1) : null;
+    const cell = (r,c) => byId('cell-'+r+'-'+c);
+    const point = node => {
+        const box = node.getBoundingClientRect();
+        return {x:box.left-origin.left+box.width/2, y:box.top-origin.top+box.height/2, size:box.width};
+    };
+    function mask(node, cls='ink-hidden') {
+        session.hidden.add(node);
+        node.classList.add(cls);
+    }
+    for (const w of step.writeCells || []) mask(cell(w.r,w.c),'ink-still');
+    function tap(pos, label) {
+        actions.push({...pos, label, duration:175});
+    }
+    function touch(r,c) {
+        const node = cell(r,c);
+        if (node && gridData[r][c].char) {
+            const target = gridData[r][c].topChar ? node.querySelector('.top-num') : node;
+            tap(point(target), 'ref-'+r+'-'+c);
+        }
+    }
+    function stroke(d, color, width, label, duration, x=0, y=0, scale=1) {
+        const path = el('path', {d, stroke:color, 'stroke-width':width, fill:'none',
+            'stroke-linecap':'round', 'stroke-linejoin':'round', transform:'translate('+x+' '+y+') scale('+scale+')'});
+        path.style.visibility = 'hidden';
+        overlay.append(path);
+        const length = path.getTotalLength();
+        const position = fraction => {
+            const p = path.getPointAtLength(length*fraction);
+            return {x:x+p.x*scale, y:y+p.y*scale};
+        };
+        path.style.strokeDasharray = String(length);
+        actions.push({...position(0), path, position, length, duration, label});
+    }
+    function line(x,y,u,v,label,color='#193750',width=3) {
+        stroke('M'+x+' '+y+' L'+u+' '+v, color, width, label, 270);
+    }
+    function digit(w, small=false) {
+        const node = cell(w.r,w.c);
+        const target = node.querySelector(small ? '.top-num' : '.main-num');
+        const glyph = small ? w.topChar : w.isGuide ? '✕' : w.char;
+        if (!digitStrokes[glyph]) return;
+        const {x,y,size} = point(node);
+        const scale = size * (small ? .39 : .68) / 109;
+        const center = small ? point(target) : {x,y};
+        mask(target);
+        for (const d of digitStrokes[glyph]) {
+            stroke(d, w.isGuide ? '#64748b' : getComputedStyle(target).color, 8,
+                (small?'top-':'write-')+w.r+'-'+w.c, digitStrokes[glyph].length===1 ? 360 : 228,
+                center.x-54.5*scale, center.y-54.5*scale, scale);
+        }
+    }
+    function rule(cells, top) {
+        if (!cells.length) return;
+        const nodes = cells.map(w=>cell(w.r,w.c));
+        for (const node of nodes) mask(node,top?'ink-top':'ink-bottom');
+        const boxes = nodes.map(node=>node.getBoundingClientRect());
+        const y = (top ? boxes[0].top+1.5 : boxes[0].bottom-1.5)-origin.top;
+        line(Math.min(...boxes.map(b=>b.left))-origin.left,y,
+             Math.max(...boxes.map(b=>b.right))-origin.left,y,'rule');
+    }
+    const writes = step.writeCells || [];
+    const phase = step.phase;
+    const drop = phase==='drop' || phase==='remainder-drop';
+    const multiply = phase.endsWith('multiply');
+    if (phase==='init') {
+        for (const w of appState.initialCells) digit(w);
+        const curve = hints.querySelector(':scope > path');
+        if (curve) {
+            mask(curve);
+            stroke(curve.getAttribute('d'),'#193750',3,'division',280);
+        }
+        rule(gridData[1].flatMap((v,c)=>v.borderTop?[{r:1,c}]:[]),true);
+    } else if (phase==='trial-fix') {
+        // Show what was too large before erasing the trial quotient and product.
+        const previous = el('g',{});
+        overlay.append(previous);
+        for (const w of writes) {
+            const char = old[w.r][w.c].char;
+            if (!char) continue;
+            const pos = point(cell(w.r,w.c));
+            previous.append(el('text',{x:pos.x,y:pos.y,'text-anchor':'middle','dominant-baseline':'central',
+                'font-size':pos.size*.58,fill:'#475569'},char));
+            tap(pos,'trial-'+w.r+'-'+w.c);
+        }
+        const pos = point(cell(0,writes[0].c));
+        line(pos.x-13,pos.y-14,pos.x+13,pos.y+14,'cancel','#c2410c');
+    } else if (phase==='complete') {
+        const result = gridData[0].flatMap((v,c)=>(v.char && !v.isGuide || v.topChar) ? [c]:[]);
+        for (const c of (result.length>8 ? [result[0],result.at(-1)] : result)) touch(0,c);
+    } else if (!drop) {
+        const refs = (step.highlightCells || []).filter(h=>!h.isNew);
+        // The displayed multiplication reads divisor × quotient.
+        if (multiply) refs.sort((a,b)=>b.r-a.r);
+        for (const h of refs) touch(h.r,h.c);
+    }
+    const ordered = writes.filter(w=>!w.isLineExtend);
+    if (multiply || phase==='subtract') ordered.sort((a,b)=>b.c-a.c);
+    if (drop) ordered.sort((a,b)=>a.r-b.r);
+    for (const w of ordered) {
+        const before = old?.[w.r][w.c];
+        if (drop && w.r>1) touch(1,w.c);
+        if (w.hasSlash && !before?.hasSlash) {
+            const node = cell(w.r,w.c);
+            const {x,y,size} = point(node);
+            tap({x,y},'round-'+w.c);
+            mask(node.querySelector('.slash-line'));
+            const d = size*.44;
+            line(x-d,y-d,x+d,y+d,'slash','#ef4444');
+        }
+        if (w.topChar && before?.topChar!==w.topChar) digit(w,true);
+        if (w.char && before?.char!==w.char) digit(w);
+    }
+    rule(writes.filter(w=>w.borderBottom && !old?.[w.r][w.c].borderBottom),false);
+    if (drop && !ordered.length && step.maskFromCol != null) touch(1,step.maskFromCol-1);
+    if (['init','move-dots','remainder-dot','quotient-dot'].includes(phase)) {
+        const dots = [...hints.querySelectorAll(':scope > circle')];
+        if (phase.endsWith('-dot')) {
+            const col = phase==='quotient-dot' ? step.dots.dvdCurrent : step.dots.dvdOriginal;
+            const b = cell(1,col-1).getBoundingClientRect();
+            tap({x:b.right-origin.left,y:b.bottom-origin.top-7},'dot-source');
+        }
+        const crosses = [...hints.querySelectorAll(':scope > line')];
+        for (const [i,dot] of (phase.endsWith('-dot') ? dots.slice(-1) : dots).entries()) {
+            if (phase==='move-dots') {
+                for (const cross of crosses.slice(i*2,i*2+2)) {
+                    mask(cross);
+                    const attr = name => Number(cross.getAttribute(name));
+                    line(attr('x1'),attr('y1'),attr('x2'),attr('y2'),'cross','#64748b',2);
+                }
+            }
+            const x = +dot.getAttribute('cx'), y = +dot.getAttribute('cy');
+            mask(dot);
+            line(x,y,x+.1,y,'point',dot.getAttribute('fill'),9);
+        }
+    }
+    if (!actions.length) { finishWriting(); return; }
+    const pen = el('g', {id:'pencil-tip'});
+    pen.innerHTML = '<g transform="rotate(34)"><path d="M0 0L-6 -15V-58Q-6 -62 -2 -62H2Q6 -62 6 -58V-15Z" fill="#ffcc4b" stroke="#493921" stroke-width="1.4"/><path d="M-5 -15L0 0L5 -15Z" fill="#ffe2b4"/><path d="M-2 -6L0 0L2 -6Z" fill="#1e293b"/><path d="M3 -16V-51" stroke="#dc8123" stroke-width="3"/><path d="M-5 -52H5" stroke="#577283" stroke-width="6"/><path d="M-5 -58H5" stroke="#ee8075" stroke-width="5"/></g>';
+    const ring = el('circle',{fill:'none',stroke:'#b45309','stroke-width':2});
+    overlay.append(ring,pen);
+    let from = {...actions[0], y:actions[0].y-16};
+    let index = 0, start = performance.now();
+    function tick(now) {
+        if (session !== writing) return;
+        const a = actions[index];
+        const travel = Math.min(460, 95 + Math.hypot(a.x-from.x,a.y-from.y)*.62);
+        const t = Math.max(0, Math.min(1,(now-start)/travel));
+        const f = Math.max(0, Math.min(1,(now-start-travel)/a.duration));
+        let x = from.x+(a.x-from.x)*t, y = from.y+(a.y-from.y)*t;
+        ring.style.display = 'none';
+        if (a.path && t===1) {
+            a.path.style.visibility = 'visible';
+            a.path.style.strokeDashoffset = String(a.length*(1-f));
+            ({x,y} = a.position(f));
+        } else if (!a.path && t===1) {
+            ring.style.display = '';
+            ring.setAttribute('cx',x);
+            ring.setAttribute('cy',y);
+            ring.setAttribute('r',6+f*9);
+            ring.style.opacity = String(1-f);
+        } else y -= 9*Math.sin(Math.PI*t);
+        // Track distant columns inside the scrollable notebook, never move the page.
+        if (!a.tracked && now > start) {
+            a.tracked = true;
+            const bounds = sheet.getBoundingClientRect();
+            const paper = notebook.getBoundingClientRect();
+            const left = paper.left + a.x, top = paper.top + a.y;
+            if (left < bounds.left+10 || left > bounds.right-12)
+                sheet.scrollLeft += left - bounds.left - bounds.width*.5;
+            if (top < bounds.top+12 || top > bounds.bottom-10)
+                sheet.scrollTop += top - bounds.top - bounds.height*.5;
+        }
+        pen.dataset.action = a.label;
+        pen.setAttribute('transform','translate('+x+' '+y+')');
+        if (f===1) {
+            from = {x,y};
+            start = now;
+            if (++index===actions.length) { finishWriting(); return; }
+        }
+        session.frame = requestAnimationFrame(tick);
+    }
+    tick(start);
+}
+
+
 function drawPaper(step) {
+    finishWriting();
     cancelQuotientDotAnimation();
     clearSvg();
     document.getElementById('fusen').style.display = 'none';
@@ -4367,6 +4682,7 @@ function drawPaper(step) {
 }
 function applyStepUI() {
     if (!appState || gradeOpen) return;
+    const wasViewingDiagram = diagramInView();
     stopPresentation();
     const original = appState.steps[currentStepIdx];
     const step = original.phase === 'cover' && !illusEnabled
@@ -4393,10 +4709,16 @@ function applyStepUI() {
     const isCoverPhase = (step.phase === "cover");
     const illusView = isCoverPhase ? true : computeHissanViewForStep(step);
     const illusAvailable = illusEnabled && !!illusView;
+    const stacked = !matchMedia('(min-width:1120px) and (min-height:501px)').matches;
+    const keepDiagram = stacked && illusAvailable && (wasViewingDiagram || illusOrderMode === "illus-first");
+    byId("see-diagram").hidden = !illusAvailable || !stacked;
+    byId("see-diagram").disabled = illusAvailable && !isCoverPhase && illusOrderMode === "hissan-first";
 
     const narrationRaw = convertTextForSpeech(step.description || "") +
         (step.formulaHtml ? "。" + convertTextForSpeech(step.formulaHtml) : "");
 
+    const diagramFirst = illusAvailable && !isCoverPhase && illusOrderMode === 'illus-first';
+    if (!diagramFirst) writeWithPencil(step);
     if (!illusAvailable) {
         if (illusPanelEl) illusPanelEl.style.display = "none";
         clearHissanIllusTimers(); clearHissanRoundTimers(); clearHissanRevealTimers();
@@ -4414,10 +4736,16 @@ function applyStepUI() {
             // 筆算 → 図解：まず筆算の説明だけを見せて読み上げ、その後で図解を出す
             if (illusPanelEl) illusPanelEl.style.display = "none";
             setHissanSideOpacity(true);
-            speakThenRun(narrationRaw, () => {
+            const showDiagram = () => {
                 if (illusPanelEl) illusPanelEl.style.display = "flex";
                 buildHissanIllustration(step);
+                byId("see-diagram").disabled = false;
+                if (keepDiagram) bringDiagramIntoView();
                 if (captionRaw) speakText(captionRaw, { raw: true });
+            };
+            speakThenRun(narrationRaw, () => {
+                if (writing) writing.after = showDiagram;
+                else showDiagram();
             });
         } else if (illusOrderMode === "illus-first") {
             // 図解 → 筆算：先に図解を見せて読み上げ、その後で筆算側をあらわす
@@ -4426,6 +4754,7 @@ function applyStepUI() {
             buildHissanIllustration(step);
             speakThenRun(captionRaw || narrationRaw, () => {
                 setHissanSideOpacity(true);
+                writeWithPencil(step);
                 speakText(narrationRaw, { raw: true });
             });
         } else {
@@ -4437,8 +4766,9 @@ function applyStepUI() {
             if (captionRaw) speakText(captionRaw, { raw: true, noCancel: true });
         }
     }
-    followStep(step);
+    followStep(step, keepDiagram && illusPanelEl.style.display !== "none");
 }
+byId('see-diagram').addEventListener('click', bringDiagramIntoView);
 
 function setHissanSideOpacity(visible) {
     byId('step-panel').style.visibility = visible ? 'visible' : 'hidden';
@@ -4529,7 +4859,7 @@ function drawDecimalDots(step) {
 
     function animateDotMovement(ptFrom, ptTo, arrowColor, dotColor, directionLabel) {
         drawVerticalArrow(ptFrom, ptTo, arrowColor);
-        if (motion.matches) { drawDot(ptTo, dotColor); return; }
+        if (motion.matches || pencilEnabled) { drawDot(ptTo, dotColor); return; }
         const finalDot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
         finalDot.setAttribute("cx", ptTo.x);
         finalDot.setAttribute("cy", ptTo.y);
