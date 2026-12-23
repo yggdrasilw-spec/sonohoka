@@ -8,6 +8,15 @@ const K = (() => {
   const phon=poems.map(p=>({id:p.id,v:norm(p.uCompare||p.uVoice),reading:norm(p.uVoice)}));
   return Object.fromEntries(phon.map(({id,v,reading})=>{let i=1; while(i<v.length && phon.some(p=>p.id!==id&&p.v.startsWith(v.slice(0,i))))i++;return [id,reading.slice(0,i)];}));
  }
+ const cpuLevels={
+  intro:{afterLower:true,delay:[4000,2200],chance:.23},
+  relaxed:{afterLower:true,delay:[2100,1400],chance:.45},
+  easy:{delay:[1900,1600],chance:.67,favorite:/^(あ|な|や|は)/,bonus:.06},
+  normal:{delay:[890,850],chance:.85,favorite:/^(お|し|た|む)/,bonus:.06},
+  hard:{delay:[310,570],chance:.97,favorite:/^(わ|き|み|こ)/,bonus:.02},
+  expert:{delay:[120,180],chance:.997},
+ };
+ function cpuLevel(speed){return Object.hasOwn(cpuLevels,speed)?cpuLevels[speed]:cpuLevels.normal;}
  function game({poems,color,practice=false,hints=false,extras=false,speed="normal",rand=Math.random}){
   const deck=poems.filter(p=>p.color===color);
   if(deck.length!==20||new Set(deck.map(p=>p.id)).size!==20)throw new Error("同じ色に異なる20枚が必要です。");
@@ -71,7 +80,7 @@ const K = (() => {
  }
  function touch(g,who,slot,at){
   const t=g.turn;
-  if(g.phase!=="reading"||!t||!actors.includes(who)||!t.available[who]||!Number.isInteger(slot)||slot<0||slot>19||g.board[slot]==null)return "ignored";
+  if(g.phase!=="reading"||!t||t.committed!=null||!actors.includes(who)||!t.available[who]||!Number.isInteger(slot)||slot<0||slot>19||g.board[slot]==null)return "ignored";
   const a=t.attempts[who];if(a.foul||(a.first===slot))return "ignored";
   if(a.first===null&&slot===t.slot&&!t.blank){a.first=slot;a.at=Number.isFinite(at)?at:null;t.canPeek=true;return "correct";}
   a.foul=true;
@@ -118,11 +127,19 @@ const K = (() => {
  function claim(g){
   const t=g.turn;
   if(!t||t.blank||t.slot<0)return {winner:null,tied:false};
+  if(t.committed!=null)return {winner:t.committed,tied:false};
   const hits=actors.filter(i=>!t.attempts[i].foul&&t.attempts[i].first===t.slot);
   if(hits.length!==2)return {winner:hits[0]??null,tied:false};
   const a=t.attempts[0].at,b=t.attempts[1].at;
   if(a===null||b===null||Math.abs(a-b)<1)return {winner:null,tied:true};
   return {winner:a<b?0:1,tied:false};
+ }
+ // Lock a settled lead before presenting the capture. The point is still
+ // awarded by finish(), after the reading, and an interrupted read scores nothing.
+ function commit(g,side){
+  if(g.phase!=="reading"||side==null||claim(g).winner!==side||g.turn.committed!=null)return false;
+  g.turn.committed=side;
+  return true;
  }
  function finish(g){
   const t=g.turn;
@@ -149,14 +166,10 @@ const K = (() => {
  function remaining(target,elapsed){return Math.max(0,target-elapsed);}
  function cpuMove(g){
   const t=g.turn;
-  if(g.phase!=="reading"||!t||!t.available[0]||t.attempts[0].first!==null||t.attempts[0].foul||t.blank)return null;
-  const good={
-     easy: /^(あ|な|や|は)/.test(t.prefix),
-     normal:/^(お|し|た|む)/.test(t.prefix),
-     hard: /^(わ|き|み|こ)/.test(t.prefix),
-  }[g.speed];
-  const chance={easy:.67,normal:.85,hard:.97}[g.speed]??.85;
-  if(g.rand()<Math.min(.997,chance+(good?.13:0)))return t.slot;
+  if(g.phase!=="reading"||!t||t.committed!=null||!t.available[0]||t.attempts[0].first!==null||t.attempts[0].foul||t.blank)return null;
+  const {chance,favorite,bonus}=cpuLevel(g.speed);
+  const boost=favorite?.test(t.prefix)?(g.practice?bonus:.13):0;
+  if(g.rand()<Math.min(.997,chance+boost))return t.slot;
   if(g.rand()<.33){
    const other=g.board.flatMap((v,i)=>v!==null&&i!==t.slot?[i]:[]);
    return other[Math.floor(g.rand()*other.length)]??null;
@@ -164,6 +177,6 @@ const K = (() => {
   return null;
  }
  function lowerPasses(timing,isOpening=false){return isOpening?1:timing.lowerCount;}
- return {game,prefixes,rps:choose,swap,autoArrange,memory,opening,next,touch,claim,finish,resolve,cpuMove,timing,remaining,lowerPasses};
+ return {game,prefixes,rps:choose,swap,autoArrange,memory,opening,next,touch,claim,commit,finish,resolve,cpuLevel,cpuMove,timing,remaining,lowerPasses};
 })();
 const makeGame=K.game;

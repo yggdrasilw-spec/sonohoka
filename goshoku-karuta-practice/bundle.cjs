@@ -16,6 +16,7 @@ const clips=Object.fromEntries(Object.entries(voiceManifest.variants).map(([id,v
  if(crypto.createHash('sha256').update(audio).digest('hex')!==variant.sha256)throw Error('CPU take audio hash differs: '+id);
  return [id,audio.toString('base64')];
 }));
+clips.swipe=fs.readFileSync(path.join(assetDir,'take-swipe.wav')).toString('base64');
 for(const id of Object.values(voiceManifest.assignments)){
  if(!Object.hasOwn(clips,id))throw Error('Unknown CPU voice assignment: '+id);
 }

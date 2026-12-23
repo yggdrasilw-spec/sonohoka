@@ -70,3 +70,35 @@ test('Chromium: dispute RPS shows tie then winner and awards the original card o
  assert.equal(await page.locator('#playerScore').textContent(),'1');
  assert.doesNotMatch(await page.locator('#phase').textContent(),/じゃんけん/);
 });
+
+test('Chromium: centered, legible and interactive at 320px, 360px and Chromebook width',async t=>{
+ const browser=await setupBrowser();t.after(()=>browser.close());
+ for(const [width,height] of [[320,640],[360,780],[1366,768]]){
+  const page=await browser.newPage({viewport:{width,height},isMobile:width<600,hasTouch:width<600,reducedMotion:'reduce'});
+  await page.addInitScript(()=>{Math.random=()=>.36;});
+  await page.goto(process.env.KARUTA_URL||url);
+  assert.deepEqual(await page.locator('#opponents input:visible').evaluateAll(list=>list.map(e=>e.value)),
+   ['intro','relaxed','easy','normal','hard','expert']);
+  await page.locator('[name=speed][value=intro]').check();
+  await page.locator('[name=mode][value=contest]').check();
+  assert.deepEqual(await page.locator('#opponents input:visible').evaluateAll(list=>list.map(e=>e.value)),['easy','normal','hard']);
+  assert.equal(await page.locator('[name=speed]:checked').inputValue(),'easy');
+  await page.locator('[name=mode][value=practice]').check();
+  await page.locator('#silent').check();
+  await page.locator('#gameForm [type=submit]').press('Enter');
+  const rock=page.getByRole('button',{name:'グー',exact:true});
+  if(width<600)await rock.tap();else await rock.press('Enter');
+  const popup=page.locator('#rpsPopup');
+  const bounds=await popup.boundingBox();
+  assert.ok(bounds.width>=width-36||bounds.width>=360);
+  assert.ok(Math.abs(bounds.x+bounds.width/2-width/2)<2);
+  assert.ok(Math.abs(bounds.y+bounds.height/2-height/2)<2);
+  assert.ok(await page.locator('#rpsResult').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=18));
+  assert.equal(await page.locator('#rpsPlayerName').textContent(),'グー');
+  assert.equal(await page.locator('#rpsCpuName').textContent(),'チョキ');
+  const next=page.getByRole('button',{name:'この並びで覚える',exact:true});
+  if(width<600)await next.tap();else await next.press('Enter');
+  assert.match(await page.locator('#phase').textContent(),/札を覚える/);
+  await page.close();
+ }
+});

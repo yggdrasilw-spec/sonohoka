@@ -5,18 +5,24 @@ const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
-async function enterFirstVerse(t,{tournament=false,motion=false}={}){
+async function enterFirstVerse(t,{tournament=false,motion=false,speed='easy'}={}){
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM,headless:true,args:['--no-sandbox']});
  t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:360,height:780},hasTouch:true,isMobile:true,reducedMotion:motion?'no-preference':'reduce'});
  await page.addInitScript(()=>{
-  Math.random=()=>.36;
-  window.playerHands=0;window.cpuHands=0;window.cpuCues=0;
+  window.randomValue=.36;Math.random=()=>window.randomValue;
+  window.playerHands=0;window.cpuHands=0;window.cpuCues=0;window.playerCues=0;window.takeEvents=[];
   const start=AudioBufferSourceNode.prototype.start;
-  AudioBufferSourceNode.prototype.start=function(...args){window.cpuCues++;return start.apply(this,args);};
+  AudioBufferSourceNode.prototype.start=function(...args){
+   const side=this.buffer.duration<.231?'player':'cpu';
+   window[side+'Cues']++;
+   window.takeEvents.push([side,'cue',performance.now()]);
+   return start.apply(this,args);
+  };
   const nativeAnimate=Element.prototype.animate;
   Element.prototype.animate=function(...args){
    if(this.classList.contains('capture-palm')){
+    window.takeEvents.push([this.dataset.side,'hand',performance.now()]);
     if(this.dataset.side==='player')window.playerHands++;
     if(this.dataset.side==='cpu')window.cpuHands++;
    }
@@ -49,7 +55,7 @@ async function enterFirstVerse(t,{tournament=false,motion=false}={}){
   await page.locator('#repeatLower').check();
   await page.locator('#rhythmStyle').selectOption('five');
  }
- await page.locator('input[name=speed][value=easy]').check();
+ await page.locator('input[name=speed][value='+speed+']').check();
  await page.locator('#gameForm [type=submit]').tap();
  await page.getByRole('button',{name:'グー',exact:true}).tap();
  await page.getByRole('button',{name:'この並びで覚える',exact:true}).tap();
@@ -102,6 +108,8 @@ test('Chromium: a touch lifts during speech, but earns one point only after the 
  assert.equal(await count(),0);
  assert.equal(await first.getAttribute('aria-hidden'),'true');
  assert.equal(await page.evaluate(()=>window.playerHands),1,'player hand moves only once, at the initial tap');
+ const events=await page.evaluate(()=>window.takeEvents);
+ assert.deepEqual(events,[['player','hand',events[0][2]],['player','cue',events[0][2]]]);
  assert.equal(await page.evaluate(()=>window.speechFixture.cancelled),cancelCount);
 });
 
@@ -139,7 +147,7 @@ test('Chromium: provisional pickup also works during the lower verse and a later
  assert.equal(await first.getAttribute('aria-hidden'),null);
  assert.equal(await score(),'0');
 });
-test('Chromium: CPU first moves the card before the verse ends, with no double hand or early cue',async t=>{
+test('Chromium: CPU first moves the card during the upper verse, together with one mixed cue and no duplicate',async t=>{
  const {page,complete,count,score,tapSlot}=await enterFirstVerse(t,{motion:true});
  await complete(2,'start');
  await page.clock.runFor(2570); // deterministic easy CPU at 1900 + .36 * 1600ms
@@ -147,14 +155,16 @@ test('Chromium: CPU first moves the card before the verse ends, with no double h
  const slot=page.locator('.grid .card.glow');
  assert.equal(await count(),1);
  assert.equal(await slot.getAttribute('aria-label'),'CPUが取った札・判定中');
- assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.playerHands,window.cpuCues]),[1,0,0]);
+ assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.playerHands,window.cpuCues]),[1,0,1]);
+ const events=await page.evaluate(()=>window.takeEvents);
+ assert.deepEqual(events,[['cpu','hand',events[0][2]],['cpu','cue',events[0][2]]]);
  assert.equal(await page.locator('#cpuScore').textContent(),'0');
  assert.equal(await page.evaluate(()=>window.speechFixture.utterances.length),3,'upper verse is still in progress');
  await tapSlot(slot);
  await page.clock.runFor(20);
  assert.match(await page.locator('#compactStatus').textContent(),/相手が先/);
  assert.equal(await count(),1);
- assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.playerHands,window.cpuCues]),[1,0,0]);
+ assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.playerHands,window.cpuCues]),[1,0,1]);
  await finishPracticeVerse(page,complete);
  assert.equal(await score(),'0');
  assert.equal(await page.locator('#cpuScore').textContent(),'1');
@@ -181,7 +191,7 @@ test('Chromium: the real pointerdown time wins even when the CPU callback fires 
  await finishPracticeVerse(page,complete);
  assert.equal(await score(),'1');
  assert.equal(await page.locator('#cpuScore').textContent(),'0');
- assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.playerHands]),[0,1]);
+ assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.playerHands,window.cpuCues,window.playerCues]),[0,1,0,1]);
 });
 async function finishPracticeVerse(page,complete){
  await complete(2,'end');await complete(3,'start');await complete(3,'end');
@@ -205,9 +215,66 @@ test('Chromium: scrolling out of an earlier touch releases only the CPU preview'
  await page.clock.runFor(30);
  assert.equal(await count(),1);
  assert.doesNotMatch(await page.locator('#compactStatus').textContent(),/お手付き/);
- assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.playerHands,window.cpuCues]),[1,0,0]);
+ assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.playerHands,window.cpuCues]),[1,0,1]);
  await finishPracticeVerse(page,complete);
  assert.equal(await score(),'0');
  assert.equal(await page.locator('#cpuScore').textContent(),'1');
  assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.playerHands]),[1,0]);
+});
+
+test('Chromium: the first two CPU levels wait until after the repeated lower verse',async t=>{
+ for(const [speed,delay] of [['intro',4000],['relaxed',2100]]){
+  const {page,complete,count,score}=await enterFirstVerse(t,{motion:true,speed});
+  await page.evaluate(()=>{window.randomValue=.05;});
+  await complete(2,'start');await page.clock.runFor(6000);await complete(2,'end');
+  await complete(3,'start');await complete(3,'end');await page.clock.runFor(425);
+  await complete(4,'start');await page.clock.runFor(5000);
+  assert.equal(await count(),0);
+  assert.deepEqual(await page.evaluate(()=>window.takeEvents),[]);
+  await complete(4,'end');
+  await page.clock.runFor(delay-20);
+  assert.equal(await count(),0,'the grace period is measured from the last lower verse');
+  await page.clock.runFor(190);
+  assert.equal(await count(),1);
+  assert.equal(await score(),'0');
+  assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.cpuCues]),[1,1]);
+ }
+});
+
+test('Chromium: an interrupted CPU take stops playback and never scores into a restarted match',async t=>{
+ const {page,complete,count}=await enterFirstVerse(t,{motion:true});
+ await complete(2,'start');
+ await page.clock.runFor(2570);
+ assert.equal(await count(),1);
+ assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.cpuCues]),[1,1]);
+ await complete(2,'error');
+ assert.equal(await count(),0);
+ assert.equal(await page.locator('#cpuScore').textContent(),'0');
+ assert.match(await page.locator('#compactStatus').textContent(),/止めました/);
+ page.on('dialog',d=>d.accept());
+ await page.locator('#returnSetup').tap();
+ await page.locator('#gameForm [type=submit]').tap();
+ await page.clock.runFor(12000);
+ assert.equal(await page.locator('#cpuScore').textContent(),'0');
+ assert.deepEqual(await page.evaluate(()=>[window.cpuHands,window.cpuCues]),[1,1]);
+});
+
+test('Chromium: an exact tie stays silent until the winning RPS result, then presents one take',async t=>{
+ const {page,complete,tapSlot}=await enterFirstVerse(t,{motion:true});
+ await complete(2,'start');
+ await page.clock.runFor(2475);
+ await tapSlot(page.locator('.grid .card.glow'));
+ await finishPracticeVerse(page,complete);
+ assert.match(await page.locator('#phase').textContent(),/じゃんけん/);
+ assert.equal(await page.locator('#cpuScore').textContent(),'0');
+ assert.deepEqual(await page.evaluate(()=>window.takeEvents),[]);
+ await page.getByRole('button',{name:'パー',exact:true}).tap();
+ await page.clock.runFor(200);
+ assert.equal(await page.locator('#rpsPopup').getAttribute('data-result'),'cpu');
+ assert.equal(await page.locator('#cpuScore').textContent(),'1');
+ const events=await page.evaluate(()=>window.takeEvents);
+ assert.deepEqual(events,[['cpu','hand',events[0][2]],['cpu','cue',events[0][2]]]);
+ await page.clock.runFor(1400);
+ assert.equal(await page.locator('#rpsPopup').isVisible(),false);
+ assert.match(await page.locator('#phase').textContent(),/読み上げ中/);
 });

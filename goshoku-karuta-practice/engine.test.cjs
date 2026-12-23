@@ -182,3 +182,53 @@ test('the same timed lead drives the preview and single award: late correct, out
   K.finish(g);assert.deepEqual(plain(g.score),[1,0]);
  }
 });
+
+test('six practice levels give progressively stronger opposition for the same player',()=>{
+ const levels=['intro','relaxed','easy','normal','hard','expert'];
+ const stats=levels.map(speed=>{
+  const g=start();
+  g.speed=speed;
+  g.practice=true;
+  const t=K.next(g), profile=K.cpuLevel(speed);
+  let hits=0, cpuWins=0, misses=0;
+  for(let i=0;i<1000;i++){
+   const draw=(i+.5)/1000;
+   g.rand=()=>draw;
+   const slot=K.cpuMove(g);
+   if(slot==null)misses++;
+   const [base,spread]=profile.delay;
+   const cpuAt=(profile.afterLower?5200:0)+base+spread*draw;
+   if(slot===t.slot){
+    hits++;
+    // Model learners who can take from the opening or after hearing the lower phrase.
+    const learnerAt=200+11000*((137*i)%1000)/1000;
+    if(cpuAt<learnerAt)cpuWins++;
+   }
+  }
+  return {profile,hits,cpuWins,misses};
+ });
+ assert.deepEqual(stats.map(s=>!!s.profile.afterLower),[true,true,false,false,false,false]);
+ assert.equal(stats[0].profile.delay[0],4000);
+ assert.ok(stats[0].misses>stats[1].misses && stats[1].misses>0);
+ assert.deepEqual(stats.map(s=>s.hits),[230,450,670,850,970,997]);
+ assert.ok(stats.every((s,i)=>i===0||s.cpuWins>stats[i-1].cpuWins),JSON.stringify(stats));
+ assert.equal(K.cpuLevel('unrecognized'),K.cpuLevel('normal'));
+});
+
+test('a presented lead receives only one award, and a simultaneous contact cannot be committed',()=>{
+ const g=start(), t=K.next(g);
+ assert.equal(K.touch(g,1,t.slot,300),'correct');
+ assert.equal(K.commit(g,1),true);
+ const wrong=g.board.findIndex((id,i)=>id!=null&&i!==t.slot);
+ assert.equal(K.touch(g,1,wrong,350),'ignored');
+ assert.equal(K.touch(g,0,t.slot,340),'ignored');
+ assert.equal(K.commit(g,1),false);
+ K.finish(g);K.finish(g);
+ assert.deepEqual(plain(g.score),[0,1]);
+
+ const next=K.next(g);
+ K.touch(g,0,next.slot,350);
+ K.touch(g,1,next.slot,350.5);
+ assert.equal(K.commit(g,0),false);
+ assert.equal(K.finish(g),'dispute');
+});

@@ -10,10 +10,14 @@
   const OPENING_SPEECH = ['ナニワズニ、サクヤコノハナ、フユゴモリ', 'イマワハルベト、サクヤコノハナ'];
   const names = {blue:'青', yellow:'黄', green:'緑', pink:'桃', orange:'橙'};
   const roster = {
-    easy:{id:'koharu',name:'こはる',tag:'ゆっくり',motto:'じっくり聞いてから取るよ。',start:'一緒に、よく聞いてみよう。',won:'最後までよく聞けたよ。',lost:'もう一度、一緒にやってみよう。',bg:'#f5d8b5',hair:'#503329',shirt:'#af5e42',cut:'M14 37Q7 13 32 9q24 0 21 31l-7 7-4-24Q28 35 20 24l-1 23Z'},
-    normal:{id:'aoi',name:'あおい',tag:'ふつう',motto:'札をよく覚える、堅実派。',start:'札の場所をよく覚えておこう。',won:'覚えた並びが役立ったね。',lost:'次は、もう少し早く見つけたいな。',bg:'#dae9ef',hair:'#293747',shirt:'#436781',cut:'M13 35Q14 9 28 9q22-6 27 27l-11-10-5-10-6 12-11 4-2 8Z'},
-    hard:{id:'hayate',name:'はやて',tag:'はやい',motto:'決まり字を聞いたら、すばやく取るよ。',start:'耳をすませて。さあ、勝負だ。',won:'一瞬の差だったな。',lost:'いい反応だった。次も勝負しよう。',bg:'#dce8cb',hair:'#31372d',shirt:'#456441',cut:'M13 34 9 26l9-3-1-10 10 2 6-8 6 6 11-1-2 8 8 8-7 11-6-9-19-5-5 13Z'},
+    easy:{id:'koharu',name:'こはる',tag:'3・ゆっくり',motto:'じっくり聞いてから取るよ。',start:'一緒に、よく聞いてみよう。',won:'最後までよく聞けたよ。',lost:'もう一度、一緒にやってみよう。',bg:'#f5d8b5',hair:'#503329',shirt:'#af5e42',cut:'M14 37Q7 13 32 9q24 0 21 31l-7 7-4-24Q28 35 20 24l-1 23Z'},
+    normal:{id:'aoi',name:'あおい',tag:'4・ふつう',motto:'札をよく覚える、堅実派。',start:'札の場所をよく覚えておこう。',won:'覚えた並びが役立ったね。',lost:'次は、もう少し早く見つけたいな。',bg:'#dae9ef',hair:'#293747',shirt:'#436781',cut:'M13 35Q14 9 28 9q22-6 27 27l-11-10-5-10-6 12-11 4-2 8Z'},
+    hard:{id:'hayate',name:'はやて',tag:'5・はやい',motto:'決まり字を聞いたら、すばやく取るよ。',start:'耳をすませて。さあ、勝負だ。',won:'一瞬の差だったな。',lost:'いい反応だった。次も勝負しよう。',bg:'#dce8cb',hair:'#31372d',shirt:'#456441',cut:'M13 34 9 26l9-3-1-10 10 2 6-8 6 6 11-1-2 8 8 8-7 11-6-9-19-5-5 13Z'},
   };
+  roster.intro={...roster.easy,id:'hina',name:'ひな',tag:'1・はじめて',motto:'下の句のあと、札をゆっくり探せるよ。',start:'聞き終わったら、ゆっくり探そう。',bg:'#fae2c8',shirt:'#976369'};
+  roster.relaxed={...roster.normal,id:'nagi',name:'なぎ',tag:'2・じっくり',motto:'下の句を聞き終わってから探すよ。',start:'下の句も、よく聞いてみよう。',bg:'#e3e3f0',shirt:'#62578a'};
+  roster.expert={...roster.hard,id:'akari',name:'あかり',tag:'6・とてもはやい',motto:'決まり字が聞こえたらすぐに取るよ。',start:'聞こえたら、すぐに取ろう。',bg:'#f4e2b3',shirt:'#845626'};
+  const contestSpeeds=['easy','normal','hard'];
   const svg = (p, mood = '') =>
     '<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><rect width="64" height="64" rx="15" fill="'+p.bg+'"/><path d="M7 64c1-13 12-17 25-17s24 4 25 17" fill="'+p.shirt+'"/><path d="M26 42v8q6 6 12 0v-8" fill="#d68160"/><ellipse cx="32" cy="30" rx="17" ry="20" fill="#f3bc94"/><path d="'+p.cut+'" fill="'+p.hair+'"/><g fill="#332e28"><ellipse cx="26" cy="34" rx="1.25" ry="1.8"/><ellipse cx="39" cy="34" rx="1.25" ry="1.8"/></g><path d="'+(mood==='won'?'M28 41q4 7 9 0Z':mood==='lost'?'M29 44q4-4 8-1':'M29 42q4 3 8 0')+'" fill="'+(mood==='won'?'#803d35':'none')+'" stroke="#853f35" stroke-width="1.4" stroke-linecap="round"/></svg>';
   const statsAvailable=typeof GS!=='undefined';
@@ -21,7 +25,8 @@
   let stats=statsAvailable?GS.read():null, recordedTurn=null, turnStarted=0, playerTapAt=null, startRows=[], cleanCaptures=0;
   let g = null, token = 0, cpuAt = null, voice = null, sound = false, voiceInterrupted = false;
   let canTouch=false, canGlow = false, peek = false, selectedSlot = null, memoryStarted = 0, memoryTimer = 0;
-  let cardTouch=null, handledTouch=null, lifted=null;
+  let cardTouch=null, handledTouch=null, lifted=null, releasePendingTap=null;
+  const previewSettleMs=12;
   let speaking = null, controlsPhase = ''; const tiles = [], captureAnimations = new Set();
   const dealAnimations = new Set(), layoutAnimations = new Set();
   const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') || {matches:false};
@@ -61,15 +66,15 @@
     return takeAudio.assignments[character];
   }
   function prepareTakeAudio(){
-    const id=takeCueId(), mp3=takeAudio.clips[id];
-    if(!sound || !mp3)return;
+    if(!sound)return;
     const Context = window.AudioContext || window.webkitAudioContext;
     if(!Context)return;
     try {
       takeContext ??= new Context();
       if(takeContext.state==='suspended')void takeContext.resume().catch(()=>{});
-      if(!takeBuffers.has(id) && !takeLoading.has(id)) {
-        const bytes=Uint8Array.from(atob(mp3),c=>c.charCodeAt(0));
+      for(const id of [takeCueId(),'swipe']){
+        if(!takeAudio.clips[id]||takeBuffers.has(id)||takeLoading.has(id))continue;
+        const bytes=Uint8Array.from(atob(takeAudio.clips[id]),c=>c.charCodeAt(0));
         takeLoading.add(id);
         void takeContext.decodeAudioData(bytes.buffer).then(buffer=>{takeBuffers.set(id,buffer);},()=>{}).finally(()=>{takeLoading.delete(id);});
       }
@@ -79,8 +84,8 @@
     const take=activeTake;
     if(take){try{take.source.stop();}catch{}finally{take.finish();}}
   }
-  function playCpuTakeAudio(epoch){
-    const buffer=takeBuffers.get(takeCueId());
+  function playTakeAudio(epoch,side){
+    const buffer=takeBuffers.get(side===0?takeCueId():'swipe');
     if(epoch!==token || !sound || voiceInterrupted || !buffer || takeContext?.state!=='running')return;
     stopTakeAudio();
     try {
@@ -158,7 +163,7 @@
   function cancelDeal(){for(const animation of dealAnimations)animation.cancel();dealAnimations.clear();}
   function cancelAll(){
     voiceLookupCancel?.();
-    clearLift();cardTouch=null;
+    clearLift();cardTouch=null;releasePendingTap?.();
     hideRpsPopup();stopRpsSound();
     cancelDeal();cancelLayout();stopTakeAudio();
     for(const animation of captureAnimations){animation.cancel();animation.oncancel?.();}
@@ -274,11 +279,11 @@
       button.addEventListener('pointermove',e=>{
         if(cardTouch?.id===e.pointerId&&!cardTouch.moved&&Math.hypot(e.clientX-cardTouch.x,e.clientY-cardTouch.y)>12){
           cardTouch.moved=true;
-          syncTakePreview();
+          syncTakePreview();releasePendingTap?.();
         }
       });
       button.addEventListener('pointercancel',e=>{
-        if(cardTouch?.id===e.pointerId){cardTouch=null;syncTakePreview();}
+        if(cardTouch?.id===e.pointerId){cardTouch=null;syncTakePreview();releasePendingTap?.();}
       });
       button.addEventListener('pointerup',e=>{
         const tap=cardTouch;
@@ -289,6 +294,7 @@
         if(tap.eligible&&!tap.moved&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=12
           && tap.epoch===token && tap.turn===g?.turn)hit(tap.slot,tap.at);
         else if(tap.epoch===token&&tap.turn===g?.turn)syncTakePreview();
+        releasePendingTap?.();
       });
       button.addEventListener('click',e=>{
         const recent=handledTouch;
@@ -517,6 +523,7 @@
       render();return;
     }
     if(g.phase!=='reading'||!canTouch||peek)return;
+    if(g.turn.committed===0&&slot===g.turn.slot){status('相手が先でした。次の札をねらおう。');return;}
     const action=K.touch(g,1,slot,timestamp);
     if(action==='correct')playerTapAt=timestamp;
     if(action!=='ignored')feedback(action,1);
@@ -566,14 +573,15 @@
   function interruptVoice(){
     if(!g)return;
     const returned=clearLift();
+    cardTouch=null;releasePendingTap?.();
     voiceInterrupted=true;stopTakeAudio();if(cpuAt!==null)clearTimeout(cpuAt);cpuAt=null;
     peek=false;canGlow=false;canTouch=false;showRead('');
     status('読み上げを続けられません。ここで対戦を止めました。');
     help('端末の日本語音声を確認するか、練習の文字読みを選んでください。');
     render();if(returned?.shown)animateReturn(returned);controlItems().querySelector('button')?.focus();
   }
-  // For each poem, speak upper and lower exactly once. Guard all callbacks by game token.
-  async function deliver(poem,epoch,onPrefix,isOpening=false){
+  // Guard both speech and the listening window by game token.
+  async function deliver(poem,epoch,onPrefix,isOpening=false,onLowerEnd){
     let seen=false, started=false, start=now();
     const openTouches=()=>{
       if(started || epoch!==token || (!isOpening&&g?.phase!=='reading'))return;
@@ -611,6 +619,7 @@
         showRead(poem.previewLower||poem.lower);await wait(1500);if(epoch!==token)return false;
       }
     }
+    const windowEnd=now()+(onLowerEnd?.()??0);
     if(!isOpening&&rhythm.style==='classical'){
       await wait(K.remaining(rhythm.lowerMs,now()-lowerStarted));
       if(epoch!==token)return false;
@@ -623,6 +632,7 @@
       const remaining=K.remaining(isOpening?4000:rhythm.cycleMs,now()-start);
       if(remaining)await wait(remaining);
     }
+    if(epoch===token && g?.turn?.committed==null && now()<windowEnd)await wait(windowEnd-now());
     return epoch===token;
   }
   function feedback(action,side){
@@ -650,12 +660,9 @@
     status(g.tiebreak?'同点決着。次の札を聞こう。':turn.available[1]?'最初の言葉をよく聞こう。':'この読みは1回休み。札にはさわらず聞こう。');
     help(g.practice&&g.hints?(g.extras?'空札も区別できる決まり字で、ヒントが光ります。':'同じ色20枚での決まり字が聞こえたら、ヒントが光ります。'):'読みが始まってから札を取ります。');
     render();
-    const ok=await deliver(p,epoch,()=>{
-      if(epoch!==token||g?.phase!=='reading'||g.turn!==turn)return;
-      canGlow=true; render();
-      const speed=g.speed||speedPick();
-      const delays={easy:[1900,1600],normal:[890,850],hard:[310,570]};
-      const [base,random]=delays[speed]||delays.normal;
+    const level=K.cpuLevel(g.speed);
+    const [base,spread]=level.delay;
+    function scheduleCpu(delay){
       cpuAt=setTimeout(()=>{
         cpuAt=null;
         if(epoch!==token||g?.phase!=='reading'||g.turn!==turn||voiceInterrupted||!canTouch)return;
@@ -664,11 +671,34 @@
           const action=K.touch(g,0,slot,now());
           if(action!=='ignored')feedback(action,0);
         }
-      },(base+Math.random()*random)*(g.practice?Math.min(1.7,rhythm.cycleMs/7000):1));
+      },delay);
+    }
+    const ok=await deliver(p,epoch,()=>{
+      if(epoch!==token||g?.phase!=='reading'||g.turn!==turn)return;
+      canGlow=true;render();
+      if(!level.afterLower)scheduleCpu((base+g.rand()*spread)*(g.practice?Math.min(1.7,rhythm.cycleMs/7000):1));
+    },false,()=>{
+      if(!level.afterLower||turn.committed!=null||turn.blank)return 0;
+      const delay=base+g.rand()*spread;
+      scheduleCpu(delay);
+      // Let children who are matching the lower verse keep looking after a CPU miss.
+      return base+spread+550;
     });
     if(epoch!==token)return;
     if(cpuAt!==null)clearTimeout(cpuAt);cpuAt=null;
     if(!ok){interruptVoice();return;}
+    // A touch that began during this verse gets a short chance to finish.
+    // Its down time, not its lift time, decides a close race.
+    if(pendingCardTap()){
+      await new Promise(resolve=>{
+        const timer=setTimeout(()=>{
+          if(cardTouch)cardTouch.eligible=false;
+          releasePendingTap?.();
+        },350);
+        releasePendingTap=()=>{clearTimeout(timer);releasePendingTap=null;resolve();};
+      });
+      if(epoch!==token)return;
+    }
     K.finish(g);
     canTouch=canGlow=peek=false;showRead('');
     if(g.phase==='dispute'){status(g.status);help('読みは一度止まります。手を選んでください。');render();controlItems().querySelector('button')?.focus();return;}
@@ -717,10 +747,14 @@
     ],{duration:330}),()=>hand.remove());
   }
   const takeAnchor=(side)=>side===1?'playerCount':'cpuCount';
+  function pendingCardTap(){
+    const tap=cardTouch, turn=g?.turn;
+    return tap?.eligible&&tap.epoch===token&&tap.turn===turn&&tap.slot===turn.slot
+      &&turn.committed==null&&!tap.moved&&turn.available[1] ? tap : null;
+  }
   function waitingForPlayerTap(){
-    const tap=cardTouch, turn=g?.turn, cpuTime=turn?.attempts[0]?.at;
-    return !!(tap?.eligible&&tap.epoch===token&&tap.turn===turn&&tap.slot===turn.slot
-      &&!tap.moved&&Number.isFinite(cpuTime)&&tap.at<cpuTime+1);
+    const tap=pendingCardTap(), cpuTime=g?.turn?.attempts[0]?.at;
+    return !!tap&&Number.isFinite(cpuTime)&&tap.at<cpuTime+1;
   }
   function syncTakePreview(claim){
     if(g?.phase!=='reading'||voiceInterrupted)return;
@@ -732,22 +766,24 @@
     if(returned?.shown&&side==null)animateReturn(returned);
   }
   function previewTake(turn,side){
-    const tile=tiles[turn.slot], preview={turn,slot:turn.slot,side,shown:false,timer:0};
+    const tile=tiles[turn.slot], preview={turn,slot:turn.slot,side,shown:false,timer:0,cue:null};
     lifted=preview;
     // Both hand effects use the same settle window. Do not play the CPU hand
     // while an earlier touch still might become a tap rather than a scroll.
     preview.timer=setTimeout(()=>{
       if(lifted!==preview||g?.turn!==turn||K.claim(g).winner!==side)return;
       if(side===0&&waitingForPlayerTap()){syncTakePreview();return;}
+      if(!K.commit(g,side))return;
       preview.shown=true;
       animateTaken(tile.getBoundingClientRect(),side,{anchor:takeAnchor(side),face:tile.firstChild.cloneNode(true)});
-    },12);
+      preview.cue=playTakeAudio(token,side);
+    },previewSettleMs);
   }
   function clearLift(){
     if(!lifted)return null;
-    const {slot,side,shown,timer}=lifted;
+    const {slot,side,shown,timer,cue}=lifted;
     clearTimeout(timer);lifted=null;
-    return {slot,side,shown,from:shown?byId(takeAnchor(side)).getBoundingClientRect():null};
+    return {slot,side,shown,cue,from:shown?byId(takeAnchor(side)).getBoundingClientRect():null};
   }
   function animateReturn({slot,from}){
     const tile=tiles[slot];
@@ -779,37 +815,38 @@
     const finalize=()=>{if(captureAnimations.delete(animation))cleanup?.();};
     animation.onfinish=finalize;animation.oncancel=finalize;
   }
-  async function outcome(epoch, rpsDone=null){
+  async function outcome(epoch, rpsDone=null, disputed=false){
     if(epoch!==token||!g)return;
     peek=false;recordTurn();
     const turn=g.turn, preview=lifted?.turn===turn?clearLift():null;
     const capture=turn?.resolved && !turn.blank && turn.winner!=null && turn.slot>=0;
     const taken=capture?tiles[turn.slot]:null;
-    const cpuTook=capture && turn.winner===0;
-    const cueDone=cpuTook && !rpsDone?playCpuTakeAudio(epoch):null;
     if(taken && document.activeElement===taken)byId('phase').focus({preventScroll:true});
     assign('previousRead', g.status?'前の読み：'+g.status:'');
     if(g.phase==='done')finishRound();
-    else {
-      status(g.status||'次の札を読みます。');render();
-      // A CPU cue gets its own brief audio space before the next verse.
-      // The visual animation does not gate the next reading.
-    }
-    // The empty slot survives rendering. Read its position after the status/verse layout changes.
-    if(taken && epoch===token && !(preview?.shown&&preview.side===turn.winner))animateTaken(taken.getBoundingClientRect(),turn.winner);
+    else {status(g.status||'次の札を読みます。');render();}
     if(preview?.shown&&!capture)animateReturn(preview);
+    // A disputed take gets its own result time and never covers the next read.
+    const showResult=disputed ? wait(1500) : null;
     if(rpsDone)await rpsDone;
     if(epoch!==token || voiceInterrupted)return;
-    const nextCue=rpsDone && cpuTook?playCpuTakeAudio(epoch):cueDone;
+    let cue=preview?.cue;
+    if(taken && !(preview?.shown&&preview.side===turn.winner)){
+      animateTaken(taken.getBoundingClientRect(),turn.winner);
+      cue=playTakeAudio(epoch,turn.winner);
+    }
     if(g.phase!=='done'){
-      if(nextCue)await nextCue;
-      if(epoch===token && !voiceInterrupted)void playTurn(epoch);
+      if(cue)await cue;
+      if(showResult)await showResult;
+      if(epoch!==token||voiceInterrupted)return;
+      if(disputed)hideRpsPopup();
+      void playTurn(epoch);
     }
   }
   function settle(choice){
     if(!g||g.phase!=='dispute')return;
     const settled=K.resolve(g,choice), rpsDone=showRpsPopup(g.lastRps);
-    if(settled)void outcome(token,rpsDone);
+    if(settled)void outcome(token,rpsDone,true);
     else {status('もう一度、手を選ぼう。');render();}
   }
   function finishRound(){
@@ -826,11 +863,12 @@
   }
   function setupRoster(){
     const group=byId('opponents');
-    for(const [value,p] of Object.entries(roster)){
+    for(const value of ['intro','relaxed',...contestSpeeds,'expert']){
+      const p=roster[value];
       const label=document.createElement('label');label.className='persona';
       const choice=document.createElement('input');choice.type='radio';choice.name='speed';choice.value=value;choice.checked=value==='normal';
       const icon=document.createElement('span');icon.innerHTML=svg(p);
-      const caption=document.createElement('span');caption.textContent=p.name+'（'+p.tag+'）';
+      const caption=document.createElement('span');
       label.append(choice,icon,caption);group.append(label);
     }
     assign('opponentNote',roster[speedPick()]?.motto||'');
@@ -851,9 +889,15 @@
   function updateMode(){
     const practice=new FormData(byId('gameForm')).get('mode')==='practice';
     byId('practiceOptions').hidden=!practice;
+    for(const choice of byId('opponents').querySelectorAll('input')){
+      choice.disabled=!practice&&!contestSpeeds.includes(choice.value);
+      choice.parentElement.hidden=choice.disabled;
+      if(choice.checked&&choice.disabled)byId('opponents').querySelector('[value="easy"]').checked=true;
+      const rival=roster[choice.value];
+      choice.parentElement.lastElementChild.textContent=rival.name+'（'+(practice?rival.tag:rival.tag.split('・')[1])+'）';
+    }
     assign('modeNote',practice?'CPUと好きな設定で対戦。よく聞く練習や、勝敗を出さない対戦ができます。':'約7秒・ヒントなし・各句1回の腕試し。音だけで取れた札と最速を記録します。');
   }
-  updateMode();
   byId('gameForm').addEventListener('submit',startGame);
   byId('gameForm').addEventListener('change',e=>{
     if(voiceLookupCancel){token++;voiceLookupCancel();}
@@ -881,5 +925,5 @@
   byId('returnSetup').addEventListener('click',()=>leave());
   reducedMotion.addEventListener?.('change',()=>{if(reducedMotion.matches){cancelDeal();cancelLayout();}});
   byId('gentleMotion').addEventListener('change',()=>{if(!motionEnabled()){cancelDeal();cancelLayout();}});
-  setupRoster();buildTiles();
+  setupRoster();updateMode();buildTiles();
 })();

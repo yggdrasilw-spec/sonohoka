@@ -69,7 +69,7 @@ test('Chromium: fixed board, keyboard capture, motion preference, interrupted sp
  assert.equal(await page.locator('.grid .card[tabindex="0"]').count(),0);
 });
 
-test('Chromium: actual MP3 decodes once, CPU capture plays it and returning cancels it',async t=>{
+test('Chromium: the selected CPU MP3 starts with the hand, and the next reading stays on cadence',async t=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM,headless:true,args:['--no-sandbox']});
  t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:1280,height:850}});
@@ -79,7 +79,7 @@ test('Chromium: actual MP3 decodes once, CPU capture plays it and returning canc
   const animate=Element.prototype.animate;
   Element.prototype.animate=function(frames,opts){
    if(this.matches?.('.card'))effects.deals.push([+this.dataset.slot,opts.delay]);
-   if(this.matches?.('.capture-palm'))effects.hands.push(this.dataset.side);
+   if(this.matches?.('.capture-palm')){effects.hands.push(this.dataset.side);effects.handAt=performance.now();}
    return animate.call(this,frames,opts);
   };
   const start=AudioBufferSourceNode.prototype.start,stop=AudioBufferSourceNode.prototype.stop;
@@ -110,7 +110,10 @@ test('Chromium: actual MP3 decodes once, CPU capture plays it and returning canc
  assert.ok(result.audio[0]>.19&&result.audio[0]<.48);
  assert.ok(result.spoken.length>=5);
  assert.ok(result.spokenAt[4]-result.audioAt>=result.audio[0]*1000-25,'next upper verse starts after the MP3');
- assert.ok(result.spokenAt[4]-result.audioAt<=505,'audio watchdog caps the delay');
+ assert.equal(result.audioAt,result.handAt);
+ assert.ok(result.audioAt-result.spokenAt[2]<2000,'the take starts during the reading window');
+ // The mocked voice starts 100 ms after it is queued. The 7 s cadence is from that start.
+ assert.ok(Math.abs(result.spokenAt[4]-result.spokenAt[2]-7100)<25,JSON.stringify(result.spokenAt));
  page.on('dialog',dialog=>dialog.accept());
  await page.locator('#returnSetup').click();
  assert.equal(await page.locator('.capture-palm').count(),0);
@@ -125,9 +128,10 @@ test('Chromium: all six offline Neural2 cues are present and decode as distinct 
  const manifest=JSON.parse(fs.readFileSync(resolve(__dirname,'assets/cpu-take-voices.json'),'utf8'));
  const html=fs.readFileSync(resolve(__dirname,'index.html'),'utf8');
  const audio=JSON.parse(html.match(/const takeAudio = (\{"assignments":.*?\});/)[1]);
- assert.deepEqual(audio.assignments,{koharu:'b-warm',aoi:'c-clear',hayate:'d-quick'});
- assert.deepEqual(Object.keys(audio.clips),Object.keys(manifest.variants));
- assert.equal(new Set(Object.values(audio.clips)).size,6);
+ assert.deepEqual(audio.assignments,{hina:'b-bright',nagi:'d-deep',koharu:'b-warm',aoi:'c-clear',hayate:'d-quick',akari:'c-upbeat'});
+ assert.deepEqual(Object.keys(audio.clips),[...Object.keys(manifest.variants),'swipe']);
+ assert.equal(new Set(Object.values(audio.clips)).size,7);
+ assert.deepEqual(Buffer.from(audio.clips.swipe,'base64'),fs.readFileSync(resolve(__dirname,'assets/take-swipe.wav')));
  for(const [id,asset] of Object.entries(manifest.variants)){
   assert.equal(crypto.createHash('sha256').update(Buffer.from(audio.clips[id],'base64')).digest('hex'),asset.sha256);
  }
@@ -144,7 +148,7 @@ test('Chromium: all six offline Neural2 cues are present and decode as distinct 
    return {id,duration:audio.duration,channels:audio.numberOfChannels,peak};
   }));
  },audio.clips);
- assert.ok(metrics.every(x=>x.duration>.25&&x.duration<.48&&x.channels===1&&x.peak>.25&&x.peak<.99),JSON.stringify(metrics));
+ assert.ok(metrics.every(x=>x.duration>(x.id==='swipe'?.22:.25)&&x.duration<.48&&x.channels===1&&x.peak>.18&&x.peak<.99),JSON.stringify(metrics));
 });
 
 test('Chromium: study and all flashcard display modes pass pronunciation kana to speech synthesis', async t=>{
