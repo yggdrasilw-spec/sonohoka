@@ -652,6 +652,7 @@
         <button id="pencil-mode" type="button" aria-pressed="true">えんぴつで書く ON</button>
         <button class="btn-toggle" id="btn-toggle-hints">循環カード・背景ヒント：ON</button>
         <button class="btn-toggle" id="btn-toggle-zero-mode">0が立つとき：かける・ひくを省略する</button>
+        <button id="writing-sounds" type="button" aria-pressed="true">筆記の効果音 ON</button>
         <div id="order" hidden>
             <h3>図解</h3>
             <label for="illus-order-select">筆算と図解を見せる順番</label>
@@ -982,7 +983,6 @@ function stopPresentation() {
     clearHissanRevealTimers();
     illustrationFrames.forEach(id => cancelAnimationFrame(id));
     illustrationFrames.clear();
-    cancelQuotientDotAnimation();
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
 }
 let illusTimingTimers = [];
@@ -2279,7 +2279,6 @@ class AdvancedDivisionEngine {
 let appState = null;
 let currentStepIdx = 0;
 let gridData = [];
-let quotientDotAnimFrame = null;
 let uiHintsEnabled = true;
 let zeroStepExpanded = false;
 
@@ -2323,13 +2322,6 @@ function toggleZeroMode() {
     zeroStepExpanded = !zeroStepExpanded;
     applyZeroModeState();
     if (old) regenerateSteps(old);
-}
-
-function cancelQuotientDotAnimation() {
-    if (quotientDotAnimFrame !== null) {
-        cancelAnimationFrame(quotientDotAnimFrame);
-        quotientDotAnimFrame = null;
-    }
 }
 
 // 学年・出し方の状態（グローバル）
@@ -4408,6 +4400,72 @@ const digitStrokes = {
 digitStrokes['✕'] = ['M27 26 L82 83','M82 26 L27 83'];
 let pencilEnabled = true;
 let writing = null;
+let writingSounds = true;
+let writingAudio;
+const activeWritingSounds = new Set();
+
+function canPlayWritingSound() {
+    return writingSounds && pencilEnabled && !motion.matches;
+}
+function unlockWritingAudio(event) {
+    if (!event.isTrusted || !canPlayWritingSound() || !window.AudioContext) return;
+    try {
+        writingAudio ??= new AudioContext();
+        if (writingAudio.state === 'suspended') writingAudio.resume().catch(()=>{});
+    } catch { /* A browser without audio may still run the animation. */ }
+}
+document.addEventListener('click',unlockWritingAudio,true);
+document.addEventListener('keydown',unlockWritingAudio,true);
+
+function playWritingSound(kind, milliseconds) {
+    const ctx = writingAudio;
+    if (!canPlayWritingSound() || ctx?.state !== 'running') return;
+    const length = kind==='point' ? .055 : milliseconds/1000;
+    const buffer = ctx.createBuffer(1,Math.ceil(ctx.sampleRate*length),ctx.sampleRate);
+    const samples = buffer.getChannelData(0);
+    let filtered = 0;
+    for (let i=0; i<samples.length; i++) {
+        const fraction = i/samples.length, seconds = i/ctx.sampleRate;
+        const noise = Math.random()*2-1;
+        filtered += (noise-filtered)*(kind==='erase' ? .07 : .22);
+        const fade = Math.min(1,fraction*18,(1-fraction)*13);
+        if (kind==='point') {
+            samples[i] = (Math.sin(seconds*2*Math.PI*480)*.38+filtered*.65)*Math.exp(-seconds*73)*fade;
+        } else {
+            const texture = kind==='erase'
+                ? Math.pow(Math.abs(Math.sin(fraction*Math.PI*4)),.75)
+                : .7+.3*Math.sin(seconds*2*Math.PI*43);
+            samples[i] = filtered*fade*texture;
+        }
+    }
+    const source = ctx.createBufferSource();
+    const volume = ctx.createGain();
+    // Leave headroom for the existing spoken explanation.
+    volume.gain.value = ttsEnabled ? .024 : .049;
+    source.buffer = buffer;
+    source.connect(volume).connect(ctx.destination);
+    activeWritingSounds.add(source);
+    source.onended = () => {
+        activeWritingSounds.delete(source);
+        source.disconnect();
+        volume.disconnect();
+    };
+    source.start();
+}
+function stopWritingSounds() {
+    for (const source of activeWritingSounds) source.stop();
+    activeWritingSounds.clear();
+}
+byId('writing-sounds').onclick = () => {
+    writingSounds = !writingSounds;
+    const button = byId('writing-sounds');
+    button.setAttribute('aria-pressed',String(writingSounds));
+    button.textContent = '筆記の効果音 '+(writingSounds ? 'ON' : 'OFF');
+    if (!writingSounds) stopWritingSounds();
+};
+document.addEventListener('visibilitychange',()=>{
+    if (document.hidden) stopWritingSounds();
+});
 function updatePencilButton() {
     const button = byId('pencil-mode');
     button.disabled = motion.matches;
@@ -4424,6 +4482,7 @@ updatePencilButton();
 
 // The grid already contains the final answer. Only mask the marks being drawn.
 function finishWriting(showFollowing = true) {
+    stopWritingSounds();
     if (!writing) return;
     const session = writing;
     writing = null;
@@ -4515,19 +4574,62 @@ function writeWithPencil(step) {
         }
         rule(gridData[1].flatMap((v,c)=>v.borderTop?[{r:1,c}]:[]),true);
     } else if (phase==='trial-fix') {
-        // Show what was too large before erasing the trial quotient and product.
-        const previous = el('g',{});
-        overlay.append(previous);
+        // Recreate only the marks removed by this step from the previous board.
+        // The eraser and the mask follow the same path.
+        const defs = el('defs');
+        overlay.append(defs);
+        const rows = new Map();
         for (const w of writes) {
-            const char = old[w.r][w.c].char;
-            if (!char) continue;
-            const pos = point(cell(w.r,w.c));
-            previous.append(el('text',{x:pos.x,y:pos.y,'text-anchor':'middle','dominant-baseline':'central',
-                'font-size':pos.size*.58,fill:'#475569'},char));
-            tap(pos,'trial-'+w.r+'-'+w.c);
+            const before = old[w.r][w.c], after = gridData[w.r][w.c];
+            if ((!before.char || after.char) && (!before.borderBottom || after.borderBottom)) continue;
+            if (!rows.has(w.r)) rows.set(w.r,[]);
+            rows.get(w.r).push(w);
         }
-        const pos = point(cell(0,writes[0].c));
-        line(pos.x-13,pos.y-14,pos.x+13,pos.y+14,'cancel','#c2410c');
+        for (const [row,cells] of rows) {
+            const id = 'trial-erase-'+row;
+            const mask = el('mask', {id, maskUnits:'userSpaceOnUse',
+                x:0, y:0, width:origin.width, height:origin.height});
+            mask.append(el('rect', {width:origin.width, height:origin.height, fill:'white'}));
+            defs.append(mask);
+            const marks = el('g',{mask:'url(#'+id+')'});
+            overlay.append(marks);
+            const edges = [];
+            const guide = point(cell(row,cells[0].c));
+            let hasRule = false;
+            for (const w of cells) {
+                const node = cell(row,w.c);
+                const before = old[row][w.c], after = gridData[row][w.c];
+                const {x,y,size} = point(node);
+                const font = getComputedStyle(node.querySelector('.main-num'));
+                if (before.char && !after.char) {
+                    marks.append(el('text',{x,y,'text-anchor':'middle','dominant-baseline':'central',
+                        'font-family':font.fontFamily,'font-size':font.fontSize,'font-weight':font.fontWeight,
+                        fill:'#475569','data-erased-cell':row+'-'+w.c},before.char));
+                    edges.push(x-size*.22,x+size*.22);
+                }
+                if (before.borderBottom && !after.borderBottom) {
+                    const b = node.getBoundingClientRect();
+                    const left = b.left-origin.left, right = b.right-origin.left;
+                    const lineY = b.bottom-origin.top-1.5;
+                    marks.append(el('line',{x1:left,y1:lineY,x2:right,y2:lineY,stroke:'#193750',
+                        'stroke-width':3,'data-erased-rule':'true'}));
+                    edges.push(left,right);
+                    hasRule = true;
+                }
+            }
+            const left = Math.min(...edges), right = Math.max(...edges);
+            const lanes = hasRule ? [-.20,-.05,.11,.34] : [-.20,-.08,.06,.20];
+            // Four alternating strokes. The last one also reaches the product rule.
+            const path = lanes.map((lane,i)=>{
+                const y = guide.y+lane*guide.size;
+                return (i ? 'L' : 'M')+(i%2 ? right : left)+' '+y+
+                    ' L'+(i%2 ? left : right)+' '+y;
+            }).join(' ');
+            stroke(path,'#000',guide.size*.45,'erase-row-'+row,680);
+            const action = actions.at(-1);
+            action.erase = true;
+            mask.append(action.path);
+        }
     } else if (phase==='complete') {
         const result = gridData[0].flatMap((v,c)=>(v.char && !v.isGuide || v.topChar) ? [c]:[]);
         for (const c of (result.length>8 ? [result[0],result.at(-1)] : result)) touch(0,c);
@@ -4557,14 +4659,14 @@ function writeWithPencil(step) {
     rule(writes.filter(w=>w.borderBottom && !old?.[w.r][w.c].borderBottom),false);
     if (drop && !ordered.length && step.maskFromCol != null) touch(1,step.maskFromCol-1);
     if (['init','move-dots','remainder-dot','quotient-dot'].includes(phase)) {
-        const dots = [...hints.querySelectorAll(':scope > circle')];
+        const dots = [...hints.querySelectorAll('[data-ink-dot]')];
         if (phase.endsWith('-dot')) {
             const col = phase==='quotient-dot' ? step.dots.dvdCurrent : step.dots.dvdOriginal;
             const b = cell(1,col-1).getBoundingClientRect();
             tap({x:b.right-origin.left,y:b.bottom-origin.top-7},'dot-source');
         }
         const crosses = [...hints.querySelectorAll(':scope > line')];
-        for (const [i,dot] of (phase.endsWith('-dot') ? dots.slice(-1) : dots).entries()) {
+        for (const [i,dot] of dots.entries()) {
             if (phase==='move-dots') {
                 for (const cross of crosses.slice(i*2,i*2+2)) {
                     mask(cross);
@@ -4574,14 +4676,17 @@ function writeWithPencil(step) {
             }
             const x = +dot.getAttribute('cx'), y = +dot.getAttribute('cy');
             mask(dot);
-            line(x,y,x+.1,y,'point',dot.getAttribute('fill'),9);
+            actions.push({x,y,label:'point-'+dot.dataset.inkDot,dot,duration:115});
         }
     }
     if (!actions.length) { finishWriting(); return; }
     const pen = el('g', {id:'pencil-tip'});
     pen.innerHTML = '<g transform="rotate(34)"><path d="M0 0L-6 -15V-58Q-6 -62 -2 -62H2Q6 -62 6 -58V-15Z" fill="#ffcc4b" stroke="#493921" stroke-width="1.4"/><path d="M-5 -15L0 0L5 -15Z" fill="#ffe2b4"/><path d="M-2 -6L0 0L2 -6Z" fill="#1e293b"/><path d="M3 -16V-51" stroke="#dc8123" stroke-width="3"/><path d="M-5 -52H5" stroke="#577283" stroke-width="6"/><path d="M-5 -58H5" stroke="#ee8075" stroke-width="5"/></g>';
     const ring = el('circle',{fill:'none',stroke:'#b45309','stroke-width':2});
-    overlay.append(ring,pen);
+    const eraser = el('g', {id:'eraser-tip'});
+    eraser.innerHTML = '<path d="M-15 1V-7L-10-16H16L20-10V-2L15 4H-11Z" fill="#fdf9f0" stroke="#475569" stroke-width="1.3" stroke-linejoin="round"/><path d="M-11 3V-6L-6-14H9L5-6V3Z" fill="#43898c"/><path d="M-8-4H3" stroke="#e0f2ee" stroke-width="1.5" stroke-linecap="round"/><path d="M-13 1H15" stroke="#ae9d8c" stroke-width="1" opacity=".55"/>';
+    if (phase==='trial-fix') overlay.append(eraser);
+    else overlay.append(ring,pen);
     let from = {...actions[0], y:actions[0].y-16};
     let index = 0, start = performance.now();
     function tick(now) {
@@ -4592,7 +4697,18 @@ function writeWithPencil(step) {
         const f = Math.max(0, Math.min(1,(now-start-travel)/a.duration));
         let x = from.x+(a.x-from.x)*t, y = from.y+(a.y-from.y)*t;
         ring.style.display = 'none';
-        if (a.path && t===1) {
+        if (t===1 && !a.sounded && (a.path || a.dot)) {
+            a.sounded = true;
+            playWritingSound(a.dot ? 'point' : a.erase ? 'erase' : 'write',a.duration);
+        }
+        if (a.dot && t===1) {
+            a.dot.classList.remove('ink-hidden');
+            ring.style.display = '';
+            ring.setAttribute('cx',x);
+            ring.setAttribute('cy',y);
+            ring.setAttribute('r',4+f*6);
+            ring.style.opacity = String(.6*(1-f));
+        } else if (a.path && t===1) {
             a.path.style.visibility = 'visible';
             a.path.style.strokeDashoffset = String(a.length*(1-f));
             ({x,y} = a.position(f));
@@ -4614,8 +4730,9 @@ function writeWithPencil(step) {
             if (top < bounds.top+12 || top > bounds.bottom-10)
                 sheet.scrollTop += top - bounds.top - bounds.height*.5;
         }
-        pen.dataset.action = a.label;
-        pen.setAttribute('transform','translate('+x+' '+y+')');
+        const tool = a.erase ? eraser : pen;
+        tool.dataset.action = a.label;
+        tool.setAttribute('transform','translate('+x+' '+y+')');
         if (f===1) {
             from = {x,y};
             start = now;
@@ -4629,7 +4746,6 @@ function writeWithPencil(step) {
 
 function drawPaper(step) {
     finishWriting();
-    cancelQuotientDotAnimation();
     clearSvg();
     document.getElementById('fusen').style.display = 'none';
     gridData = gridAt(appState, currentStepIdx);
@@ -4812,14 +4928,14 @@ function drawDecimalDots(step) {
         };
     }
 
-    function drawDot(pt, fill, opacity = 1) {
+    function drawDot(pt, fill, inkRole = null) {
         const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
         c.setAttribute("cx", pt.x); c.setAttribute("cy", pt.y); c.setAttribute("r", "4.5");
-        c.setAttribute("fill", fill); c.setAttribute("opacity", opacity);
+        c.setAttribute("fill", fill);         if (inkRole) c.dataset.inkDot = inkRole;
         svg.appendChild(c);
     }
 
-    function drawMovedDot(ptFrom, ptTo, color) {
+    function drawMovedDot(ptFrom, ptTo, color, role) {
         // 元の位置: 薄く打ち消し線
         const cross = document.createElementNS("http://www.w3.org/2000/svg", "line");
         cross.setAttribute("x1", ptFrom.x - 6); cross.setAttribute("y1", ptFrom.y - 6);
@@ -4831,7 +4947,7 @@ function drawDecimalDots(step) {
         cross2.setAttribute("stroke", "#94a3b8"); cross2.setAttribute("stroke-width", "2"); svg.appendChild(cross2);
 
         // 移動先 → 現在の点
-        drawDot(ptTo, color);
+        drawDot(ptTo, color, step.phase==='move-dots' ? role : null);
 
         // 矢印（元→先）
         if (Math.abs(ptTo.x - ptFrom.x) > 4) {
@@ -4857,53 +4973,10 @@ function drawDecimalDots(step) {
         svg.appendChild(arrow);
     }
 
-    function animateDotMovement(ptFrom, ptTo, arrowColor, dotColor, directionLabel) {
-        drawVerticalArrow(ptFrom, ptTo, arrowColor);
-        if (motion.matches || pencilEnabled) { drawDot(ptTo, dotColor); return; }
-        const finalDot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-        finalDot.setAttribute("cx", ptTo.x);
-        finalDot.setAttribute("cy", ptTo.y);
-        finalDot.setAttribute("r", "4.5");
-        finalDot.setAttribute("fill", dotColor);
-        finalDot.setAttribute("opacity", "0");
-        svg.appendChild(finalDot);
-
-        const motionDot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-        motionDot.setAttribute("cx", ptFrom.x);
-        motionDot.setAttribute("cy", ptFrom.y);
-        motionDot.setAttribute("r", "5");
-        motionDot.setAttribute("fill", arrowColor);
-        motionDot.setAttribute("opacity", "0.95");
-        svg.appendChild(motionDot);
-
-        const duration = 850;
-        const startTime = performance.now();
-
-        function step(now) {
-            const t = Math.min(1, (now - startTime) / duration);
-            const eased = 1 - Math.pow(1 - t, 3);
-            const x = ptFrom.x + (ptTo.x - ptFrom.x) * eased;
-            const y = ptFrom.y + (ptTo.y - ptFrom.y) * eased;
-            motionDot.setAttribute("cx", x);
-            motionDot.setAttribute("cy", y);
-
-            if (t < 1) {
-                quotientDotAnimFrame = requestAnimationFrame(step);
-            } else {
-                finalDot.setAttribute("opacity", "1");
-                if (motionDot.parentNode) motionDot.parentNode.removeChild(motionDot);
-                quotientDotAnimFrame = null;
-            }
-        }
-
-        cancelQuotientDotAnimation();
-        quotientDotAnimFrame = requestAnimationFrame(step);
-    }
-
     const dots = step.dots;
     const isMoved = dots.isMoved;
-    const quotientDotAnim = (step.phase === "quotient-dot");
-    const remainderDotAnim = (step.phase === "remainder-dot");
+    const quotientDotAnim = step.phase === "quotient-dot";
+    const remainderDotAnim = step.phase === "remainder-dot";
 
     // 商は「移動した後の小数点」から、あまりは「動かす前の小数点」から動かす
     const quotientSourceCol = dots.dvdCurrent;
@@ -4914,10 +4987,10 @@ function drawDecimalDots(step) {
         if (isMoved && dots.divCurrent !== null && dots.divCurrent !== dots.divOriginal) {
             const ptFrom = getBoundary(1, dots.divOriginal);
             const ptTo   = getBoundary(1, dots.divCurrent);
-            if (ptFrom && ptTo) drawMovedDot(ptFrom, ptTo, "#f97316");
+            if (ptFrom && ptTo) drawMovedDot(ptFrom, ptTo, "#f97316", "divisor");
         } else {
             const pt = getBoundary(1, dots.divOriginal);
-            if (pt) drawDot(pt, "#334155");
+            if (pt) drawDot(pt, "#334155", step.phase==="init" ? "divisor" : null);
         }
     }
 
@@ -4927,10 +5000,10 @@ function drawDecimalDots(step) {
         if (isMoved && dots.dvdCurrent !== null && dots.dvdCurrent !== dots.dvdOriginal) {
             const ptTo = getBoundary(1, dots.dvdCurrent);
             if (ptOrig && ptTo) {
-                drawMovedDot(ptOrig, ptTo, "#f97316");
+                drawMovedDot(ptOrig, ptTo, "#f97316", "dividend");
             }
         } else {
-            if (ptOrig) drawDot(ptOrig, "#334155");
+            if (ptOrig) drawDot(ptOrig, "#334155", step.phase==="init" ? "dividend" : null);
         }
     }
 
@@ -4939,11 +5012,8 @@ function drawDecimalDots(step) {
         const ptQuot = getBoundary(0, dots.quotient);
         if (ptQuot) {
             const ptSource = quotientSourceCol !== null ? getBoundary(1, quotientSourceCol) : null;
-            if (quotientDotAnim && ptSource) {
-                animateDotMovement(ptSource, ptQuot, "#0284c7", "#ef4444", "up");
-            } else {
-                drawDot(ptQuot, "#ef4444");
-            }
+            if (quotientDotAnim && ptSource) drawVerticalArrow(ptSource,ptQuot);
+            drawDot(ptQuot,"#ef4444",quotientDotAnim ? "quotient" : null);
         }
     }
 
@@ -4952,11 +5022,8 @@ function drawDecimalDots(step) {
         const ptRem = getBoundary(dots.remainderRow, dots.remainder);
         if (ptRem) {
             const ptSource = remainderSourceCol !== null ? getBoundary(1, remainderSourceCol) : null;
-            if (remainderDotAnim && ptSource) {
-                animateDotMovement(ptSource, ptRem, "#0284c7", "#ef4444", "down");
-            } else {
-                drawDot(ptRem, "#ef4444");
-            }
+            if (remainderDotAnim && ptSource) drawVerticalArrow(ptSource,ptRem);
+            drawDot(ptRem,"#ef4444",remainderDotAnim ? "remainder" : null);
         }
     }
 }
