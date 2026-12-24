@@ -185,13 +185,13 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
   "prompt": "このごろ できるようになったことを かきましょう。\nつぎの 書き出しに つづけて、2文で 書くこと。",
   "material": null,
   "inputMode": "slots",
-  "slotTemplate": "{{0}}が できるようになりました。{{1}}と おもいました。",
+  "slotTemplate": "{{0}} できるようになりました。{{1}}と おもいました。",
   "slotLabels": [
    "できるようになったこと",
    "おもったこと"
   ],
   "slotPlaceholders": [
-   "さかあがりが できること",
+   "さかあがりが",
    "あきらめないで れんしゅうして よかった"
   ],
   "paragraphLabels": null,
@@ -243,14 +243,14 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
   "prompt": "おうちの 人や ともだちに「ありがとう」を つたえましょう。\nつぎの 書き出しに つづけて、2文で 書くこと。",
   "material": null,
   "inputMode": "slots",
-  "slotTemplate": "{{0}}さん、ありがとう。{{1}}してくれたからです。",
+  "slotTemplate": "{{0}}さん、ありがとう。{{1}}くれたからです。",
   "slotLabels": [
    "つたえる あいて",
    "うれしかったこと"
   ],
   "slotPlaceholders": [
    "ゆい",
-   "わすれものを かしてくれて "
+   "わすれものを かして "
   ],
   "paragraphLabels": null,
   "targetRange": {
@@ -281,7 +281,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
   "selfChecklist": [
    "だれに つたえるかが わかる（〜さん、）",
    "2つの 文で かけた",
-   "「〜してくれたからです。」で おわった"
+   "「〜てくれたからです。」で おわった"
   ],
   "hints": {
    "starter": "れい：けんた ／ おとした けしごむを ひろって ",
