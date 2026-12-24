@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>書く条件トレ</title>
+<style>
+:root{
+--bg:#F7F6F2; --surface:#FFFFFF; --surface-sub:#F0EFEA;
+--text:#22252A; --text-muted:#57606A; --border:#D8D5CD;
+--accent:#1D6F72; --accent-hover:#165759; --accent-soft:#E6F2F2;
+--ok:#1F6E43; --ok-soft:#E7F4EC; --warn:#9A5B13; --warn-soft:#FDF2E3;
+--fs:16px; --radius:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+font-family:"BIZ UDPGothic","UD Digi Kyokasho N-R","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+background:var(--bg); color:var(--text); font-size:var(--fs); line-height:1.65;
+height:100dvh; display:flex; flex-direction:column; overflow:hidden;
+}
+body.large{--fs:18px}
+button{font:inherit; cursor:pointer; min-height:44px; min-width:44px; border-radius:12px;
+border:2px solid var(--border); background:var(--surface); color:var(--text); padding:8px 16px;}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
+button.primary{background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; min-height:52px; padding:10px 28px; font-size:1.05em}
+button.primary:hover{background:var(--accent-hover)}
+button.soft{background:var(--accent-soft); border-color:var(--accent); color:var(--accent-hover); font-weight:700}
+button.danger{color:#9B2C2C; border-color:#D8A7A7}
+button:disabled{opacity:.45; cursor:default}
+/* header */
+header{height:52px; flex:0 0 52px; display:flex; align-items:center; gap:12px; padding:0 14px;
+background:var(--surface); border-bottom:2px solid var(--border); z-index:5}
+header .title{font-weight:800; font-size:1.15em; white-space:nowrap}
+header .spacer{flex:1}
+header .crumb{color:var(--text-muted); font-size:.9em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+#saveBanner{display:none; background:var(--warn-soft); color:var(--warn); border-bottom:2px solid var(--warn);
+padding:8px 14px; font-weight:700; align-items:center; gap:12px}
+#saveBanner.show{display:flex}
+#saveBanner button{min-height:36px; padding:2px 12px}
+main{flex:1; min-height:0; display:flex; flex-direction:column}
+.scroll{flex:1; min-height:0; overflow-y:auto; padding:18px; width:100%; max-width:1280px; margin:0 auto}
+h1{font-size:1.5em; margin:0 0 6px} h2{font-size:1.15em; margin:18px 0 8px} h3{font-size:1em; margin:14px 0 6px}
+.muted{color:var(--text-muted)}.small{font-size:.85em}
+/* S1 */
+.continueBanner{background:var(--accent-soft); border:2px solid var(--accent); border-radius:var(--radius);
+padding:12px 16px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:16px}
+.tabs{display:flex; gap:8px; flex-wrap:wrap; margin:12px 0 16px}
+.tabs button{font-weight:700; padding:8px 18px}
+.tabs button[aria-selected="true"]{background:var(--accent); color:#fff; border-color:var(--accent)}
+.cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:14px}
+.card{background:var(--surface); border:2px solid var(--border); border-radius:var(--radius); padding:16px;
+display:flex; flex-direction:column; gap:8px}
+.card .num{color:var(--text-muted); font-size:.85em; font-weight:700}
+.card .ctitle{font-weight:800; font-size:1.1em; line-height:1.4}
+.badge{display:inline-block; border-radius:999px; padding:2px 12px; font-size:.85em; font-weight:700; border:2px solid var(--border); background:var(--surface-sub)}
+.badge.done{background:var(--ok-soft); border-color:var(--ok); color:var(--ok)}
+.badge.draft{background:var(--warn-soft); border-color:var(--warn); color:var(--warn)}
+.card .grow{flex:1}
+/* S2 two pane */
+.panes{flex:1; min-height:0; display:flex}
+.paneL{width:42%; overflow-y:auto; padding:18px; border-right:2px solid var(--border); background:var(--surface)}
+.paneR{width:58%; overflow-y:auto; padding:18px; display:flex; flex-direction:column; gap:12px}
+.prompt{white-space:pre-wrap; font-size:1.05em}
+.material{background:var(--surface-sub); border:2px solid var(--border); border-radius:var(--radius);
+padding:12px 16px; white-space:pre-wrap; margin-top:12px}
+.condList{margin:8px 0; padding-left:1.4em}
+.rule{border-radius:10px; padding:8px 12px; margin:6px 0; border:2px solid var(--border); background:var(--surface)}
+.rule.ok{background:var(--ok-soft); border-color:var(--ok)}
+.rule.check{background:var(--warn-soft); border-color:var(--warn)}
+.rule .mark{font-weight:800; margin-right:8px}
+.rule.ok .mark{color:var(--ok)}.rule.check .mark{color:var(--warn)}
+.rule .detail{display:block; font-size:.85em; color:var(--text-muted)}
+.hintBox{background:#FFF8E6; border:2px dashed var(--warn); border-radius:var(--radius); padding:12px 16px; margin-top:12px}
+.hintBox .peek{background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:8px 12px; white-space:pre-wrap}
+label.flabel{font-weight:800; display:block; margin-bottom:4px}
+textarea,input[type=text]{width:100%; font:inherit; line-height:1.8; padding:12px 14px;
+border:2px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); resize:vertical}
+textarea.big{flex:1; min-height:220px}
+textarea.para{min-height:150px}
+body.step12 textarea,body.step12 input[type=text]{font-size:19px}
+body.step12.large textarea,body.step12.large input[type=text]{font-size:21px}
+.slotPreview{background:var(--accent-soft); border:2px solid var(--accent); border-radius:var(--radius);
+padding:14px 16px; white-space:pre-wrap; font-size:1.1em; line-height:1.9}
+.measure{display:flex; gap:10px; flex-wrap:wrap; align-items:stretch}
+.measure .m{background:var(--surface); border:2px solid var(--border); border-radius:12px; padding:6px 14px; text-align:center; min-width:96px}
+.measure .m b{font-size:1.35em; display:block; line-height:1.25}
+.measure .m.hit{border-color:var(--ok); background:var(--ok-soft)}
+.toolbar{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+.mainRow{display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:auto; padding-top:6px}
+/* S4 S5 */
+.ownText{background:var(--surface); border:2px solid var(--border); border-radius:var(--radius);
+padding:16px 18px; white-space:pre-wrap; font-size:1.1em; line-height:1.95; min-height:90px}
+.compare{display:grid; grid-template-columns:1fr 1fr; gap:16px}
+.compare .col h2{margin-top:0}
+.modelText{background:var(--accent-soft); border:2px solid var(--accent); border-radius:var(--radius);
+padding:16px 18px; white-space:pre-wrap; font-size:1.1em; line-height:1.95; min-height:90px}
+.checkItem{display:flex; gap:12px; align-items:flex-start; width:100%; text-align:left; margin:6px 0; padding:12px 14px}
+.checkItem .box{font-size:1.3em; line-height:1.2; flex:0 0 auto}
+.checkItem[aria-checked="true"]{background:var(--ok-soft); border-color:var(--ok)}
+.rateRow{display:flex; gap:10px; flex-wrap:wrap}
+.rateRow button{font-size:1.05em; font-weight:700; padding:10px 22px; min-height:52px}
+.rateRow button[aria-pressed="true"]{background:var(--accent); color:#fff; border-color:var(--accent)}
+.note{background:var(--warn-soft); border:2px solid var(--warn); color:var(--warn); border-radius:12px; padding:10px 14px; font-weight:700}
+/* S6 */
+table{border-collapse:collapse; width:100%; background:var(--surface)}
+th,td{border:1px solid var(--border); padding:10px 12px; text-align:left}
+th{background:var(--surface-sub)}
+.recRow{display:flex; gap:12px; align-items:center; flex-wrap:wrap; background:var(--surface);
+border:2px solid var(--border); border-radius:var(--radius); padding:12px 16px; margin:8px 0}
+.recRow .grow{flex:1; min-width:200px}
+.recRow .snippet{color:var(--text-muted); font-size:.9em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:520px}
+/* drawer / modal / toast */
+#drawerWrap,#modalWrap{display:none; position:fixed; inset:0; z-index:20}
+#drawerWrap.show,#modalWrap.show{display:block}
+.scrim{position:absolute; inset:0; background:rgba(30,32,36,.45)}
+.drawer{position:absolute; top:0; right:0; bottom:0; width:min(380px,92vw); background:var(--surface);
+padding:18px; overflow-y:auto; box-shadow:-4px 0 18px rgba(0,0,0,.2)}
+.drawer .row{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid var(--border)}
+.drawer select{font:inherit; min-height:44px; border-radius:10px; border:2px solid var(--border); padding:6px 10px; background:var(--surface); color:var(--text)}
+.drawer input[type=range]{width:150px; min-height:44px}
+.switch{min-width:76px; font-weight:800}
+.switch[aria-pressed="true"]{background:var(--accent); color:#fff; border-color:var(--accent)}
+.modal{position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(460px,92vw);
+background:var(--surface); border-radius:16px; padding:22px; box-shadow:0 10px 34px rgba(0,0,0,.3)}
+.modal .btns{display:flex; gap:10px; justify-content:flex-end; margin-top:18px; flex-wrap:wrap}
+#toast{position:fixed; left:50%; bottom:26px; transform:translateX(-50%); z-index:30;
+background:var(--text); color:#fff; border-radius:999px; padding:10px 24px; font-weight:700; display:none}
+#toast.show{display:block}
+#printArea{display:none}
+/* narrow: vertical single column (writing app: keep real font size & IME usable) */
+@media (max-width:899px){
+body{overflow:auto; height:auto; min-height:100dvh}
+main{display:block}
+.panes{display:block}
+.paneL,.paneR{width:100%; overflow:visible; border-right:none}
+.paneL{border-bottom:2px solid var(--border)}
+textarea.big{min-height:200px}
+.compare{grid-template-columns:1fr}
+header .crumb{display:none}
+.scroll{overflow:visible}
+}
+@media (max-width:600px){ header .title{display:none} }
+@media print{
+body{height:auto; overflow:visible; background:#fff}
+header,#saveBanner,main,#drawerWrap,#modalWrap,#toast{display:none!important}
+#printArea{display:block; color:#000; font-size:12pt; line-height:1.9; padding:10mm}
+#printArea h1{font-size:16pt} #printArea h2{font-size:13pt; margin-top:14pt}
+#printArea .ptext{white-space:pre-wrap; border:1px solid #888; padding:10pt; border-radius:4pt}
+#printArea .sheet{page-break-after:always}
+#printArea .sheet:last-child{page-break-after:auto}
+}
+</style>
+</head>
+<body>
+<header>
+<button id="backBtn" style="display:none">← もどる</button>
+<span class="title">書く条件トレ</span>
+<span class="crumb" id="crumb"></span>
+<span class="spacer"></span>
+<button id="recordsBtn">きろく</button>
+<button id="settingsBtn" aria-label="せってい">⚙ せってい</button>
+</header>
+<div id="saveBanner" role="alert">
+<span>この端末では保存できません（コピーや印刷を使ってください）</span>
+<button id="saveBannerClose">とじる</button>
+</div>
+<main id="app"></main>
+
+<div id="drawerWrap" aria-hidden="true">
+<div class="scrim" id="drawerScrim"></div>
+<aside class="drawer" role="dialog" aria-label="せってい">
+<div style="display:flex;align-items:center;gap:10px">
+<h1 style="flex:1">せってい・先生用</h1>
+<button id="drawerClose" aria-label="とじる">×</button>
+</div>
+<div id="settingsBody"></div>
+</aside>
+</div>
+<div id="modalWrap" aria-hidden="true">
+<div class="scrim"></div>
+<div class="modal" role="alertdialog" aria-modal="true">
+<div id="modalText" style="white-space:pre-wrap"></div>
+<div class="btns">
+<button id="modalCancel">やめる</button>
+<button id="modalOk" class="danger">すすむ</button>
+</div>
+</div>
+</div>
+<div id="toast" role="status"></div>
+<div id="printArea"></div>
+
+<script src="problems/step1.js"></script>
+<script src="problems/step2.js"></script>
+<script src="problems/step3.js"></script>
+<script src="problems/step4.js"></script>
+<script src="problems/step5.js"></script>
+<script src="problems/step6.js"></script>
+<script>
+"use strict";
+const QUESTIONS = window.KAKU_QUESTIONS || [];
+const COMMON_CHECKS = [
+"文のおわりに「。」がある",
+"まちがえた字や ぬけた字がない",
+null /* 段落頭：問題により文言切替 */
+];
+const LS_KEY = "kaku_joken_tore_v1";
+const $ = (s, el) => (el||document).querySelector(s);
+const esc = s => String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ---------- state / storage ---------- */
+let saveFailed = false;
+function defaultState(){
+return { version:1,
+settings:{ fontSize:"normal", liveAutoCheck:true, allowPeekModel:true, autoRead:false, readRate:0.95, sfxEnabled:true},
+lastQuestionId:null, records:{}};
+}
+let state = defaultState();
+function loadState(){
+try{
+const raw = localStorage.getItem(LS_KEY);
+if(raw){ const p = JSON.parse(raw);
+if(p && p.version===1){ state = Object.assign(defaultState(), p);
+state.settings = Object.assign(defaultState().settings, p.settings||{});
+state.records = p.records||{};}}
+}catch(e){ showSaveBanner();}
+}
+function saveState(){
+try{ localStorage.setItem(LS_KEY, JSON.stringify(state));}
+catch(e){ showSaveBanner();}
+}
+function showSaveBanner(){ if(!saveFailed){ saveFailed=true; $("#saveBanner").classList.add("show");}}
+$("#saveBannerClose").addEventListener("click", ()=> $("#saveBanner").classList.remove("show"));
+
+function getRecord(q){
+let r = state.records[q.id];
+if(!r){ r = { status:"empty", mode:q.inputMode, slots:["",""], paragraphs:["",""],
+singleText:"", combinedText:"", selfChecks:{}, rating:null, updatedAt:null};
+state.records[q.id]=r;}
+if(!Array.isArray(r.slots)) r.slots=["",""];
+if(!Array.isArray(r.paragraphs)) r.paragraphs=["",""];
+if(!r.selfChecks) r.selfChecks={};
+return r;
+}
+function hasInput(q,r){
+if(q.inputMode==="slots") return r.slots.some(s=>s.trim().length>0);
+if(q.inputMode==="single") return r.singleText.trim().length>0;
+return r.paragraphs.some(s=>s.trim().length>0);
+}
+
+/* ---------- counting (single source of truth) ---------- */
+function combinedOf(q,r){
+if(q.inputMode==="slots"){
+if(!r.slots.some(s=>s.trim().length>0)) return "";
+let t=q.slotTemplate||"";
+r.slots.forEach((s,i)=>{ t=t.split("{{"+i+"}}").join(s);});
+return "　"+t.replace(/^　+/,"");
+}
+if(q.inputMode==="single"){
+const ps=r.singleText.split(/\r?\n/).filter(p=>p.trim().length>0);
+return ps.map(p=>"　"+p.replace(/^　+/,"")).join("\n");
+}
+const ps=r.paragraphs.filter(p=>p.trim().length>0);
+return ps.map(p=>"　"+p.trim().replace(/^　+/,"")).join("\n");
+}
+function measureText(q,r){
+const combinedText = combinedOf(q,r);
+const paras = combinedText? combinedText.split("\n").filter(p=>p.trim().length>0): [];
+let charCount=0, lineCount=0;
+paras.forEach(p=>{
+const body=p.replace(/^　+/,"").replace(/[\r\n]/g,"");
+const n=Array.from(body).length;
+charCount+=n;
+if(n>0) lineCount+=Math.ceil((1+n)/20);
+});
+const sentenceCount=(combinedText.match(/。/g)||[]).length;
+let paragraphCount;
+if(q.inputMode==="slots") paragraphCount = r.slots.some(s=>s.trim().length>0)?1:0;
+else if(q.inputMode==="single") paragraphCount = r.singleText.split(/\r?\n/).filter(p=>p.trim().length>0).length;
+else paragraphCount = r.paragraphs.filter(p=>p.trim().length>0).length;
+return { combinedText, charCount, lineCount, sentenceCount, paragraphCount};
+}
+
+/* ---------- auto rules ---------- */
+function evalRule(rule,q,r,m){
+const body=m.combinedText;
+const res=(st,detail)=>({status:st,detail:detail||""});
+switch(rule.type){
+case "slots_filled": {
+const n=r.slots.filter(s=>s.trim().length>0).length;
+return res(n===r.slots.length?"ok":"todo", n+" / "+r.slots.length+" こ 入った");
+}
+case "sentence_eq": return res(m.sentenceCount===rule.value?"ok":"todo","今 "+m.sentenceCount+" 文");
+case "sentence_range": return res(m.sentenceCount>=rule.min&&m.sentenceCount<=rule.max?"ok":"todo","今 "+m.sentenceCount+" 文");
+case "paragraph_eq": return res(m.paragraphCount===rule.value?"ok":"todo","今 "+m.paragraphCount+" 段落");
+case "char_range": return res(m.charCount>=rule.min&&m.charCount<=rule.max?"ok":"todo","今 "+m.charCount+" 字（"+rule.min+"〜"+rule.max+"字）");
+case "line_range": return res(m.lineCount>=rule.min&&m.lineCount<=rule.max?"ok":"todo","今 "+m.lineCount+" 行（"+rule.min+"〜"+rule.max+"行）");
+case "include_all": {
+const miss=rule.words.filter(w=>!body.includes(w));
+return res(miss.length===0?"ok":"todo", miss.length?("たりない："+miss.map(w=>"「"+w+"」").join(" ")):"");
+}
+case "include_any": {
+const hit=rule.words.some(w=>body.includes(w));
+return res(hit?"ok":"todo", hit?"":("どれか1つ入れてね："+rule.words.map(w=>"「"+w+"」").join(" ")));
+}
+case "include_group_count": {
+const got=rule.groups.filter(g=>g.some(w=>body.includes(w))).length;
+return res(got>=rule.minGroups?"ok":"todo", got+" / "+rule.minGroups+" こ 入った");
+}
+case "last_sentence_match": {
+const parts=body.split("。").filter(s=>s.trim().length>0);
+const last=parts.length?parts[parts.length-1].trim()+"。":"";
+let ok=false; try{ ok=new RegExp(rule.pattern).test(last);}catch(e){}
+return res(ok?"ok":"todo", last?("さいごの文："+last):"");
+}
+case "desu_masu_check": {
+const parts=body.split("。").filter(s=>s.trim().length>0).map(s=>s.trim());
+if(parts.length===0) return res("todo","文を書いてみよう");
+const polite=/(です|ます|ました|ません|でした|ましょう|ください|ね|よ)$/;
+const plain=/(だ|である|だった)$/;
+if(parts.some(s=>plain.test(s))) return res("check","「だ。」などの文があるかも。見直してね");
+if(parts.every(s=>polite.test(s))) return res("ok","");
+return res("check","文のおわりを たしかめてね");
+}
+default: return res("check","");
+}
+}
+function rulesHtml(q,r){
+const m=measureText(q,r);
+return q.autoRules.map(rule=>{
+const e=evalRule(rule,q,r,m);
+const mark=e.status==="ok"?"○ できた":(e.status==="check"?"△ かくにん":"・ まだ");
+return '<div class="rule '+e.status+'"><span class="mark">'+mark+'</span>'+esc(rule.label)+
+(e.detail?'<span class="detail">'+esc(e.detail)+'</span>':"")+"</div>";
+}).join("");
+}
+
+/* ---------- speech ---------- */
+let speakToken=0, jaVoice=null, warmedUp=false;
+function pickVoice(){
+try{
+const vs=speechSynthesis.getVoices()||[];
+jaVoice = vs.find(v=>v.lang&&v.lang.startsWith("ja")&&v.localService)
+|| vs.find(v=>v.lang&&v.lang.startsWith("ja")) || null;
+}catch(e){}
+}
+if("speechSynthesis" in window){ pickVoice(); speechSynthesis.addEventListener("voiceschanged",pickVoice);}
+function cleanForSpeech(t){
+return String(t||"").replace(/<rt>.*?<\/rt>/g,"").replace(/<[^>]+>/g,"")
+.replace(/[□●○△☑①②③④⑤＿]/g," ").replace(/\s+/g," ").trim();
+}
+function speak(text){
+if(!("speechSynthesis" in window)){ toast("この端末では読み上げが使えません"); return;}
+if(speechSynthesis.speaking){ speakToken++; speechSynthesis.cancel(); return;}
+const t=cleanForSpeech(text); if(!t) return;
+const token=++speakToken;
+speechSynthesis.cancel();
+setTimeout(()=>{
+if(token!==speakToken) return;
+const u=new SpeechSynthesisUtterance(t);
+u.lang="ja-JP"; if(jaVoice) u.voice=jaVoice;
+u.rate=state.settings.readRate||0.95;
+speechSynthesis.speak(u);
+},20);
+}
+function warmUpSpeech(){
+if(warmedUp||!("speechSynthesis" in window)) return; warmedUp=true;
+try{ const u=new SpeechSynthesisUtterance(""); u.volume=0; speechSynthesis.speak(u);}catch(e){}
+}
+
+/* ---------- sfx ---------- */
+let audioCtx=null;
+function sfx(kind){
+if(!state.settings.sfxEnabled) return;
+try{
+if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+if(audioCtx.state==="suspended") audioCtx.resume();
+const notes = kind==="done"? [523,659,784]: [660];
+notes.forEach((f,i)=>{
+const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+o.type="sine"; o.frequency.value=f;
+const t=audioCtx.currentTime+i*0.12;
+g.gain.setValueAtTime(0.0001,t);
+g.gain.exponentialRampToValueAtTime(0.08,t+0.02);
+g.gain.exponentialRampToValueAtTime(0.0001,t+0.22);
+o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t+0.25);
+});
+}catch(e){}
+}
+
+/* ---------- toast / modal ---------- */
+let toastTimer=null;
+function toast(msg){
+const el=$("#toast"); el.textContent=msg; el.classList.add("show");
+clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove("show"),2600);
+}
+let modalCb=null;
+function confirmModal(text, okLabel, cb){
+$("#modalText").textContent=text;
+$("#modalOk").textContent=okLabel||"すすむ";
+$("#modalWrap").classList.add("show"); $("#modalWrap").setAttribute("aria-hidden","false");
+modalCb=cb; $("#modalCancel").focus();
+}
+function closeModal(){ $("#modalWrap").classList.remove("show"); $("#modalWrap").setAttribute("aria-hidden","true"); modalCb=null;}
+$("#modalCancel").addEventListener("click",closeModal);
+$("#modalOk").addEventListener("click",()=>{ const cb=modalCb; closeModal(); if(cb)cb();});
+
+async function copyText(text,label){
+try{ await navigator.clipboard.writeText(text); toast(label+"をコピーしました"); return;}catch(e){}
+try{
+const ta=document.createElement("textarea"); ta.value=text;
+ta.style.position="fixed"; ta.style.opacity="0"; document.body.appendChild(ta);
+ta.select(); document.execCommand("copy"); ta.remove();
+toast(label+"をコピーしました");
+}catch(e){ toast("コピーできませんでした");}
+}
+
+/* ---------- navigation ---------- */
+let screen="S1", curStep=1, curQ=null, hintOpen=false, peekOpen=false;
+let undoStack=[], lastUndoPush=0, prevSnapshot=null;
+function snapshot(r){ return JSON.stringify({slots:r.slots,paragraphs:r.paragraphs,singleText:r.singleText});}
+function setHeader(crumb,showBack){
+$("#crumb").textContent=crumb||"";
+$("#backBtn").style.display=showBack?"":"none";
+document.body.classList.toggle("large",state.settings.fontSize==="large");
+document.body.classList.toggle("step12",!!curQ&&curQ.step<=2&&(screen==="S2"||screen==="S4"));
+}
+$("#backBtn").addEventListener("click",()=>{ persistCurrent(); goS1();});
+$("#recordsBtn").addEventListener("click",()=>{ persistCurrent(); goS6();});
+function persistCurrent(){
+if(curQ){ const r=getRecord(curQ); const m=measureText(curQ,r);
+r.combinedText=m.combinedText; r.updatedAt=new Date().toISOString();
+if(r.status!=="done") r.status=hasInput(curQ,r)?"draft":"empty";
+state.lastQuestionId=curQ.id;}
+saveState();
+}
+function statusBadge(q){
+const r=state.records[q.id];
+if(r&&r.status==="done") return '<span class="badge done">済 かんせい</span>';
+if(r&&hasInput(q,r)) return '<span class="badge draft">途中</span>';
+return '<span class="badge">未</span>';
+}
+const STEP_NAMES={1:"書き出し穴埋め",2:"文の数と順番",3:"1文ふくらまし",4:"ゆるい2段落",5:"メモ・資料を1つ使う",6:"相手意識・まとめ"};
+
+/* ---------- S1 ---------- */
+function goS1(){
+screen="S1"; curQ=null; setHeader("",false);
+const last=state.lastQuestionId?QUESTIONS.find(q=>q.id===state.lastQuestionId):null;
+const lastR=last?state.records[last.id]:null;
+const showContinue=last&&lastR&&hasInput(last,lastR)&&lastR.status!=="done";
+const doneCount=QUESTIONS.filter(q=>state.records[q.id]&&state.records[q.id].status==="done").length;
+$("#app").innerHTML='<div class="scroll">'+
+"<h1>どの問題を かく？</h1>"+
+'<p class="muted">条件をよく読んで、書き切って、見直して、おてほんとくらべよう。かんせい '+doneCount+" / 30問</p>"+
+(showContinue?'<div class="continueBanner"><span><b>前回のつづき</b>：'+esc(last.stepLabel)+"「"+esc(last.title)+"」</span>"+
+'<button class="primary" id="continueBtn">つづきを かく</button></div>':"")+
+'<div class="tabs" role="tablist">'+
+[1,2,3,4,5,6].map(s=>'<button role="tab" data-step="'+s+'" aria-selected="'+(s===curStep)+'">Step '+s+"<br><span class='small'>"+STEP_NAMES[s]+"</span></button>").join("")+
+"</div>"+
+'<p class="muted">'+esc(QUESTIONS.find(q=>q.step===curStep).gradeHint)+"目安</p>"+
+'<div class="cards">'+
+QUESTIONS.filter(q=>q.step===curStep).map(q=>{
+const r=state.records[q.id];
+const rating=r&&r.rating?({hanamaru:"◎ よくできた",maru:"○ できた",next:"△ つぎはもっと"})[r.rating]:"";
+return '<div class="card"><span class="num">第'+q.num+"問</span>"+
+'<span class="ctitle">'+esc(q.title)+"</span>"+
+"<span>"+statusBadge(q)+(rating?' <span class="badge">'+rating+"</span>":"")+"</span>"+
+'<span class="grow"></span><button class="primary" data-open="'+q.id+'">かく</button></div>';
+}).join("")+
+"</div></div>";
+document.querySelectorAll("[data-step]").forEach(b=>b.addEventListener("click",()=>{curStep=+b.dataset.step; goS1();}));
+document.querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>openQuestion(b.dataset.open)));
+const cb=$("#continueBtn"); if(cb) cb.addEventListener("click",()=>openQuestion(last.id));
+window.scrollTo(0,0);
+}
+
+/* ---------- S2 (+S3 hint inline) ---------- */
+function openQuestion(id){
+curQ=QUESTIONS.find(q=>q.id===id); curStep=curQ.step;
+hintOpen=false; peekOpen=false; undoStack=[]; prevSnapshot=snapshot(getRecord(curQ));
+state.lastQuestionId=id; saveState();
+goS2();
+if(state.settings.autoRead) speak(curQ.prompt+(curQ.material?"。"+curQ.material:""));
+if(window.innerWidth>900){
+const f=$("#app textarea, #app input[type=text]"); if(f) f.focus();
+}
+}
+function measureHtml(q,r){
+const m=measureText(q,r), t=q.targetRange||{};
+const hit=(v,range)=>range&&v>=range[0]&&v<=range[1]?" hit":"";
+const tgt=range=>range?('<span class="small muted">めやす '+range[0]+(range[0]===range[1]?"":"〜"+range[1])+"</span>"):"";
+return '<div class="m'+hit(m.charCount,t.chars)+'"><b id="mChars">'+m.charCount+'</b>文字 '+tgt(t.chars)+"</div>"+
+'<div class="m'+hit(m.lineCount,t.lines)+'"><b id="mLines">'+m.lineCount+'</b>行 '+tgt(t.lines)+'<span class="small muted">※20字詰めの目安</span></div>'+
+'<div class="m'+hit(m.sentenceCount,t.sentences)+'"><b id="mSents">'+m.sentenceCount+'</b>文 '+tgt(t.sentences)+"</div>"+
+'<div class="m'+hit(m.paragraphCount,t.paragraphs)+'"><b id="mParas">'+m.paragraphCount+'</b>段落 '+tgt(t.paragraphs)+"</div>";
+}
+function goS2(){
+screen="S2"; const q=curQ, r=getRecord(q);
+setHeader(q.stepLabel+"「"+q.title+"」",true);
+let inputHtml="";
+if(q.inputMode==="slots"){
+inputHtml=q.slotLabels.map((lab,i)=>
+'<div><label class="flabel" for="slot'+i+'">'+(i+1)+"つ目："+esc(lab)+"</label>"+
+'<input type="text" id="slot'+i+'" data-slot="'+i+'" value="'+esc(r.slots[i]||"")+
+'" placeholder="れい：'+esc(q.slotPlaceholders?q.slotPlaceholders[i]:"")+'"></div>').join("")+
+'<div><span class="flabel">できあがりの文</span><div class="slotPreview" id="slotPreview"></div></div>';
+}else if(q.inputMode==="single"){
+inputHtml='<div style="flex:1;display:flex;flex-direction:column"><label class="flabel" for="singleText">あなたの文</label>'+
+'<textarea class="big" id="singleText" placeholder="ここに書きましょう。さいしょは1マスあけると、原稿用紙の書き方になります。">'+esc(r.singleText)+"</textarea></div>";
+}else{
+inputHtml=q.paragraphLabels.map((lab,i)=>
+'<div><label class="flabel" for="para'+i+'">'+esc(lab)+"</label>"+
+'<textarea class="para" id="para'+i+'" data-para="'+i+'" placeholder="段落のさいしょは、自動で1マスあきます。">'+esc(r.paragraphs[i]||"")+"</textarea></div>").join("");
+}
+$("#app").innerHTML='<div class="panes">'+
+'<section class="paneL" aria-label="問題">'+
+'<span class="badge">'+esc(q.stepLabel)+'</span> <span class="muted small">'+esc(q.gradeHint)+"</span>"+
+"<h1 style='margin-top:8px'>第"+q.num+"問「"+esc(q.title)+"」</h1>"+
+'<div class="prompt">'+esc(q.prompt)+"</div>"+
+(q.material?'<div class="material">'+esc(q.material)+"</div>":"")+
+'<div class="toolbar" style="margin-top:14px"><button id="readPrompt">🔊 問題を よみあげる</button>'+
+'<button id="hintBtn" class="soft" aria-expanded="'+hintOpen+'">'+(hintOpen?"ヒントを とじる":"ヒントを みる")+"</button></div>"+
+'<div id="hintArea"></div>'+
+(state.settings.liveAutoCheck?'<h2>条件チェック（書きながら）</h2><div id="liveRules"></div>':
+'<p class="muted small">条件チェックは「見直し」画面で見られます。</p>')+
+"</section>"+
+'<section class="paneR" aria-label="かく">'+
+inputHtml+
+'<div><span class="flabel">いまの量</span><div class="measure" id="measureBox"></div></div>'+
+'<div class="toolbar">'+
+(q.inputMode==="single"?'<button id="indentBtn">1マスあけ</button>':"")+
+'<button id="undoBtn">↩ 1つもどす</button>'+
+'<button id="readOwn">🔊 自分の文を よむ</button>'+
+'<button id="clearBtn" class="danger">ぜんぶ消す</button>'+
+"</div>"+
+'<div class="mainRow"><button class="primary" id="toReview">見直しへ すすむ →</button>'+
+'<span class="muted small">書いた文は自動で保存されます。</span></div>'+
+"</section></div>";
+renderHint(); refreshLive();
+$("#readPrompt").addEventListener("click",()=>speak(q.prompt+(q.material?"。"+q.material:"")));
+$("#readOwn").addEventListener("click",()=>speak(measureText(q,getRecord(q)).combinedText||"まだ文がありません"));
+$("#hintBtn").addEventListener("click",()=>{ hintOpen=!hintOpen; if(!hintOpen)peekOpen=false;
+$("#hintBtn").textContent=hintOpen?"ヒントを とじる":"ヒントを みる";
+$("#hintBtn").setAttribute("aria-expanded",hintOpen); renderHint();});
+$("#undoBtn").addEventListener("click",doUndo);
+$("#clearBtn").addEventListener("click",()=>{
+confirmModal("書いた文を ぜんぶ消しますか？\n（「1つもどす」で戻せます）","ぜんぶ消す",()=>{
+pushUndo(); const rr=getRecord(q);
+rr.slots=["",""]; rr.paragraphs=["",""]; rr.singleText=""; rr.status="empty";
+persistCurrent(); goS2(); toast("消しました");
+});
+});
+const ib=$("#indentBtn"); if(ib) ib.addEventListener("click",()=>{
+const ta=$("#singleText"); pushUndo();
+const pos=ta.selectionStart||0;
+const lineStart=ta.value.lastIndexOf("\n",pos-1)+1;
+if(ta.value[lineStart]!=="　"){
+ta.value=ta.value.slice(0,lineStart)+"　"+ta.value.slice(lineStart);
+ta.focus(); ta.setSelectionRange(pos+1,pos+1); onInput();
+} else { ta.focus();}
+});
+$("#toReview").addEventListener("click",()=>{ persistCurrent(); sfx("tap"); goS4();});
+document.querySelectorAll("#app textarea, #app input[type=text]").forEach(el=>{
+el.addEventListener("input",onInput);
+});
+}
+function renderHint(){
+const area=$("#hintArea"); if(!area) return;
+if(!hintOpen){ area.innerHTML=""; return;}
+const q=curQ;
+area.innerHTML='<div class="hintBox"><h3 style="margin-top:0">ヒント</h3>'+
+"<p><b>書き出しの例</b><br>"+esc(q.hints.starter)+"</p>"+
+"<p><b>書く順番</b><br>"+esc(q.hints.order)+"</p>"+
+(state.settings.allowPeekModel?
+(peekOpen?'<p><b>おてほんのさいしょ</b></p><div class="peek">'+esc(q.hints.peek)+"</div>"
+:'<button id="peekBtn">おてほんのさいしょを 少し見る</button>'):"")+
+"</div>";
+const pb=$("#peekBtn"); if(pb) pb.addEventListener("click",()=>{peekOpen=true; renderHint();});
+}
+function pushUndo(){
+const r=getRecord(curQ); const snap=snapshot(r);
+if(undoStack[undoStack.length-1]!==snap){ undoStack.push(snap); if(undoStack.length>50)undoStack.shift();}
+prevSnapshot=snap;
+}
+function doUndo(){
+if(!undoStack.length){ toast("もどすものがありません"); return;}
+const r=getRecord(curQ); const s=JSON.parse(undoStack.pop());
+r.slots=s.slots; r.paragraphs=s.paragraphs; r.singleText=s.singleText;
+persistCurrent(); goS2(); toast("1つもどしました");
+}
+function readInputs(){
+const q=curQ, r=getRecord(q);
+if(q.inputMode==="slots") document.querySelectorAll("[data-slot]").forEach(el=>r.slots[+el.dataset.slot]=el.value);
+else if(q.inputMode==="single") r.singleText=$("#singleText").value;
+else document.querySelectorAll("[data-para]").forEach(el=>r.paragraphs[+el.dataset.para]=el.value);
+return r;
+}
+function onInput(){
+const now=Date.now();
+if(now-lastUndoPush>1200 && prevSnapshot!==null){
+if(undoStack[undoStack.length-1]!==prevSnapshot){ undoStack.push(prevSnapshot); if(undoStack.length>50)undoStack.shift();}
+lastUndoPush=now;
+}
+const r=readInputs();
+if(r.status==="done") r.status="draft";
+persistCurrent();
+prevSnapshot=snapshot(r);
+refreshLive();
+}
+function refreshLive(){
+const q=curQ, r=getRecord(q), m=measureText(q,r);
+const mb=$("#measureBox"); if(mb) mb.innerHTML=measureHtml(q,r);
+const lr=$("#liveRules"); if(lr) lr.innerHTML=rulesHtml(q,r);
+const sp=$("#slotPreview");
+if(sp){ let t=q.slotTemplate||"";
+r.slots.forEach((s,i)=>{ t=t.split("{{"+i+"}}").join(s.trim()?s:"（　　）");});
+sp.textContent="　"+t;}
+}
+
+/* ---------- S4 ---------- */
+function commonChecks(q){
+return [COMMON_CHECKS[0],COMMON_CHECKS[1],
+q.inputMode==="two"? "2段落のときは、それぞれのさいしょを1マスあけた"
+: "段落のさいしょを1マスあけた"];
+}
+function goS4(){
+screen="S4"; const q=curQ, r=getRecord(q), m=measureText(q,r);
+setHeader(q.stepLabel+"「"+q.title+"」見直し",true);
+const items=q.selfChecklist.map((t,i)=>({key:"s"+i,text:t}))
+.concat(commonChecks(q).map((t,i)=>({key:"c"+i,text:t})));
+const unchecked=items.filter(it=>!r.selfChecks[it.key]).length;
+const autoTodo=q.autoRules.filter(rule=>evalRule(rule,q,r,m).status!=="ok").length;
+$("#app").innerHTML='<div class="scroll">'+
+"<h1>見直し：第"+q.num+"問「"+esc(q.title)+"」</h1>"+
+'<p class="muted">自分の文を声に出して読むつもりで、条件とくらべてみよう。</p>'+
+'<h2>あなたの文</h2><div class="ownText">'+(esc(m.combinedText)||'<span class="muted">まだ何も書いていません。</span>')+"</div>"+
+'<div class="measure" style="margin-top:12px">'+measureHtml(q,r)+"</div>"+
+'<div class="toolbar" style="margin-top:10px"><button id="readOwn4">🔊 自分の文を よむ</button></div>'+
+"<h2>自動チェック</h2>"+rulesHtml(q,r)+
+"<h2>自分でチェック（タップ）</h2>"+
+items.map(it=>'<button class="checkItem" role="checkbox" aria-checked="'+!!r.selfChecks[it.key]+'" data-check="'+it.key+'">'+
+'<span class="box">'+(r.selfChecks[it.key]?"☑":"□")+"</span><span>"+esc(it.text)+
+(r.selfChecks[it.key]?' <b>チェック済み</b>':"")+"</span></button>").join("")+
+((unchecked||autoTodo)?'<p class="note" style="margin-top:14px">まだ確認できていないところがあります。直してもいいし、このままくらべても大丈夫です。</p>':
+'<p class="note" style="margin-top:14px;background:var(--ok-soft);border-color:var(--ok);color:var(--ok)">全部チェックできました。</p>')+
+'<div class="mainRow" style="margin-top:16px"><button id="backWrite">← かくにもどる（直す）</button>'+
+'<button class="primary" id="toCompare">かんせい！（くらべる）→</button></div>'+
+"</div>";
+$("#readOwn4").addEventListener("click",()=>speak(m.combinedText||"まだ文がありません"));
+$("#backWrite").addEventListener("click",goS2);
+$("#toCompare").addEventListener("click",()=>{
+const rr=getRecord(q); rr.status=hasInput(q,rr)?"done":rr.status;
+persistCurrent(); sfx("done"); goS5();
+});
+document.querySelectorAll("[data-check]").forEach(b=>b.addEventListener("click",()=>{
+const rr=getRecord(q); rr.selfChecks[b.dataset.check]=!rr.selfChecks[b.dataset.check];
+persistCurrent(); goS4();
+}));
+}
+
+/* ---------- S5 ---------- */
+function sheetHtml(q,r){
+const m=measureText(q,r);
+const items=q.selfChecklist.concat(commonChecks(q));
+return '<div class="sheet"><h1>書く条件トレ 第'+q.num+"問「"+esc(q.title)+"」</h1>"+
+"<p>"+esc(q.stepLabel)+"（"+esc(q.gradeHint)+"）</p>"+
+"<h2>問題</h2><div class='ptext'>"+esc(q.prompt)+(q.material?"\n\n"+esc(q.material):"")+"</div>"+
+"<h2>あなたの文（"+m.charCount+"字・"+m.lineCount+"行・"+m.sentenceCount+"文・"+m.paragraphCount+"段落）</h2>"+
+"<div class='ptext'>"+esc(m.combinedText||"（未記入）")+"</div>"+
+"<h2>チェック</h2><ul>"+
+q.autoRules.map(rule=>{const e=evalRule(rule,q,r,m);
+return "<li>"+(e.status==="ok"?"○":e.status==="check"?"△":"・")+" "+esc(rule.label)+(e.detail?"（"+esc(e.detail)+"）":"")+"</li>";}).join("")+
+items.map((t,i)=>{const key=i<q.selfChecklist.length?"s"+i:"c"+(i-q.selfChecklist.length);
+return "<li>"+(r.selfChecks[key]?"☑":"□")+" "+esc(t)+"</li>";}).join("")+
+"</ul>"+
+"<h2>おてほん</h2><div class='ptext'>"+esc(q.modelAnswer)+"</div>"+
+"<p>"+esc(q.modelNote)+"</p>"+
+(r.rating?"<p>自己評価："+({hanamaru:"◎ よくできた",maru:"○ できた",next:"△ つぎはもっと"})[r.rating]+"</p>":"")+
+"</div>";
+}
+function printSheets(pairs){
+$("#printArea").innerHTML=pairs.map(([q,r])=>sheetHtml(q,r)).join("");
+window.print();
+}
+function goS5(){
+screen="S5"; const q=curQ, r=getRecord(q), m=measureText(q,r);
+setHeader(q.stepLabel+"「"+q.title+"」くらべる",true);
+const next=QUESTIONS.find(x=>x.num===q.num+1);
+$("#app").innerHTML='<div class="scroll">'+
+"<h1>くらべてみよう：第"+q.num+"問「"+esc(q.title)+"」</h1>"+
+'<p class="muted">おてほんと「ちがう」のは悪いことではありません。よいところを1つ見つけてみよう。</p>'+
+'<div class="compare">'+
+'<div class="col"><h2>あなたの文</h2><div class="ownText">'+(esc(m.combinedText)||'<span class="muted">（未記入）</span>')+"</div>"+
+'<div class="measure" style="margin-top:10px">'+measureHtml(q,r)+"</div></div>"+
+'<div class="col"><h2>おてほん</h2><div class="modelText">'+esc(q.modelAnswer)+"</div>"+
+'<p class="muted">'+esc(q.modelNote)+"</p></div>"+
+"</div>"+
+"<h2>自己評価</h2><div class='rateRow'>"+
+[["hanamaru","◎ よくできた"],["maru","○ できた"],["next","△ つぎはもっと"]].map(([v,lab])=>
+'<button data-rate="'+v+'" aria-pressed="'+(r.rating===v)+'">'+lab+"</button>").join("")+
+"</div>"+
+'<div class="toolbar" style="margin-top:16px">'+
+'<button id="copyOwn">自分の文をコピー</button>'+
+'<button id="copyBoth">両方をコピー</button>'+
+'<button id="printOne">印刷シート</button>'+
+'<button id="readModel">🔊 おてほんを よむ</button>'+
+'<button id="retry">もう1回かく</button>'+
+"</div>"+
+'<div class="mainRow" style="margin-top:16px"><button id="toSelect">問題をえらぶ画面へ</button>'+
+(next?'<button class="primary" id="nextQ">つぎの問題へ →（第'+next.num+"問）</button>"
+:'<button class="primary" id="nextQ">全部おわり！ えらぶ画面へ</button>')+
+"</div></div>";
+document.querySelectorAll("[data-rate]").forEach(b=>b.addEventListener("click",()=>{
+const rr=getRecord(q); rr.rating=b.dataset.rate; rr.status="done"; persistCurrent(); sfx("tap"); goS5();
+}));
+$("#copyOwn").addEventListener("click",()=>copyText(m.combinedText,"自分の文"));
+$("#copyBoth").addEventListener("click",()=>copyText(
+"【第"+q.num+"問「"+q.title+"」】\n■あなたの文\n"+m.combinedText+"\n\n■おてほん\n"+q.modelAnswer,"両方の文"));
+$("#printOne").addEventListener("click",()=>printSheets([[q,getRecord(q)]]));
+$("#readModel").addEventListener("click",()=>speak(q.modelAnswer));
+$("#retry").addEventListener("click",()=>{
+confirmModal("もう1回書きますか？\n今の文は消えます（コピーや印刷を先にどうぞ）。","消して もう1回",()=>{
+const rr=getRecord(q); rr.slots=["",""]; rr.paragraphs=["",""]; rr.singleText="";
+rr.selfChecks={}; rr.rating=null; rr.status="empty"; persistCurrent(); goS2();
+});
+});
+$("#toSelect").addEventListener("click",goS1);
+$("#nextQ").addEventListener("click",()=>{ if(next) openQuestion(next.id); else goS1();});
+}
+
+/* ---------- S6 ---------- */
+function goS6(){
+screen="S6"; setHeader("きろく",true);
+const rows=[1,2,3,4,5,6].map(s=>{
+const qs=QUESTIONS.filter(q=>q.step===s);
+const done=qs.filter(q=>state.records[q.id]&&state.records[q.id].status==="done").length;
+const draft=qs.filter(q=>{const r=state.records[q.id];return r&&r.status!=="done"&&hasInput(q,r);}).length;
+return "<tr><td>Step "+s+"："+STEP_NAMES[s]+"</td><td>済 "+done+" / 5</td><td>途中 "+draft+"</td><td>未 "+(5-done-draft)+"</td></tr>";
+}).join("");
+const saved=QUESTIONS.filter(q=>{const r=state.records[q.id];return r&&hasInput(q,r);});
+$("#app").innerHTML='<div class="scroll">'+
+"<h1>きろく</h1>"+
+"<table><tr><th>ステップ</th><th>かんせい</th><th>途中</th><th>まだ</th></tr>"+rows+"</table>"+
+"<h2>保存した作文（"+saved.length+"問）</h2>"+
+(saved.length? saved.map(q=>{
+const r=state.records[q.id], m=measureText(q,r);
+return '<div class="recRow"><div class="grow"><b>第'+q.num+"問「"+esc(q.title)+"」</b> "+statusBadge(q)+
+'<div class="snippet">'+esc(m.combinedText.replace(/\n/g," "))+"</div>"+
+'<span class="small muted">'+m.charCount+"字・"+m.lineCount+"行"+
+(r.rating?"・"+({hanamaru:"◎ よくできた",maru:"○ できた",next:"△ つぎはもっと"})[r.rating]:"")+"</span></div>"+
+'<button data-view="'+q.id+'">くらべる画面で見る</button>'+
+'<button data-write="'+q.id+'">かく</button></div>';
+}).join("")
+:'<p class="muted">まだ保存した作文はありません。</p>')+
+'<div class="mainRow" style="margin-top:16px"><button class="primary" id="backSelect">もどる（えらぶ画面へ）</button>'+
+(saved.length?'<button id="printAll">提出用に まとめて印刷</button>':"")+
+"</div></div>";
+$("#backSelect").addEventListener("click",goS1);
+document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>{
+curQ=QUESTIONS.find(q=>q.id===b.dataset.view); curStep=curQ.step; goS5();}));
+document.querySelectorAll("[data-write]").forEach(b=>b.addEventListener("click",()=>openQuestion(b.dataset.write)));
+const pa=$("#printAll"); if(pa) pa.addEventListener("click",()=>
+printSheets(saved.map(q=>[q,getRecord(q)])));
+}
+
+/* ---------- S7 settings drawer ---------- */
+function renderSettings(){
+const s=state.settings;
+const sw=(key,label)=>'<div class="row"><span>'+label+'</span><button class="switch" data-set="'+key+
+'" aria-pressed="'+!!s[key]+'">'+(s[key]?"ON":"OFF")+"</button></div>";
+$("#settingsBody").innerHTML=
+'<div class="row"><span>文字の大きさ</span><select id="setFont">'+
+'<option value="normal"'+(s.fontSize==="normal"?" selected":"")+'>ふつう</option>'+
+'<option value="large"'+(s.fontSize==="large"?" selected":"")+'>大きめ</option></select></div>'+
+sw("liveAutoCheck","書きながら条件チェックを表示")+
+sw("allowPeekModel","ヒントでおてほんのさいしょを見る")+
+sw("autoRead","問題を自動で読み上げる")+
+'<div class="row"><span>読み上げの速さ</span><span><input type="range" id="setRate" min="0.7" max="1.3" step="0.05" value="'+s.readRate+'"> <b id="rateVal">'+Number(s.readRate).toFixed(2)+"</b></span></div>"+
+sw("sfxEnabled","効果音")+
+'<div class="row"><span>読み上げテスト</span><button id="testSpeak">🔊 テスト</button></div>'+
+'<h2>先生用</h2><p class="muted small">作文と設定はこの端末の中だけに保存されます。外部へ送信されません。</p>'+
+'<button class="danger" id="wipeBtn" style="width:100%">全データを消す</button>';
+document.querySelectorAll("[data-set]").forEach(b=>b.addEventListener("click",()=>{
+state.settings[b.dataset.set]=!state.settings[b.dataset.set]; saveState(); renderSettings();
+if(screen==="S2") goS2();
+}));
+$("#setFont").addEventListener("change",e=>{ state.settings.fontSize=e.target.value; saveState(); setHeader($("#crumb").textContent,screen!=="S1");});
+$("#setRate").addEventListener("input",e=>{ state.settings.readRate=+e.target.value;
+$("#rateVal").textContent=Number(e.target.value).toFixed(2); saveState();});
+$("#testSpeak").addEventListener("click",()=>speak("書く条件トレの読み上げテストです。"));
+$("#wipeBtn").addEventListener("click",()=>{
+confirmModal("全データ（作文・きろく・設定）を消しますか？\nこの操作は元に戻せません。","消す（確認へ）",()=>{
+confirmModal("本当に消しますか？","本当に消す",()=>{
+try{ localStorage.removeItem(LS_KEY);}catch(e){ showSaveBanner();}
+state=defaultState(); curStep=1; closeDrawer(); goS1(); toast("全データを消しました");
+});
+});
+});
+}
+function openDrawer(){ renderSettings(); $("#drawerWrap").classList.add("show");
+$("#drawerWrap").setAttribute("aria-hidden","false"); $("#drawerClose").focus();}
+function closeDrawer(){ $("#drawerWrap").classList.remove("show");
+$("#drawerWrap").setAttribute("aria-hidden","true");}
+$("#settingsBtn").addEventListener("click",openDrawer);
+$("#drawerClose").addEventListener("click",closeDrawer);
+$("#drawerScrim").addEventListener("click",closeDrawer);
+
+/* ---------- global keys / init ---------- */
+document.addEventListener("keydown",e=>{
+const tag=(e.target&&e.target.tagName)||"";
+if(e.key==="Escape"){ closeDrawer(); closeModal(); return;}
+if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT") return;
+/* 入力中以外でも、Space・矢印はブラウザ標準動作に任せる */
+});
+document.addEventListener("pointerdown",()=>{ warmUpSpeech();
+if(audioCtx&&audioCtx.state==="suspended") audioCtx.resume();},{once:false});
+
+loadState();
+if(state.lastQuestionId){ const q=QUESTIONS.find(x=>x.id===state.lastQuestionId); if(q) curStep=q.step;}
+goS1();
+</script>
+</body>
+</html>
