@@ -246,5 +246,155 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
   },
   "modelAnswer": "学校の 大せつな きまりは、ろうかを 走らずに 歩くことです。まがりかどで 友だちと ぶつかって、けがを するのを ふせげるからです。",
   "modelNote": "きまりと理由がはっきり対応し、文末も「からです。」で結べています。"
- }
+ },
+{
+ "id": "q34",
+ "step": 2,
+ "stepLabel": "Step 2：文の数と順番",
+ "gradeHint": "小2〜3目安",
+ "num": 34,
+ "title": "おにぎりの つくりかた",
+ "prompt": "おにぎりの つくりかたを、じゅんばんに せつめいしましょう。\n条件1：「はじめに」「それから」「さいごに」の 3つの 言葉を つかうこと。\n条件2：3つの 文に 分けて 書くこと。",
+ "material": null,
+ "inputMode": "single",
+ "slotTemplate": null,
+ "paragraphLabels": null,
+ "targetRange": {
+  "sentences": [
+   3,
+   3
+  ],
+  "chars": null,
+  "lines": null,
+  "paragraphs": [
+   1,
+   1
+  ]
+ },
+ "autoRules": [
+  {
+   "id": "r1",
+   "label": "「はじめに」「それから」「さいごに」を つかう",
+   "type": "include_all",
+   "words": [
+    "はじめに",
+    "それから",
+    "さいごに"
+   ]
+  },
+  {
+   "id": "r2",
+   "label": "3つの 文で 書く",
+   "type": "sentence_eq",
+   "value": 3
+  }
+ ],
+ "selfChecklist": [
+  "「はじめに」「それから」「さいごに」を 全部 つかった",
+  "3つの 文に 分けて かいた",
+  "つくる じゅんばんに なっている"
+ ],
+ "hints": {
+  "starter": "はじめに、あたたかい ごはんを 手に のせます。",
+  "order": "1文目：はじめに〜。 / 2文目：それから〜。 / 3文目：さいごに〜。",
+  "peek": "はじめに、あたたかい ごはんを 手に のせます。それから、…"
+ },
+ "modelAnswer": "はじめに、あたたかい ごはんを 手に のせます。それから、まん中に うめぼしを 入れて、さんかくに にぎります。さいごに、のりを まいて できあがりです。",
+ "modelNote": "順序を表す3つの言葉で、作る手順が順番に分かります。"
+},
+{
+ "id": "q35",
+ "step": 2,
+ "stepLabel": "Step 2：文の数と順番",
+ "gradeHint": "小2〜3目安",
+ "num": 35,
+ "title": "かぞくの しょうかい",
+ "prompt": "かぞくの 中の 1人を、友だちに しょうかいしましょう。\n条件1：1文目で「だれか」、2文目で「どんな人か」、3文目で「いっしょに すること」を 書くこと。\n条件2：ぜんぶで 3文で 書くこと。",
+ "material": null,
+ "inputMode": "single",
+ "slotTemplate": null,
+ "paragraphLabels": null,
+ "targetRange": {
+  "sentences": [
+   3,
+   3
+  ],
+  "chars": null,
+  "lines": null,
+  "paragraphs": [
+   1,
+   1
+  ]
+ },
+ "autoRules": [
+  {
+   "id": "r1",
+   "label": "3つの 文で 書く",
+   "type": "sentence_eq",
+   "value": 3
+  }
+ ],
+ "selfChecklist": [
+  "1文目＝だれか／2文目＝どんな人か／3文目＝いっしょにすること",
+  "ぜんぶで 3文に なっている"
+ ],
+ "hints": {
+  "starter": "わたしの おねえちゃんを しょうかいします。",
+  "order": "①だれか → ②どんな人か → ③いっしょにすること のじゅんばん。",
+  "peek": "わたしの おねえちゃんを しょうかいします。おねえちゃんは、…"
+ },
+ "modelAnswer": "わたしの おねえちゃんを しょうかいします。おねえちゃんは、絵を かくのが 上手で、やさしい人です。休みの日には、いっしょに こうえんで あそびます。",
+ "modelNote": "3つの文それぞれに、紹介の役割がきれいに収まっています。"
+},
+{
+ "id": "q36",
+ "step": 2,
+ "stepLabel": "Step 2：文の数と順番",
+ "gradeHint": "小2〜3目安",
+ "num": 36,
+ "title": "すきな きょうか",
+ "prompt": "学校の べんきょうの 中で、すきな きょうか（かもく）を 1つ えらんで 書きましょう。\n条件1：2文で 書くこと。\n条件2：1文目で「すきな きょうか」、2文目で「すきな りゆう」を 書き、2文目の おわりを「〜からです。」にすること。",
+ "material": null,
+ "inputMode": "single",
+ "slotTemplate": null,
+ "paragraphLabels": null,
+ "targetRange": {
+  "sentences": [
+   2,
+   2
+  ],
+  "chars": null,
+  "lines": null,
+  "paragraphs": [
+   1,
+   1
+  ]
+ },
+ "autoRules": [
+  {
+   "id": "r1",
+   "label": "2つの 文で 書く",
+   "type": "sentence_eq",
+   "value": 2
+  },
+  {
+   "id": "r2",
+   "label": "2文目の おわりを「〜からです。」にする",
+   "type": "last_sentence_match",
+   "pattern": "からです。$"
+  }
+ ],
+ "selfChecklist": [
+  "2つの 文で かけた",
+  "1文目に きょうか、2文目に りゆうを かいた",
+  "2文目の おわりが「〜からです。」に なっている"
+ ],
+ "hints": {
+  "starter": "わたしが すきな きょうかは、算数です。",
+  "order": "1文目：すきなきょうかは〜です。 / 2文目：〜からです。",
+  "peek": "わたしが すきな きょうかは、算数です。考え方を 見つけると、…"
+ },
+ "modelAnswer": "わたしが すきな きょうかは、算数です。考え方を 見つけると、すっきりするからです。",
+ "modelNote": "すきな教科と理由が対応し、文末も「からです。」で結べています。"
+}
 ]);

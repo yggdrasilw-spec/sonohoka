@@ -290,5 +290,179 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
   },
   "modelAnswer": "けんたさん、ありがとう。おとした けしごむを ひろって くれたからです。",
   "modelNote": "あいての名前と、ありがとうの理由がはっきり伝わります。"
- }
+ },
+{
+ "id": "q31",
+ "step": 1,
+ "stepLabel": "Step 1：書き出し穴埋め",
+ "gradeHint": "小1〜2目安",
+ "num": 31,
+ "title": "すきな いろ",
+ "prompt": "あなたの すきな いろについて かきましょう。\nつぎの 書き出しに つづけて、2文で 書くこと。",
+ "material": null,
+ "inputMode": "slots",
+ "slotTemplate": "わたしの すきな いろは、{{0}}です。わけは、{{1}}からです。",
+ "slotLabels": [
+  "すきな いろ",
+  "すきな わけ"
+ ],
+ "slotPlaceholders": [
+  "あお",
+  "そらや うみを おもいだして、すっきりする"
+ ],
+ "paragraphLabels": null,
+ "targetRange": {
+  "sentences": [
+   2,
+   2
+  ],
+  "chars": null,
+  "lines": null,
+  "paragraphs": [
+   1,
+   1
+  ]
+ },
+ "autoRules": [
+  {
+   "id": "r1",
+   "label": "空らんを すべて うめた",
+   "type": "slots_filled"
+  },
+  {
+   "id": "r2",
+   "label": "2つの 文で かけた",
+   "type": "sentence_eq",
+   "value": 2
+  }
+ ],
+ "selfChecklist": [
+  "書き出しに つづけて かけた",
+  "2つの 文（「。」が 2つ）で かけた",
+  "すきな いろと わけが わかる"
+ ],
+ "hints": {
+  "starter": "れい：あお ／ そらや うみを おもいだして、すっきりする",
+  "order": "1つ目のわくに「いろの なまえ」、2つ目のわくに「すきな わけ」を 入れましょう。",
+  "peek": "わたしの すきな いろは、あおです。わけは、…"
+ },
+ "modelAnswer": "わたしの すきな いろは、あおです。わけは、そらや うみを おもいだして、すっきりするからです。",
+ "modelNote": "すきな色と、その色から思い浮かぶものが2文で伝わります。"
+},
+{
+ "id": "q32",
+ "step": 1,
+ "stepLabel": "Step 1：書き出し穴埋め",
+ "gradeHint": "小1〜2目安",
+ "num": 32,
+ "title": "おうちで すきな じかん",
+ "prompt": "おうちで すごす じかんの なかで、すきな じかんを おしえてください。\nつぎの 書き出しに つづけて、2文で 書くこと。",
+ "material": null,
+ "inputMode": "slots",
+ "slotTemplate": "わたしは、{{0}} じかんが すきです。そこで {{1}}できるからです。",
+ "slotLabels": [
+  "すきな じかん",
+  "そこで できること"
+ ],
+ "slotPlaceholders": [
+  "ねるまえに えほんを よむ",
+  "おうちの 人と ゆっくり おはなしすることが "
+ ],
+ "paragraphLabels": null,
+ "targetRange": {
+  "sentences": [
+   2,
+   2
+  ],
+  "chars": null,
+  "lines": null,
+  "paragraphs": [
+   1,
+   1
+  ]
+ },
+ "autoRules": [
+  {
+   "id": "r1",
+   "label": "空らんを すべて うめた",
+   "type": "slots_filled"
+  },
+  {
+   "id": "r2",
+   "label": "2つの 文で かけた",
+   "type": "sentence_eq",
+   "value": 2
+  }
+ ],
+ "selfChecklist": [
+  "書き出しに つづけて かけた",
+  "2つの 文で かけた",
+  "おわりを「〜できるからです。」に できた"
+ ],
+ "hints": {
+  "starter": "れい：ねるまえに えほんを よむ ／ おうちの 人と ゆっくり おはなしすることが ",
+  "order": "1つ目に「どんな じかんか」、2つ目に「その じかんに できること」を 入れましょう。",
+  "peek": "わたしは、ねるまえに えほんを よむ じかんが すきです。そこで…"
+ },
+ "modelAnswer": "わたしは、ねるまえに えほんを よむ じかんが すきです。そこで おうちの 人と ゆっくり おはなしすることが できるからです。",
+ "modelNote": "すきな時間と、そこでできることが「できるからです。」でつながっています。"
+},
+{
+ "id": "q33",
+ "step": 1,
+ "stepLabel": "Step 1：書き出し穴埋め",
+ "gradeHint": "小1〜2目安",
+ "num": 33,
+ "title": "なつやすみに したいこと",
+ "prompt": "なつやすみに したいことを かきましょう。\nつぎの 書き出しに つづけて、2文で 書くこと。",
+ "material": null,
+ "inputMode": "slots",
+ "slotTemplate": "わたしは、なつやすみに {{0}}が したいです。わけは、{{1}}からです。",
+ "slotLabels": [
+  "したいこと",
+  "したい わけ"
+ ],
+ "slotPlaceholders": [
+  "うみで およぐこと",
+  "つめたい 水の なかで、たくさん あそびたい"
+ ],
+ "paragraphLabels": null,
+ "targetRange": {
+  "sentences": [
+   2,
+   2
+  ],
+  "chars": null,
+  "lines": null,
+  "paragraphs": [
+   1,
+   1
+  ]
+ },
+ "autoRules": [
+  {
+   "id": "r1",
+   "label": "空らんを すべて うめた",
+   "type": "slots_filled"
+  },
+  {
+   "id": "r2",
+   "label": "2つの 文で かけた",
+   "type": "sentence_eq",
+   "value": 2
+  }
+ ],
+ "selfChecklist": [
+  "書き出しに つづけて かけた",
+  "2つの 文で かけた",
+  "したいことと わけが わかる"
+ ],
+ "hints": {
+  "starter": "れい：うみで およぐこと ／ つめたい 水の なかで、たくさん あそびたい",
+  "order": "1つ目のわくに「したいこと」、2つ目のわくに「したい わけ」を 入れましょう。",
+  "peek": "わたしは、なつやすみに うみで およぐことが したいです。わけは、…"
+ },
+ "modelAnswer": "わたしは、なつやすみに うみで およぐことが したいです。わけは、つめたい 水の なかで、たくさん あそびたいからです。",
+ "modelNote": "したいことと、そのわけが2文ではっきり伝わります。"
+}
 ]);
