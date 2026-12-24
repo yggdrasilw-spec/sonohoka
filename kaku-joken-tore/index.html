@@ -763,10 +763,11 @@ const area=$("#hintArea"); if(!area) return;
 if(!hintOpen){ area.innerHTML=""; return;}
 const q=curQ;
 area.innerHTML='<div class="hintBox"><h3 style="margin-top:0">ヒント</h3>'+
-"<p><b>書き出しの例</b><br>"+esc(q.hints.starter)+"</p>"+
+"<p><b>書き出しの例</b><br>"+esc(q.hints.starter)+
+'<br><span class="small muted">型（かたち）をまねして、中身は自分の言葉に変えよう。そのまま写すための文ではありません。</span></p>'+
 "<p><b>書く順番</b><br>"+esc(q.hints.order)+"</p>"+
 (state.settings.allowPeekModel?
-(peekOpen?'<p><b>おてほんのさいしょ</b></p><div class="peek">'+esc(q.hints.peek)+"</div>"
+(peekOpen?'<p><b>おてほんのさいしょ</b> <span class="small muted">（おてほんそのものの始まりです。書き出しの例と重なるときは、どちらか一方を見れば十分です）</span></p><div class="peek">'+esc(q.hints.peek)+"</div>"
 :'<button id="peekBtn">おてほんのさいしょを 少し見る</button>'):"")+
 "</div>";
 const pb=$("#peekBtn"); if(pb) pb.addEventListener("click",()=>{peekOpen=true; renderHint();});
@@ -817,14 +818,19 @@ return [COMMON_CHECKS[0],COMMON_CHECKS[1],
 q.inputMode==="two"? "2段落のときは、それぞれのさいしょを1マスあけた"
 : "段落のさいしょを1マスあけた"];
 }
+/* 「自分でチェック」全項目（問題別 selfChecklist ＋ 共通）。新規完了のゲートに使う */
+function checkItems(q){
+return q.selfChecklist.map((t,i)=>({key:"s"+i,text:t}))
+.concat(commonChecks(q).map((t,i)=>({key:"c"+i,text:t})));
+}
+function uncheckedChecks(q,r){ return checkItems(q).filter(it=>!r.selfChecks[it.key]); }
 function goS4(keepView){
 screen="S4"; const q=curQ, r=getRecord(q), m=measureText(q,r);
 const prevScroll=keepView?($(".scroll")?$(".scroll").scrollTop:0):0;
 const prevFocus=keepView&&document.activeElement?document.activeElement.dataset.check:null;
 setHeader(q.stepLabel+"「"+q.title+"」見直し",true);
-const items=q.selfChecklist.map((t,i)=>({key:"s"+i,text:t}))
-.concat(commonChecks(q).map((t,i)=>({key:"c"+i,text:t})));
-const unchecked=items.filter(it=>!r.selfChecks[it.key]).length;
+const items=checkItems(q);
+const unchecked=uncheckedChecks(q,r).length;
 const autoTodo=q.autoRules.filter(rule=>{const st=evalRule(rule,q,r,m).status;return st!=="ok"&&st!=="self";}).length;
 $("#app").innerHTML='<div class="scroll">'+
 "<h1>見直し："+dispNum(q)+"「"+esc(q.title)+"」</h1>"+
@@ -837,8 +843,9 @@ $("#app").innerHTML='<div class="scroll">'+
 items.map(it=>'<button class="checkItem" role="checkbox" aria-checked="'+!!r.selfChecks[it.key]+'" data-check="'+it.key+'">'+
 '<span class="box">'+(r.selfChecks[it.key]?"☑":"□")+"</span><span>"+esc(it.text)+
 (r.selfChecks[it.key]?' <b>チェック済み</b>':"")+"</span></button>").join("")+
-((unchecked||autoTodo)?'<p class="note" style="margin-top:14px">まだ確認できていないところがあります。直してもいいし、このままくらべても大丈夫です。</p>':
-'<p class="note" style="margin-top:14px;background:var(--ok-soft);border-color:var(--ok);color:var(--ok)">全部チェックできました。</p>')+
+(unchecked?'<p class="note" style="margin-top:14px">「自分でチェック」が あと'+unchecked+'こ 残っています。くらべる画面へは進めますが、かんせい（自己評価）の前に、ここで全部チェックしてね。</p>'
+:(autoTodo?'<p class="note" style="margin-top:14px">まだ確認できていないところがあります。直してもいいし、このままくらべても大丈夫です。</p>'
+:'<p class="note" style="margin-top:14px;background:var(--ok-soft);border-color:var(--ok);color:var(--ok)">全部チェックできました。</p>'))+
 '<div class="mainRow" style="margin-top:16px"><button id="backWrite">← かくにもどる（直す）</button>'+
 '<button class="primary" id="toCompare">かんせい！（くらべる）→</button></div>'+
 "</div>";
@@ -886,6 +893,9 @@ setHeader(q.stepLabel+"「"+q.title+"」くらべる",true);
 const sibs=stepQuestions(q.step); const idx=sibs.indexOf(q);
 const next=idx>=0&&idx<sibs.length-1?sibs[idx+1]:null;
 const nextStepQ=!next?(()=>{const ns=stepList().find(st=>st>q.step);return ns?stepQuestions(ns)[0]:null;})():null;
+const unchecked=uncheckedChecks(q,r);
+/* 既に完了済みの記録は遡って未完了にしない：ゲートは新規完了時のみ（isDone の判定は変えない） */
+const gateLeft=isDone(q)?0:unchecked.length;
 $("#app").innerHTML='<div class="scroll">'+
 "<h1>くらべてみよう："+dispNum(q)+"「"+esc(q.title)+"」</h1>"+
 '<p class="muted">おてほんと「ちがう」のは悪いことではありません。よいところを1つ見つけてみよう。</p>'+
@@ -895,6 +905,8 @@ $("#app").innerHTML='<div class="scroll">'+
 '<div class="col"><h2>おてほん</h2><div class="modelText">'+esc(q.modelAnswer)+"</div>"+
 '<p class="muted">'+esc(q.modelNote)+"</p></div>"+
 "</div>"+
+(gateLeft?'<p class="note" id="checkGateNote" style="margin-top:16px">かんせいにするには、「自分でチェック」が あと'+gateLeft+'こ 必要です。見直し画面で全部チェックしてから、自己評価を押してね。'+
+'<button id="backReview" style="margin-left:10px">見直しへもどる</button></p>':"")+
 "<h2>自己評価</h2><div class='rateRow'>"+
 [["hanamaru","◎ よくできた"],["maru","○ できた"],["next","△ つぎはもっと"]].map(([v,lab])=>
 '<button data-rate="'+v+'" aria-pressed="'+(r.rating===v)+'">'+lab+"</button>").join("")+
@@ -911,9 +923,17 @@ $("#app").innerHTML='<div class="scroll">'+
 :(nextStepQ?'<button class="primary" id="nextQ">Step '+q.step+"は おわり！ つぎのStepへ →（Step "+nextStepQ.step+"："+esc(stepName(nextStepQ.step))+"）</button>"
 :'<button class="primary" id="nextQ">全部おわり！ 目次へ</button>'))+
 "</div></div>";
+const br=$("#backReview"); if(br) br.addEventListener("click",()=>goS4());
 document.querySelectorAll("[data-rate]").forEach(b=>b.addEventListener("click",()=>{
 const rr=getRecord(q);
 if(!hasInput(q,rr)){ toast("まだ何も書いていないよ"); return; }
+const left=isDone(q)?0:uncheckedChecks(q,rr).length;
+if(left){
+toast("「自分でチェック」が あと"+left+"こ 残っているよ。見直しで全部チェックしてね");
+const n=$("#checkGateNote");
+if(n){ n.scrollIntoView({block:"center"}); const bb=$("#backReview"); if(bb) bb.focus({preventScroll:true}); }
+return;
+}
 rr.rating=b.dataset.rate; rr.status="done"; persistCurrent(); sfx("done"); goS5();
 }));
 $("#copyOwn").addEventListener("click",()=>copyText(m.combinedText,"自分の文"));
@@ -1022,7 +1042,7 @@ loadState();
 if(state.lastQuestionId){ const q=QUESTIONS.find(x=>x.id===state.lastQuestionId); if(q) curStep=q.step;}
 goHome();
 /* 検証用フック（判定ロジックの機械確認に使う） */
-window.__kakuTest={QUESTIONS,evalRule,measureText,measureFromCombined,combinedOf,normalizeForMatch,wordInText,dispNum,stepList};
+window.__kakuTest={QUESTIONS,evalRule,measureText,measureFromCombined,combinedOf,normalizeForMatch,wordInText,dispNum,stepList,checkItems,uncheckedChecks,isDone};
 </script>
 </body>
 </html>
