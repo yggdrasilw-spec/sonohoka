@@ -598,6 +598,8 @@
                     </div>
                     <div id="step-status-badge"></div>
                     <div id="narration" aria-live="polite" aria-atomic="true"></div>
+                    <button id="setup-replay" type="button" hidden>式を書いて読み上げる</button>
+                    <p id="setup-voice-status" role="status" hidden>読み上げを再生できませんでした。端末の日本語音声設定を確認してください。</p>
                 </div>
                 <div class="surface" id="hissanIllustrationPanel" style="display:none">
                     <svg id="hissan-illustration-svg" viewBox="0 0 460 275" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -965,6 +967,9 @@ function speakText(rawText, opts) {
     utter.volume = (opts && typeof opts.volume === "number") ? opts.volume : 1.0;
     utter.text = (opts && opts.raw) ? String(rawText) : convertTextForSpeech(rawText);
 
+    if (opts?.onstart) utter.onstart = opts.onstart;
+    if (opts?.onend) utter.onend = opts.onend;
+    if (opts?.onerror) utter.onerror = opts.onerror;
     window.speechSynthesis.speak(utter);
 }
 
@@ -986,7 +991,7 @@ function stopPresentation() {
     clearHissanRevealTimers();
     illustrationFrames.forEach(id => cancelAnimationFrame(id));
     illustrationFrames.clear();
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if ("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
 }
 let illusTimingTimers = [];
 function clearIllusTimingTimers() {
@@ -4455,13 +4460,21 @@ document.addEventListener('keydown',unlockWritingAudio,true);
 function playWritingSound(kind, milliseconds) {
     const ctx = writingAudio;
     if (!canPlayWritingSound() || ctx?.state !== 'running') return;
-    const buffer = decodedWritingSounds[kind];
+    const buffer = decodedWritingSounds[kind==='contact' ? 'point' : kind];
     if (!buffer) return;
     const source = ctx.createBufferSource();
     const volume = ctx.createGain();
     // Leave headroom for the existing spoken explanation.
-    volume.gain.value = ttsEnabled ? .055 : .115;
-    if (kind!=='point') source.playbackRate.value = buffer.duration/(milliseconds/1000);
+    const speaking = ttsEnabled && (writing?.speech && !writing.speech.done || window.speechSynthesis?.speaking);
+    const contact = kind==='contact' || kind==='point';
+    volume.gain.value = (speaking ? .017 : ttsEnabled ? .049 : .096) * (contact ? .60 : 1);
+    if (kind==='write') {
+        // Keep the original recording speed and cut it at the end of the stroke.
+        source.loop = true;
+        source.loopEnd = buffer.duration;
+    } else if (kind==='erase') {
+        source.playbackRate.value = buffer.duration/(milliseconds/1000);
+    }
     source.buffer = buffer;
     source.connect(volume).connect(ctx.destination);
     activeWritingSounds.add(source);
@@ -4471,6 +4484,8 @@ function playWritingSound(kind, milliseconds) {
         volume.disconnect();
     };
     source.start();
+    if (!contact) source.stop(ctx.currentTime+milliseconds/1000);
+    return source;
 }
 function stopWritingSounds() {
     for (const source of activeWritingSounds) source.stop();
@@ -4506,6 +4521,10 @@ function finishWriting(showFollowing = true) {
     if (!writing) return;
     const session = writing;
     writing = null;
+    if (session.speech && !session.speech.done) {
+        clearTimeout(session.speech.timeout);
+        speechSynthesis.cancel();
+    }
     cancelAnimationFrame(session.frame);
     session.overlay.remove();
     session.formulaTarget?.classList.remove('formula-pointed');
@@ -4748,6 +4767,36 @@ function writeWithPencil(step) {
         }
     }
     if (!actions.length) { finishWriting(); return; }
+    const canSpeakSetup = phase==='init' && ttsEnabled && 'speechSynthesis' in window &&
+        (navigator.userActivation?.hasBeenActive ?? true);
+    function startSetupSpeech(text) {
+        const state = session.speech = {started:false,done:false,timeout:null};
+        const settle = (failed = false) => {
+            if (session !== writing || state.done) return;
+            state.started = state.done = true;
+            clearTimeout(state.timeout);
+            if (failed) {
+                byId('setup-replay').hidden = false;
+                byId('setup-voice-status').hidden = false;
+            }
+        };
+        state.timeout = setTimeout(()=>{
+            if (session !== writing || state.done) return;
+            settle(true);
+            speechSynthesis.cancel();
+        },Math.max(3500,Math.min(12000,text.length*270)));
+        try {
+            speakText(text,{raw:true, onstart:()=>{state.started=true},
+                onend:()=>settle(), onerror:()=>settle(true)});
+        } catch { settle(true); }
+        return state;
+    }
+    if (canSpeakSetup && actions[0].formulaCue) {
+        actions.shift();
+        const first = actions[0];
+        // Queue from the trusted click/key task. Native voice startup can be asynchronous.
+        first.speech = startSetupSpeech(first.narration);
+    }
     const pen = el('g', {id:'pencil-tip'});
     pen.innerHTML = '<g transform="rotate(34)"><path d="M0 0L-6 -15V-58Q-6 -62 -2 -62H2Q6 -62 6 -58V-15Z" fill="#ffcc4b" stroke="#493921" stroke-width="1.4"/><path d="M-5 -15L0 0L5 -15Z" fill="#ffe2b4"/><path d="M-2 -6L0 0L2 -6Z" fill="#1e293b"/><path d="M3 -16V-51" stroke="#dc8123" stroke-width="3"/><path d="M-5 -52H5" stroke="#577283" stroke-width="6"/><path d="M-5 -58H5" stroke="#ee8075" stroke-width="5"/></g>';
     const ring = el('circle',{fill:'none',stroke:'#b45309','stroke-width':2});
@@ -4765,15 +4814,24 @@ function writeWithPencil(step) {
             session.formulaTarget = a.formulaTarget;
             session.formulaTarget?.classList.add('formula-pointed');
         }
-        const travel = Math.min(460, 95 + Math.hypot(a.x-from.x,a.y-from.y)*.62);
-        const t = Math.max(0, Math.min(1,(now-start)/travel));
-        const f = Math.max(0, Math.min(1,(now-start-travel)/a.duration));
+        const travel = index===0 && a.speech ? 0 : Math.min(460,95+Math.hypot(a.x-from.x,a.y-from.y)*.62);
+        let t = travel===0 ? 1 : Math.max(0,Math.min(1,(now-start)/travel));
+        if (t===1 && a.narration && canSpeakSetup) {
+            a.speech ??= startSetupSpeech(a.narration);
+            if (!a.speech.started) t = .99;
+        }
+        if (t===1 && a.contactAt===undefined) a.contactAt = now;
+        const f = a.contactAt===undefined ? 0 : Math.min(1,(now-a.contactAt)/a.duration);
         let x = from.x+(a.x-from.x)*t, y = from.y+(a.y-from.y)*t;
         ring.style.display = 'none';
         if (t===1 && !a.sounded && (a.path || a.dot)) {
-            if (a.narration) speakText(a.narration,{raw:true});
             a.sounded = true;
-            playWritingSound(a.dot ? 'point' : a.erase ? 'erase' : 'write',a.duration);
+            if (a.dot) playWritingSound('point');
+            else if (a.erase) playWritingSound('erase',a.duration);
+            else {
+                playWritingSound('contact');
+                playWritingSound('write',a.duration);
+            }
         }
         if (a.dot && t===1) {
             a.dot.classList.remove('ink-hidden');
@@ -4808,7 +4866,7 @@ function writeWithPencil(step) {
         tool.style.visibility = a.formulaCue ? 'hidden' : '';
         tool.dataset.action = a.label;
         tool.setAttribute('transform','translate('+x+' '+y+')');
-        if (f===1) {
+        if (f===1 && (actions[index+1]?.formulaTarget===a.formulaTarget || !session.speech || session.speech.done)) {
             from = {x,y};
             start = now;
             if (++index===actions.length) { finishWriting(); return; }
@@ -4909,6 +4967,9 @@ function applyStepUI() {
         (step.formulaHtml ? "。" + convertTextForSpeech(step.formulaHtml) : "");
 
     byId("equation-result").hidden = step.phase !== "init";
+    byId('setup-voice-status').hidden = true;
+    byId('setup-replay').hidden = step.phase!=='init' || !ttsEnabled || !pencilEnabled ||
+        motion.matches || !('speechSynthesis' in window) || navigator.userActivation?.hasBeenActive!==false;
     const diagramFirst = illusAvailable && !isCoverPhase && illusOrderMode === 'illus-first';
     if (!diagramFirst) writeWithPencil(step);
     const syncedSetupSpeech = step.phase==="init" && !!writing;
@@ -4962,6 +5023,7 @@ function applyStepUI() {
     followStep(step, keepDiagram && illusPanelEl.style.display !== "none");
 }
 byId('see-diagram').addEventListener('click', bringDiagramIntoView);
+byId('setup-replay').addEventListener('click',applyStepUI);
 
 function setHissanSideOpacity(visible) {
     byId('step-panel').style.visibility = visible ? 'visible' : 'hidden';
