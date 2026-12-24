@@ -62,7 +62,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
           choices: [
             {
               key: 'ア',
-              text: '望遠鏡で本物の星を大きく見られるから',
+              text: '屋上の望遠鏡で、本物の星や月の模様を順番に大きく見られるから',
               isCorrect: false,
               errorLabel: '部分一致・混同（①と②の後の話が混ざった）',
               advice: '望遠鏡の会は別の話で、結衣さんは雲が多くて見られませんでした。紙に「①」「②」と番号をふって行を分けましょう。'
@@ -76,7 +76,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'ウ',
-              text: '星座の絵が光るしおりがもらえるから',
+              text: '帰りのおみやげに、星座の絵が暗いところで光るしおりがもらえるから',
               isCorrect: false,
               errorLabel: '情報の混同',
               advice: 'しおりは帰りに売店で買ったものです。「買った」と「もらえる」を区別してメモしましょう。'
@@ -97,7 +97,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
           choices: [
             {
               key: 'ア',
-              text: '午後11時から始まり、望遠鏡で星が見られた',
+              text: '午後11時から始まり、結衣さんも望遠鏡で星が見られた',
               isCorrect: false,
               errorLabel: '時間と否定の聞き落とし',
               advice: '時間は「午前11時」で、望遠鏡の星は「雲が多くて見られなかった」と言っています。できなかったことには「×」をつけましょう。'
@@ -118,7 +118,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'エ',
-              text: '毎週火曜日だけ行われる特別なイベントである',
+              text: '毎週火曜日の午前だけ行われる、予約のいる特別なイベントである',
               isCorrect: false,
               errorLabel: '話題の混同',
               advice: '「火曜日」はイベントの日ではなくお休みの日です。「ただし」の合図が聞こえたら、線を引いて別の欄に書きましょう。'
@@ -259,14 +259,14 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
           choices: [
             {
               key: 'ア',
-              text: 'うさぎやくまの顔のパンを自分で作れるから',
+              text: 'うさぎやくまの顔をした動物パンを、自分の手で作れるから',
               isCorrect: false,
               errorLabel: '部分一致・混同（①と②が混ざった）',
               advice: '動物パンはポイント②の話です。紙に「①」「②」と番号をふって行を分けると混ざらなくなります。'
             },
             {
               key: 'イ',
-              text: '窯の中に入って、パンを焼くことができるから',
+              text: '大きな窯の近くに入って、自分のパンを焼くことができるから',
               isCorrect: false,
               errorLabel: '言い過ぎ・すり替え',
               advice: '「窯の前で見る」と言っていて、中に入るとは言っていません。単語の横に短い理由をそえてメモしましょう。'
@@ -280,7 +280,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'エ',
-              text: '焼きたての丸パンが必ずもらえるから',
+              text: '見学の終わりに、焼きたての丸パンがおみやげにもらえるから',
               isCorrect: false,
               errorLabel: '情報の混同',
               advice: '丸パンは帰りにもらったもので、窯のおすすめ理由ではありません。話題ごとに書く場所を分けましょう。'
@@ -336,7 +336,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'イ',
-              text: 'エプロンを忘れると、体験に参加できないこと',
+              text: 'エプロンと三角巾を忘れると、その日の体験に参加できないこと',
               isCorrect: false,
               errorLabel: '条件の取り違え',
               advice: 'エプロンを忘れたら「お店のものを借りる」ので、参加できないわけではありません。条件と結果を矢印でつなげてメモしましょう。'
@@ -350,7 +350,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'エ',
-              text: 'とても大きなお店なので、迷子になりやすいこと',
+              text: '店の中がとても広くて、友だちとはぐれて迷子になりやすいこと',
               isCorrect: false,
               errorLabel: '反対の内容（小さなお店）',
               advice: '冒頭で「小さなお店」と言っています。話の最初に出てくる全体の特徴も、テーマの横に一言メモしておくと安心です。'
@@ -456,14 +456,14 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
           choices: [
             {
               key: 'ア',
-              text: 'バッタやてんとう虫を見つけられるから',
+              text: '草むらでバッタやてんとう虫などの生き物を見つけられるから',
               isCorrect: false,
               errorLabel: '部分一致・混同（①と②が混ざった）',
               advice: '生き物さがしはポイント②の話です。紙に「①」「②」と番号をふって行を分けると混ざらなくなります。'
             },
             {
               key: 'イ',
-              text: '川で魚のつかみ取りができるから',
+              text: '浅い川に入って、小さな魚のつかみ取りができるから',
               isCorrect: false,
               errorLabel: '否定の聞き落とし',
               advice: '魚のつかみ取りは、長ぐつを忘れてできませんでした。できなかったことには「×」をつけてメモしましょう。'
@@ -491,14 +491,14 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
           choices: [
             {
               key: 'ア',
-              text: '午後9時から始まり、葵さんも魚のつかみ取りをした',
+              text: '午後9時から始まり、葵さんも浅い川で魚のつかみ取りをした',
               isCorrect: false,
               errorLabel: '時間と否定の聞き落とし',
               advice: '時間は「午前9時」で、魚のつかみ取りは「できませんでした」と言っています。できなかったことには「×」をつけましょう。'
             },
             {
               key: 'イ',
-              text: '午前9時から始まり、葵さんも魚のつかみ取りをした',
+              text: '午前9時から始まり、葵さんも浅い川で魚のつかみ取りをした',
               isCorrect: false,
               errorLabel: '否定の聞き落とし',
               advice: '魚のつかみ取りは、長ぐつを忘れてできませんでした。「×長ぐつ」のように理由も短くそえてメモしましょう。'
@@ -512,7 +512,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'エ',
-              text: '雨の日だけ行われる特別なイベントである',
+              text: '雨が降った日だけ行われる、長ぐつがいる特別なイベントである',
               isCorrect: false,
               errorLabel: '話題の混同',
               advice: '雨の日は作戦そのものが中止になります。「ただし」の合図が聞こえたら、線を引いて別の欄に書きましょう。'

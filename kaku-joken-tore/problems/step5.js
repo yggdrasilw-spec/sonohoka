@@ -20,7 +20,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "sentences": null,
    "chars": [
     100,
-    145
+    140
    ],
    "lines": null,
    "paragraphs": [
@@ -48,14 +48,15 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
      "９人",
      "５人",
      "３０人"
-    ]
+    ],
+    "para": 0
    },
    {
     "id": "r3",
     "label": "全体で 100字〜140字くらい",
     "type": "char_range",
     "min": 100,
-    "max": 145
+    "max": 140
    }
   ],
   "selfChecklist": [
@@ -91,7 +92,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "sentences": null,
    "chars": [
     100,
-    145
+    140
    ],
    "lines": null,
    "paragraphs": [
@@ -120,14 +121,15 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
       "130",
       "１３０"
      ]
-    ]
+    ],
+    "para": 0
    },
    {
     "id": "r3",
     "label": "全体で 100字〜140字くらい",
     "type": "char_range",
     "min": 100,
-    "max": 145
+    "max": 140
    }
   ],
   "selfChecklist": [
@@ -163,7 +165,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "sentences": null,
    "chars": [
     100,
-    145
+    140
    ],
    "lines": null,
    "paragraphs": [
@@ -201,14 +203,15 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
       "水とう",
       "水筒"
      ]
-    ]
+    ],
+    "groupParas": [0, 0, 0, 0, 1]
    },
    {
     "id": "r3",
     "label": "全体で 100字〜140字くらい",
     "type": "char_range",
     "min": 100,
-    "max": 145
+    "max": 140
    }
   ],
   "selfChecklist": [
@@ -243,7 +246,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "sentences": null,
    "chars": [
     100,
-    145
+    140
    ],
    "lines": null,
    "paragraphs": [
@@ -267,14 +270,16 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
      "横断歩道",
      "工事中",
      "一列"
-    ]
+    ],
+    "para": 0,
+    "selfCheck": true
    },
    {
     "id": "r3",
     "label": "全体で 100字〜140字くらい",
     "type": "char_range",
     "min": 100,
-    "max": 145
+    "max": 140
    }
   ],
   "selfChecklist": [
@@ -309,7 +314,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "sentences": null,
    "chars": [
     100,
-    145
+    140
    ],
    "lines": null,
    "paragraphs": [
@@ -337,14 +342,15 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
      "落ち着く",
      "ねむい",
      "眠い"
-    ]
+    ],
+    "para": 0
    },
    {
     "id": "r3",
     "label": "全体で 100字〜140字くらい",
     "type": "char_range",
     "min": 100,
-    "max": 145
+    "max": 140
    }
   ],
   "selfChecklist": [
@@ -380,7 +386,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
   "sentences": null,
   "chars": [
    100,
-   145
+   140
   ],
   "lines": null,
   "paragraphs": [
@@ -408,14 +414,15 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
     "１０人",
     "８人",
     "３２人"
-   ]
-  },
+   ],
+    "para": 0
+   },
   {
    "id": "r3",
    "label": "全体で 100字〜140字くらい",
    "type": "char_range",
    "min": 100,
-   "max": 145
+   "max": 140
   }
  ],
  "selfChecklist": [
@@ -451,7 +458,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
   "sentences": null,
   "chars": [
    100,
-   145
+   140
   ],
   "lines": null,
   "paragraphs": [
@@ -480,14 +487,15 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
      "95",
      "９５"
     ]
-   ]
-  },
+   ],
+    "para": 0
+   },
   {
    "id": "r3",
    "label": "全体で 100字〜140字くらい",
    "type": "char_range",
    "min": 100,
-   "max": 145
+   "max": 140
   }
  ],
  "selfChecklist": [
@@ -523,7 +531,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
   "sentences": null,
   "chars": [
    100,
-   145
+   140
   ],
   "lines": null,
   "paragraphs": [
@@ -557,14 +565,15 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
     [
      "雨の日"
     ]
-   ]
-  },
+   ],
+    "groupParas": [0, 0, 0, 1]
+   },
   {
    "id": "r3",
    "label": "全体で 100字〜140字くらい",
    "type": "char_range",
    "min": 100,
-   "max": 145
+   "max": 140
   }
  ],
  "selfChecklist": [

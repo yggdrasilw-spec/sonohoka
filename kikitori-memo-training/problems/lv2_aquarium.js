@@ -31,7 +31,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
         {
           speakerId: 'kenta',
           html: 'おはようございます。ぼくは<ruby>先週<rt>せんしゅう</rt></ruby>の日よう日、<ruby>家族<rt>かぞく</rt></ruby>と「みなと<ruby>水族館<rt>すいぞくかん</rt></ruby>」に行ってきました。小さな水族館ですが、おすすめのポイントが<span class="hl hl-signal"><span class="hl-tag">合図</span>2つ</span>あります。',
-          speak: 'おはようございます。ぼくは先週の日曜日、家族と、みなと水族館に行ってきました。小さな水族館ですが、おすすめのポイントが、ふたつあります。'
+          speak: 'おはようございます。ぼくはせんしゅうの日曜日、家族と、みなと水族館にいってきました。小さな水族館ですが、おすすめのポイントが、ふたつあります。'
         },
         {
           speakerId: 'kenta',
@@ -41,17 +41,17 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
         {
           speakerId: 'kenta',
           html: '<span class="hl hl-signal"><span class="hl-tag">合図</span>2つ目は</span>、<span class="hl hl-evidence"><span class="hl-tag">問2根拠</span><ruby>午後<rt>ごご</rt></ruby>2時から始まる「ペンギンのおやつタイム」です。<ruby>飼育員<rt>しいくいん</rt></ruby>さんが魚を<ruby>投<rt>な</rt></ruby>げると、ペンギンが目の前まで走ってくるので、とても近くで見られます。</span><span class="hl hl-hook"><span class="hl-tag">質問フック①</span>えさやり<ruby>体験<rt>たいけん</rt></ruby>もできるそうですが、ぼくは時間が合わずできませんでした。</span>',
-          speak: 'ふたつめは、ごご2時から始まる、ペンギンのおやつタイムです。飼育員さんが魚を投げると、ペンギンが目の前まで走ってくるので、とても近くで見られます。えさやり体験もできるそうですが、ぼくは時間が合わず、できませんでした。'
+          speak: 'ふたつめは、ごごにじから始まる、ペンギンのおやつタイムです。飼育員さんが魚を投げると、ペンギンが目の前まで走ってくるので、とても近くで見られます。えさやり体験もできるそうですが、ぼくは時間が合わず、できませんでした。'
         },
         {
           speakerId: 'kenta',
           html: '<span class="hl hl-signal"><span class="hl-tag">合図</span>ただし</span>、行くときに気をつけてほしいことがあります。<span class="hl hl-evidence"><span class="hl-tag">問3根拠</span>みなと水族館は<ruby>毎週<rt>まいしゅう</rt></ruby>水よう日がお休み</span>です。また、土よう日はとても<ruby>混<rt>こ</rt></ruby>むので、日よう日の朝早く行くのがおすすめです。',
-          speak: 'ただし、行くときに気をつけてほしいことがあります。みなと水族館は、毎週水曜日がお休みです。また、土曜日はとても混むので、日曜日の朝早く行くのがおすすめです。'
+          speak: 'ただし、行くときに気をつけてほしいことがあります。みなと水族館は、まいしゅう水曜日がお休みです。また、土曜日はとても混むので、日曜日の朝早く行くのがおすすめです。'
         },
         {
           speakerId: 'kenta',
           html: '<span class="hl hl-hook"><span class="hl-tag">質問フック②</span>帰りにおみやげ売り場で、お気に入りのぬいぐるみを1つ買いました。</span>みなさんもぜひ行ってみてください。',
-          speak: '帰りにおみやげ売り場で、お気に入りのぬいぐるみをひとつ買いました。みなさんも、ぜひ行ってみてください。'
+          speak: '帰りにおみやげ売り場で、お気に入りのぬいぐるみをひとつ買いました。みなさんも、ぜひいってみてください。'
         }
       ],
       questions: [
@@ -62,7 +62,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
           choices: [
             {
               key: 'ア',
-              text: 'イルカのショーを一番前の席で見られるから',
+              text: 'イルカのショーを一番前の席で、水しぶきを近くに感じながら見られるから',
               isCorrect: false,
               errorLabel: '常識バイアス（イメージで選んでしまった）',
               advice: '「水族館＝イルカショー」と頭のイメージで選んでしまいました。メモに書いた言葉だけをたよりに答えるクセをつけましょう。'
@@ -76,7 +76,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'ウ',
-              text: '大きなサメやエイに直接さわれるから',
+              text: '大きなサメやエイの水そうに手を入れて、直接さわれるから',
               isCorrect: false,
               errorLabel: '言い過ぎ・すり替え',
               advice: '「エイやサメ」は合っていますが、さわれるとは言っていません。単語の横に「→ 海を歩く気分」と短い理由をそえてメモしましょう。'
@@ -97,7 +97,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
           choices: [
             {
               key: 'ア',
-              text: '午前2時から始まり、健太さんもえさやり体験をした',
+              text: '午前2時から始まり、健太さんも飼育員さんとえさやり体験をした',
               isCorrect: false,
               errorLabel: '時間と否定の聞き落とし',
               advice: '時間は「午後2時（14:00）」で、えさやりは「できなかった」と言っています。できなかったことには「×」マークをつけてメモしましょう。'
@@ -118,7 +118,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'エ',
-              text: '毎週水曜日だけ行われる特別なイベントである',
+              text: '毎週水曜日の午後だけ行われる、予約のいる特別なイベントである',
               isCorrect: false,
               errorLabel: '話題の混同',
               advice: '「水曜日」はイベントの日ではなくお休みの日です。「ただし」という合図ことばが聞こえたら、線を引いて別の欄に書きましょう。'

@@ -20,7 +20,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "sentences": null,
    "chars": [
     120,
-    165
+    160
    ],
    "lines": null,
    "paragraphs": [
@@ -45,7 +45,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
     "label": "全体で 120字〜160字くらい",
     "type": "char_range",
     "min": 120,
-    "max": 165
+    "max": 160
    }
   ],
   "selfChecklist": [
@@ -81,7 +81,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "sentences": null,
    "chars": [
     120,
-    165
+    160
    ],
    "lines": null,
    "paragraphs": [
@@ -110,14 +110,16 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
       "Bさん",
       "Ｂさん"
      ]
-    ]
+    ],
+    "para": 0,
+    "selfCheck": true
    },
    {
     "id": "r3",
     "label": "全体で 120字〜160字くらい",
     "type": "char_range",
     "min": 120,
-    "max": 165
+    "max": 160
    }
   ],
   "selfChecklist": [
@@ -153,7 +155,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "sentences": null,
    "chars": [
     120,
-    165
+    160
    ],
    "lines": null,
    "paragraphs": [
@@ -175,14 +177,16 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
     "words": [
      "食品ロス",
      "冷蔵庫"
-    ]
+    ],
+    "para": 0,
+    "selfCheck": true
    },
    {
     "id": "r3",
     "label": "全体で 120字〜160字くらい",
     "type": "char_range",
     "min": 120,
-    "max": 165
+    "max": 160
    }
   ],
   "selfChecklist": [
@@ -218,7 +222,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "sentences": null,
    "chars": [
     120,
-    165
+    160
    ],
    "lines": null,
    "paragraphs": [
@@ -235,9 +239,9 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    },
    {
     "id": "r2",
-    "label": "4つの情報（土曜・9時30分・体育館・合奏/合唱）",
+    "label": "5つの情報（土曜・9時30分・体育館・合奏・合唱）",
     "type": "include_group_count",
-    "minGroups": 4,
+    "minGroups": 5,
     "groups": [
      [
       "土曜"
@@ -252,8 +256,12 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
      ],
      [
       "合奏"
+     ],
+     [
+      "合唱"
      ]
-    ]
+    ],
+    "groupParas": [0, 0, 0, 1, 1]
    },
    {
     "id": "r3",
@@ -265,7 +273,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
     "label": "全体で 120字〜160字くらい",
     "type": "char_range",
     "min": 120,
-    "max": 165
+    "max": 160
    }
   ],
   "selfChecklist": [
@@ -301,7 +309,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "sentences": null,
    "chars": [
     120,
-    165
+    160
    ],
    "lines": null,
    "paragraphs": [
@@ -323,20 +331,21 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
     "minGroups": 2,
     "groups": [
      [
-      "紙のノート",
-      "ノート"
+      "紙のノート"
      ],
      [
       "タブレット"
      ]
-    ]
+    ],
+    "para": 0,
+    "selfCheck": true
    },
    {
     "id": "r3",
     "label": "全体で 120字〜160字くらい",
     "type": "char_range",
     "min": 120,
-    "max": 165
+    "max": 160
    }
   ],
   "selfChecklist": [
@@ -372,7 +381,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
   "sentences": null,
   "chars": [
    120,
-   165
+   160
   ],
   "lines": null,
   "paragraphs": [
@@ -408,8 +417,9 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
     [
      "図書委員"
     ]
-   ]
-  },
+   ],
+    "groupParas": [0, 0, 0, 1]
+   },
   {
    "id": "r3",
    "label": "「です・ます」調で そろえる（簡易チェック）",
@@ -420,7 +430,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "label": "全体で 120字〜160字くらい",
    "type": "char_range",
    "min": 120,
-   "max": 165
+   "max": 160
   }
  ],
  "selfChecklist": [
@@ -456,7 +466,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
   "sentences": null,
   "chars": [
    120,
-   165
+   160
   ],
   "lines": null,
   "paragraphs": [
@@ -485,14 +495,16 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
      "Bさん",
      "Ｂさん"
     ]
-   ]
-  },
+   ],
+    "para": 0,
+    "selfCheck": true
+   },
   {
    "id": "r3",
    "label": "全体で 120字〜160字くらい",
    "type": "char_range",
    "min": 120,
-   "max": 165
+   "max": 160
   }
  ],
  "selfChecklist": [
@@ -528,7 +540,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
   "sentences": null,
   "chars": [
    120,
-   165
+   160
   ],
   "lines": null,
   "paragraphs": [
@@ -550,14 +562,16 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "words": [
     "あいさつ",
     "心の距離"
-   ]
-  },
+   ],
+    "para": 0,
+    "selfCheck": true
+   },
   {
    "id": "r3",
    "label": "全体で 120字〜160字くらい",
    "type": "char_range",
    "min": 120,
-   "max": 165
+   "max": 160
   }
  ],
  "selfChecklist": [

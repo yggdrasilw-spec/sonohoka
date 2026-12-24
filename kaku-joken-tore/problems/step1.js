@@ -17,8 +17,8 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "すきな わけ"
   ],
   "slotPlaceholders": [
-   "カレーライス",
-   "あまくても おいしい"
+   "ハンバーグ",
+   "お肉が やわらかくて、ごはんが すすむ"
   ],
   "paragraphLabels": null,
   "targetRange": {
@@ -75,8 +75,8 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "すきな わけ"
   ],
   "slotPlaceholders": [
-   "パンダ",
-   "のんびり ささを 食べる ようすが すき"
+   "うさぎ",
+   "耳が 長くて、ぴょんぴょん はねる ようすが かわいい"
   ],
   "paragraphLabels": null,
   "targetRange": {
@@ -133,8 +133,8 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "そこで できること"
   ],
   "slotPlaceholders": [
-   "としょしつ",
-   "すきな 本を たくさん よむことが "
+   "たいいくかん",
+   "ひろい ばしょで、思いきり からだを うごかすことが "
   ],
   "paragraphLabels": null,
   "targetRange": {
@@ -191,8 +191,8 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "おもったこと"
   ],
   "slotPlaceholders": [
-   "なわとびの まえとびが 10かい とべること",
-   "毎日 れんしゅうして よかった"
+   "さかあがりが できること",
+   "あきらめないで れんしゅうして よかった"
   ],
   "paragraphLabels": null,
   "targetRange": {
@@ -249,8 +249,8 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "うれしかったこと"
   ],
   "slotPlaceholders": [
-   "けんた",
-   "おとした けしごむを ひろって "
+   "ゆい",
+   "わすれものを かしてくれて "
   ],
   "paragraphLabels": null,
   "targetRange": {
@@ -307,9 +307,9 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
   "すきな わけ"
  ],
  "slotPlaceholders": [
-  "あお",
-  "そらや うみを おもいだして、すっきりする"
- ],
+   "みどり",
+   "木の はっぱを おもいだして、ほっとする"
+  ],
  "paragraphLabels": null,
  "targetRange": {
   "sentences": [
@@ -365,9 +365,9 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
   "そこで できること"
  ],
  "slotPlaceholders": [
-  "ねるまえに えほんを よむ",
-  "おうちの 人と ゆっくり おはなしすることが "
- ],
+   "あさごはんを たべる",
+   "かぞくと ゆっくり おはなしすることが "
+  ],
  "paragraphLabels": null,
  "targetRange": {
   "sentences": [
@@ -423,9 +423,9 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
   "したい わけ"
  ],
  "slotPlaceholders": [
-  "うみで およぐこと",
-  "つめたい 水の なかで、たくさん あそびたい"
- ],
+   "山に のぼること",
+   "たかい ところから、まちを ながめてみたい"
+  ],
  "paragraphLabels": null,
  "targetRange": {
   "sentences": [

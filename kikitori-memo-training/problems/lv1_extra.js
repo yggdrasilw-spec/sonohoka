@@ -62,7 +62,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
           choices: [
             {
               key: 'ア',
-              text: 'あしたの3時間目、学校のプール',
+              text: 'あしたの3時間目に、学校のプールで',
               isCorrect: false,
               errorLabel: '「いつ」の聞き落とし',
               advice: '「あした」ではなく「らいしゅうの月曜日」でした。曜日だけでなく「らいしゅう」までメモしましょう。'
@@ -83,7 +83,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'エ',
-              text: 'らいしゅうの月曜日、昼休みに、たいいくかん',
+              text: 'らいしゅうの月曜日、昼休みに、たいいくかんの前で',
               isCorrect: false,
               errorLabel: '時間・場所の聞き落とし',
               advice: '「3時間目」で、場所は「学校のプール」でした。時間と場所はセットでメモしましょう。'
@@ -146,14 +146,14 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'ウ',
-              text: '水の温度をはかる',
+              text: '先生が水の温度をはかって、みんなに知らせる',
               isCorrect: false,
               errorLabel: '「だれが」の聞き落とし',
               advice: '水の温度をはかるのは、その日の朝に先生がすることです。「先生が」のように、だれがするかも短くそえてメモしましょう。'
             },
             {
               key: 'エ',
-              text: 'みんなで記念写真をとる',
+              text: 'プールサイドにならんで、みんなで記念写真をとる',
               isCorrect: false,
               errorLabel: '順序の聞き落とし',
               advice: '記念写真は「おわったあと」です。「さいしょ」「おわったあと」のような順序の言葉に印をつけましょう。'
@@ -342,14 +342,14 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'ウ',
-              text: '実の重さをはかり、メモ用紙に書く',
+              text: '赤くなった実の重さをはかり、メモ用紙に書く',
               isCorrect: false,
               errorLabel: '順序の聞き落とし',
               advice: '実の重さくらべは「1週間後」の予定です。「あした」と「1週間後」のような時間の言葉に印をつけましょう。'
             },
             {
               key: 'エ',
-              text: '花壇に新しい種をまく',
+              text: '中庭の花壇に、新しいミニトマトの種をまく',
               isCorrect: false,
               errorLabel: '話に出ていない言葉',
               advice: '「種をまく」は話に出てきませんでした。迷ったら自分のメモを見返して、書いてある言葉を選びましょう。'
@@ -475,7 +475,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'エ',
-              text: 'こんしゅうの木曜日、放課後に、たいいくかん',
+              text: 'こんしゅうの木曜日、放課後に、1かいのたいいくかん',
               isCorrect: false,
               errorLabel: '思い込み（常識バイアス）',
               advice: '「発表＝たいいくかん」とイメージで選んでしまいました。聞いた言葉だけをメモして、それを見て答えましょう。'

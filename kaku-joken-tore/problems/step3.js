@@ -17,7 +17,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "sentences": null,
    "chars": [
     60,
-    85
+    80
    ],
    "lines": [
     3,
@@ -174,7 +174,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
    "sentences": null,
    "chars": [
     60,
-    85
+    80
    ],
    "lines": [
     3,
@@ -280,7 +280,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
   "sentences": null,
   "chars": [
    60,
-   85
+   80
   ],
   "lines": [
    3,
@@ -337,7 +337,7 @@ window.KAKU_QUESTIONS = (window.KAKU_QUESTIONS || []).concat([
   "sentences": null,
   "chars": [
    60,
-   85
+   80
   ],
   "lines": [
    3,

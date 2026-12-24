@@ -73,7 +73,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
           choices: [
             {
               key: 'ア',
-              text: '全員がそろって動きやすく、体育館でも安全に踊れるから',
+              text: 'みんながそろって動きやすく、体育館でもぶつからず安全に踊れるから',
               isCorrect: false,
               errorLabel: '部分一致・混同',
               advice: '体育館ではジャンプが危ないので、予備の曲に変える話でした。第一候補の理由と予備の条件を別の欄に分けましょう。'
@@ -94,7 +94,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'エ',
-              text: '曲が長くて見ごたえがあり、集合時間が遅くて済むから',
+              text: '曲が長くて見ごたえがあり、当日の集合時間が遅くて済むから',
               isCorrect: false,
               errorLabel: '反対の内容・修正前トラップ',
               advice: '曲は3分と短めで、集合時間は8時30分から8時に早くなりました。数字と矢印の向きをセットでメモしましょう。'
@@ -108,7 +108,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
           choices: [
             {
               key: 'ア',
-              text: 'ダンスは中止にして、運動会を次の週にのばす',
+              text: 'ダンスの発表は中止にして、運動会そのものを次の週にのばす',
               isCorrect: false,
               errorLabel: '未言及（常識バイアス）',
               advice: '運動会をのばすという話は出ていません。メモにない解決策に引っ張られないようにしましょう。'
@@ -122,14 +122,14 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'ウ',
-              text: '体育館でも「青空ジャンプ」をそのまま踊る',
+              text: '体育館でも、校庭と同じ「青空ジャンプ」をそのまま踊る',
               isCorrect: false,
               errorLabel: '条件の聞き落とし',
               advice: '体育館ではジャンプが危ないので、曲を変えることになりました。「もし」の後の条件までメモしましょう。'
             },
             {
               key: 'エ',
-              text: 'スカーフの色を黄色に変えて踊る',
+              text: '衣装のスカーフの色を黄色に変えて、体育館で踊る',
               isCorrect: false,
               errorLabel: '情報の誤結合',
               advice: 'スカーフの色は明日相談する未決定の話題です。話題ごとに書く場所をずらして整理すると混ざりません。'
@@ -143,7 +143,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
           choices: [
             {
               key: 'ア',
-              text: '当初の予定どおり、午前8時30分集合となった',
+              text: '当初の予定どおり、午前8時30分に校庭の入口へ集合となった',
               isCorrect: false,
               errorLabel: '修正前トラップ',
               advice: '途中で変更された最初の案を選んでしまいました。「変更する」と聞こえたら、消さずに二重線と矢印（8:30→8:00）で書き直しましょう。'
@@ -157,7 +157,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'ウ',
-              text: '雨で体育館になるため、集合が午前8時に変更された',
+              text: '雨で体育館の発表になるため、集合が午前8時に変更された',
               isCorrect: false,
               errorLabel: '理由の混同',
               advice: '集合時間の変更理由は「衣装のチェックに時間がかかるから」です。理由と変更をセットで書きましょう。'
@@ -322,21 +322,21 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'イ',
-              text: '劇は中止にして、発表会を次の週にのばす',
+              text: '劇の発表は中止にして、学習発表会そのものを次の週にのばす',
               isCorrect: false,
               errorLabel: '未言及（常識バイアス）',
               advice: '発表会をのばすという話は出ていません。メモにない解決策に引っ張られないようにしましょう。'
             },
             {
               key: 'ウ',
-              text: '青い布なしで、そのまま「川をわたる場面」をやる',
+              text: '青い布を使わずに、そのまま「川をわたる場面」をみんなで演じる',
               isCorrect: false,
               errorLabel: '条件の聞き落とし',
               advice: '布が借りられなければ場面そのものを変えることになりました。「もし」の後の条件までメモしましょう。'
             },
             {
               key: 'エ',
-              text: '主人公の衣装を青い帽子に変えてやる',
+              text: '主人公の衣装を青い帽子とマントに変えて演じる',
               isCorrect: false,
               errorLabel: '情報の誤結合',
               advice: '青い帽子は明日相談する未決定の話題です。話題ごとに書く場所をずらして整理すると混ざりません。'
@@ -350,7 +350,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
           choices: [
             {
               key: 'ア',
-              text: '当初の予定どおり、水曜日までとなった',
+              text: '当初の予定どおり、水曜日の放課後の提出までとなった',
               isCorrect: false,
               errorLabel: '修正前トラップ',
               advice: '途中で変更された最初の案を選んでしまいました。「変更する」と聞こえたら、消さずに二重線と矢印（水→月朝）で書き直しましょう。'
@@ -522,14 +522,14 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
           choices: [
             {
               key: 'ア',
-              text: '出店は中止にして、バザーを次の週にのばす',
+              text: 'クラスの出店は中止にして、バザー全体を次の週にのばす',
               isCorrect: false,
               errorLabel: '未言及（常識バイアス）',
               advice: 'バザーをのばすという話は出ていません。メモにない解決策に引っ張られないようにしましょう。'
             },
             {
               key: 'イ',
-              text: '体育館でも手作りしおりをたくさん並べる',
+              text: '体育館でも、手作りしおりを机いっぱいにたくさん並べる',
               isCorrect: false,
               errorLabel: '条件の聞き落とし',
               advice: '体育館では机が少なくて、たくさん並べる場所が取れない話でした。「もし」の後の条件までメモしましょう。'
@@ -543,7 +543,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'エ',
-              text: 'しおりを2枚で80円のセットにして売る',
+              text: '手作りしおりを2枚で80円のお得なセットにして売る',
               isCorrect: false,
               errorLabel: '情報の誤結合',
               advice: '値段のセットは明日相談する未決定の話題です。話題ごとに書く場所をずらして整理すると混ざりません。'
@@ -557,7 +557,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
           choices: [
             {
               key: 'ア',
-              text: '当初の予定どおり、午前9時集合となった',
+              text: '当初の予定どおり、午前9時に教室の前に集合となった',
               isCorrect: false,
               errorLabel: '修正前トラップ',
               advice: '途中で変更された最初の案を選んでしまいました。「変更する」と聞こえたら、消さずに二重線と矢印（9:00→8:30）で書き直しましょう。'
@@ -578,7 +578,7 @@ window.KIKITORI_PROBLEMS = (window.KIKITORI_PROBLEMS || []).concat([
             },
             {
               key: 'エ',
-              text: '雨で体育館になるため、集合が8時30分に変更された',
+              text: '雨で体育館の出店になるため、集合が8時30分に変更された',
               isCorrect: false,
               errorLabel: '理由の混同',
               advice: '集合時間の変更理由は「看板の設置に時間がかかるから」です。理由と変更をセットで書きましょう。'
