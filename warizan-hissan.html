@@ -1550,11 +1550,12 @@ class AdvancedDivisionEngine {
 
         const showDotsInThisProblem = dvdParse.hasDot || divParse.hasDot || (route === "advance");
 
+        const extendIntegerDividend = !dvdParse.hasDot && !divParse.hasDot && route==="advance";
         const baseDots = {
             divOriginal: (divParse.hasDot && showDotsInThisProblem) ? divParse.dotAfter : null,
             divCurrent: (divParse.hasDot && showDotsInThisProblem) ? divParse.dotAfter : null,
-            dvdOriginal: (showDotsInThisProblem) ? dvdParse.dotAfter + M : null,
-            dvdCurrent: (showDotsInThisProblem) ? dvdParse.dotAfter + M + D : null,
+            dvdOriginal: (showDotsInThisProblem && !extendIntegerDividend) ? dvdParse.dotAfter + M : null,
+            dvdCurrent: (showDotsInThisProblem && !extendIntegerDividend) ? dvdParse.dotAfter + M + D : null,
             quotient: null, remainder: null, remainderRow: null, isMoved: false,
             showDvdOrigInit: dvdParse.hasDot && showDotsInThisProblem
         };
@@ -2142,7 +2143,7 @@ class AdvancedDivisionEngine {
             }
         }
 
-        if (route === "advance" && showDotsInThisProblem) {
+        if (route === "advance" && showDotsInThisProblem && (!extendIntegerDividend || stopI>finalDvdDotAfter)) {
             currentDots.showDvdOrigInit = true;
             currentDots.quotient = finalDvdDotAfter + M;
 
@@ -2275,7 +2276,19 @@ class AdvancedDivisionEngine {
             maskFromCol: currentMaskFromCol, pulseBoxes: []
         });
 
-        return { initialCells, steps, totalRows: currentRow + 2, totalCols: M + N, M, N };
+        if (extendIntegerDividend) {
+            let openedDecimal = false;
+            const boundary = M + finalDvdDotAfter;
+            for (const step of steps) {
+                if (step.writeCells?.some(cell=>cell.r===1 && cell.isNewZero && cell.c===boundary) && !openedDecimal) {
+                    openedDecimal = true;
+                    step.addedDividendDot = true;
+                    step.description = "一の位の右に小数点を打ち、0を補って横線をのばします。"+step.description;
+                }
+                if (openedDecimal) step.dots.dvdOriginal = step.dots.dvdCurrent = boundary;
+            }
+        }
+        return { initialCells, steps, totalRows: currentRow + 2, totalCols: M + N, M, N, extendIntegerDividend };
     }
 }
 
@@ -4350,12 +4363,14 @@ function gridAt(state, index) {
     const rows = Array.from({length: state.totalRows}, () =>
         Array.from({length: state.totalCols}, () => ({char:''})));
     for (const cell of state.initialCells) rows[cell.r][cell.c].char = cell.char;
-    for (let c = state.M; c < state.totalCols; c++) rows[1][c].borderTop = true;
+    const topEnd = state.extendIntegerDividend ? state.initialCells.at(-1).c+1 : state.totalCols;
+    for (let c = state.M; c < topEnd; c++) rows[1][c].borderTop = true;
     for (let i = 0; i <= index; i++) {
         const step = state.steps[i];
         for (const {r, c, ...write} of step.writeCells || []) {
             const cell = rows[r][c];
             Object.assign(cell, write, { isGuide: !!write.isGuide });
+            if (state.extendIntegerDividend && r===1 && write.isNewZero) cell.borderTop = true;
             cell.isDropping = i === index && r > 1 && ['drop','remainder-drop'].includes(step.phase);
         }
     }
@@ -4405,6 +4420,17 @@ let pencilEnabled = true;
 let writing = null;
 let writingSounds = true;
 let writingAudio;
+let writingBuffers;
+const decodedWritingSounds = {};
+// CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Trimmed, faded and level-adjusted.
+// Write: ani_music, https://freesound.org/people/ani_music/sounds/632475/
+// Erase: jonahlpayne, https://freesound.org/people/jonahlpayne/sounds/827465/
+// Point: CaptainYulef, https://freesound.org/people/CaptainYulef/sounds/594226/
+const recordingClips = {
+    "write": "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",
+    "erase": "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",
+    "point": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAwAAAAAAAAAAAAAAD/84TAAAAAAAAAAAAASW5mbwAAAA8AAAAGAAAEIABRUVFRUVFRUVFRUVFRUVFRdHR0dHR0dHR0dHR0dHR0dHSXl5eXl5eXl5eXl5eXl5eXurq6urq6urq6urq6urq6urrd3d3d3d3d3d3d3d3d3d3d3f////////////////////8AAAAATGF2YzYxLjE5AAAAAAAAAAAAAAAAJAPAAAAAAAAABCDpxw9WAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/82TEABaRTn1JRkAAgADf/iIztEY55NP2TJpsCAAIPAUAUDyixc+yBcXfT3/m9ETRErd7QXPv93euX0RJIQ5gmH0QfcsPy9QYghy//1fLn+GOX/+vwwUDETvB96jhQMQfg+9USHOH1XGiyiSQSXHIFC2XQ2AJi/7FwkEGQtJj6V5cXZB1sIKHyN4vxcEQljn/82TEKCdCQtZfj2ABE8eSydJQMUWKwHJSzQ+jrb5aEiJ0rkohkyjNl0KUnsLkXidRlWHyIqI3sPFXrOr9KUouY33r9lvifbffgc/r7A30KTMZ3IKdBW1c+mb8zN8nmJ2ZnunoMRTpTegnyF5KU8jL935LWilX/////ZiPbKoEjnIbgABoGawnJChbCAECcX//82TEDh+CpqlHz2gBMdKGn5ecwsluJGlDnLwSGCh2gdIeiSHsfUkkbm6Jqo3qcumRtLrHDMcQ9nOmxuXS4hNkJcLjmxkVGC761orqQSSRQWt60Kex4+Xi8jNXOKQSrRRpJLRR0Va1oI0qXrWp62RU6k9SnRZVr9ZiybGX8oCa/kuZCpGWO+2BzZWzwHKadGb/82TEEyCicoiiwk0TYh1aTqo/SRGdM2OS5YVW151cuzGXFf0wIAuGTSlKxg0iZISWnuTColEIATKiwwAITHUwyw0WDQhFA9Fyxq2VpwRdZuP7N3Hxm2rOt2CjgZaGPPRfajc3CnZJmp+/I4aDJup2700ad/elOZUyC0sxBf66hE+DVGUX5lewjtIScqEwU6z/82TEEx9ijmAAewzp5OUgYYN1CXhBlEEpMNiSpOVIdBUdI4iUJR9b5mWkpjTSJyXkiUDAJLnEiRIBEgYBEWJa8kUecSufW+f/OfyaDAIkSXP9NXYGCrRKIkSMtW9pk2ZRnHOXLJMcSqW2c5oBCSwCRkjLUSnHIKVCtVydUylRR2mEUIso9i7nQq3i+mEmu2D/82TEGBqSbYgCeYcVfuDuK+YVMikypGdwni4Z2dv//lScaKAwIUBiD4LKLMKLZ2cosoos4040CAxAEWZcOzszxua8qyyyyg5UP///+2X///7LJUNWCggYOVcqXJfyqlVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVU="
+};
 const activeWritingSounds = new Set();
 
 function canPlayWritingSound() {
@@ -4414,6 +4440,12 @@ function unlockWritingAudio(event) {
     if (!event.isTrusted || !canPlayWritingSound() || !window.AudioContext) return;
     try {
         writingAudio ??= new AudioContext();
+        writingBuffers ??= Promise.all(Object.entries(recordingClips).map(async ([key,clip])=>{
+            try {
+                const bytes = Uint8Array.from(atob(clip),c=>c.charCodeAt(0));
+                decodedWritingSounds[key] = await writingAudio.decodeAudioData(bytes.buffer);
+            } catch { /* A missing effect stays silent. */ }
+        }));
         if (writingAudio.state === 'suspended') writingAudio.resume().catch(()=>{});
     } catch { /* A browser without audio may still run the animation. */ }
 }
@@ -4423,28 +4455,13 @@ document.addEventListener('keydown',unlockWritingAudio,true);
 function playWritingSound(kind, milliseconds) {
     const ctx = writingAudio;
     if (!canPlayWritingSound() || ctx?.state !== 'running') return;
-    const length = kind==='point' ? .055 : milliseconds/1000;
-    const buffer = ctx.createBuffer(1,Math.ceil(ctx.sampleRate*length),ctx.sampleRate);
-    const samples = buffer.getChannelData(0);
-    let filtered = 0;
-    for (let i=0; i<samples.length; i++) {
-        const fraction = i/samples.length, seconds = i/ctx.sampleRate;
-        const noise = Math.random()*2-1;
-        filtered += (noise-filtered)*(kind==='erase' ? .07 : .22);
-        const fade = Math.min(1,fraction*18,(1-fraction)*13);
-        if (kind==='point') {
-            samples[i] = (Math.sin(seconds*2*Math.PI*480)*.38+filtered*.65)*Math.exp(-seconds*73)*fade;
-        } else {
-            const texture = kind==='erase'
-                ? Math.pow(Math.abs(Math.sin(fraction*Math.PI*4)),.75)
-                : .7+.3*Math.sin(seconds*2*Math.PI*43);
-            samples[i] = filtered*fade*texture;
-        }
-    }
+    const buffer = decodedWritingSounds[kind];
+    if (!buffer) return;
     const source = ctx.createBufferSource();
     const volume = ctx.createGain();
     // Leave headroom for the existing spoken explanation.
-    volume.gain.value = ttsEnabled ? .024 : .049;
+    volume.gain.value = ttsEnabled ? .055 : .115;
+    if (kind!=='point') source.playbackRate.value = buffer.duration/(milliseconds/1000);
     source.buffer = buffer;
     source.connect(volume).connect(ctx.destination);
     activeWritingSounds.add(source);
@@ -4494,6 +4511,25 @@ function finishWriting(showFollowing = true) {
     session.formulaTarget?.classList.remove('formula-pointed');
     for (const node of session.hidden) node.classList.remove('ink-hidden','ink-top','ink-bottom','ink-still');
     if (showFollowing) session.after?.();
+}
+function numberForSetupSpeech(value) {
+    const readings = ['ぜろ','いち','に','さん','よん','ご','ろく','なな','はち','きゅう'];
+    const [whole, fraction] = value.split('.');
+    function group(text) {
+        const digits = text.padStart(4,'0').split('').map(Number);
+        const hundreds = {3:'さんびゃく',6:'ろっぴゃく',8:'はっぴゃく'};
+        const thousands = {3:'さんぜん',8:'はっせん'};
+        return digits.map((digit,i)=>{
+            if (!digit) return '';
+            if (i===0 && thousands[digit]) return thousands[digit];
+            if (i===1 && hundreds[digit]) return hundreds[digit];
+            return (digit===1 && i<3 ? '' : readings[digit])+['せん','ひゃく','じゅう',''][i];
+        }).join('');
+    }
+    const upper = group(whole.slice(0,-4));
+    const lower = group(whole.slice(-4));
+    return ((upper ? upper+'まん' : '')+lower || readings[0])
+        +(fraction ? 'てん'+Array.from(fraction,digit=>readings[+digit]).join('') : '');
 }
 function writeWithPencil(step) {
     if (!pencilEnabled || motion.matches || document.querySelector('dialog[open]')) return;
@@ -4565,12 +4601,13 @@ function writeWithPencil(step) {
         line(Math.min(...boxes.map(b=>b.left))-origin.left,y,
              Math.max(...boxes.map(b=>b.right))-origin.left,y,'rule');
     }
-    function formulaPart(role, draw) {
+    function formulaPart(role, narration, draw) {
         const first = actions.length;
         draw();
         if (actions.length===first) return;
         const target = byId('equation-'+role);
         const firstMark = actions[first];
+        firstMark.narration = narration;
         actions.splice(first,0,{x:firstMark.x,y:firstMark.y-11,label:'formula-'+role,
             duration:260,formulaCue:true});
         for (let i=first; i<actions.length; i++) actions[i].formulaTarget = target;
@@ -4586,22 +4623,22 @@ function writeWithPencil(step) {
     const drop = phase==='drop' || phase==='remainder-drop';
     const multiply = phase.endsWith('multiply');
     if (phase==='init') {
-        formulaPart('dividend',()=>{
+        formulaPart('dividend',numberForSetupSpeech(currentProblem.dividendStr),()=>{
             for (const w of appState.initialCells) if (w.c>=appState.M) digit(w);
             decimalPoint(hints.querySelector('[data-ink-dot="dividend"]'));
         });
-        formulaPart('division',()=>{
+        formulaPart('division','わる',()=>{
             const curve = hints.querySelector(':scope > path');
             if (curve) {
                 mask(curve);
                 stroke(curve.getAttribute('d'),'#193750',3,'division',280);
             }
         });
-        formulaPart('divisor',()=>{
+        formulaPart('divisor',numberForSetupSpeech(currentProblem.divisorStr),()=>{
             for (const w of appState.initialCells) if (w.c<appState.M) digit(w);
             decimalPoint(hints.querySelector('[data-ink-dot="divisor"]'));
         });
-        formulaPart('equals',()=>rule(gridData[1].flatMap((v,c)=>v.borderTop?[{r:1,c}]:[]),true));
+        formulaPart('equals','わ',()=>rule(gridData[1].flatMap((v,c)=>v.borderTop?[{r:1,c}]:[]),true));
     } else if (phase==='trial-fix') {
         // Recreate only the marks removed by this step from the previous board.
         // The eraser and the mask follow the same path.
@@ -4669,8 +4706,10 @@ function writeWithPencil(step) {
         for (const h of refs) touch(h.r,h.c);
     }
     const ordered = writes.filter(w=>!w.isLineExtend);
-    if (multiply || phase==='subtract') ordered.sort((a,b)=>b.c-a.c);
+    if (multiply) ordered.sort((a,b)=>a.c-b.c);
+    if (phase==='subtract') ordered.sort((a,b)=>b.c-a.c);
     if (drop) ordered.sort((a,b)=>a.r-b.r);
+    if (step.addedDividendDot) decimalPoint(hints.querySelector('[data-ink-dot="dividend"]'));
     for (const w of ordered) {
         const before = old?.[w.r][w.c];
         if (drop && w.r>1) touch(1,w.c);
@@ -4685,6 +4724,8 @@ function writeWithPencil(step) {
         if (w.topChar && before?.topChar!==w.topChar) digit(w,true);
         if (w.char && before?.char!==w.char) digit(w);
     }
+    if (appState.extendIntegerDividend)
+        rule(writes.filter(w=>w.r===1 && w.isNewZero && !old?.[1][w.c].borderTop),true);
     rule(writes.filter(w=>w.borderBottom && !old?.[w.r][w.c].borderBottom),false);
     if (drop && !ordered.length && step.maskFromCol != null) touch(1,step.maskFromCol-1);
     if (['move-dots','remainder-dot','quotient-dot'].includes(phase)) {
@@ -4730,6 +4771,7 @@ function writeWithPencil(step) {
         let x = from.x+(a.x-from.x)*t, y = from.y+(a.y-from.y)*t;
         ring.style.display = 'none';
         if (t===1 && !a.sounded && (a.path || a.dot)) {
+            if (a.narration) speakText(a.narration,{raw:true});
             a.sounded = true;
             playWritingSound(a.dot ? 'point' : a.erase ? 'erase' : 'write',a.duration);
         }
@@ -4869,11 +4911,12 @@ function applyStepUI() {
     byId("equation-result").hidden = step.phase !== "init";
     const diagramFirst = illusAvailable && !isCoverPhase && illusOrderMode === 'illus-first';
     if (!diagramFirst) writeWithPencil(step);
+    const syncedSetupSpeech = step.phase==="init" && !!writing;
     if (!illusAvailable) {
         if (illusPanelEl) illusPanelEl.style.display = "none";
         clearHissanIllusTimers(); clearHissanRoundTimers(); clearHissanRevealTimers();
         setHissanSideOpacity(true);
-        speakText(narrationRaw, { raw: true });
+        if (!syncedSetupSpeech) speakText(narrationRaw, { raw: true });
     } else if (isCoverPhase) {
         // 導入演出は常に「図解を見せながら」＝同時扱い（筆算側の書き込みが無いステップのため）
         if (illusPanelEl) illusPanelEl.style.display = "flex";
@@ -5037,7 +5080,7 @@ function drawDecimalDots(step) {
                 drawMovedDot(ptOrig, ptTo, "#f97316", "dividend");
             }
         } else {
-            if (ptOrig) drawDot(ptOrig, "#334155", step.phase==="init" ? "dividend" : null);
+            if (ptOrig) drawDot(ptOrig, "#334155", step.phase==="init" || step.addedDividendDot ? "dividend" : null);
         }
     }
 
