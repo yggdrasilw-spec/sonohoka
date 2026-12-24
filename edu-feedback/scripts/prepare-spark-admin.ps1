@@ -15,7 +15,7 @@ foreach($file in $files){
     Copy-Item -LiteralPath (Join-Path $source $file) -Destination $destination
 }
 $rows = @(Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $source 'registry/apps.json') |
-    ConvertFrom-Json | Where-Object {$_.appId -ne 'edu-overview' -and $_.regression -eq 'passed'} |
+    ConvertFrom-Json | Where-Object {$_.regression -eq 'passed'} |
     Select-Object appId,name,url,regression)
 $registry = Join-Path $output 'site/registry'
 [IO.Directory]::CreateDirectory($registry) | Out-Null

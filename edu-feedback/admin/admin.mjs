@@ -146,7 +146,7 @@ async function start() {
       if (session.currentUser?.uid !== user.uid) return;
       $('#workspace').hidden = false;
       registry = (await fetch('../registry/apps.json').then(r => r.json()))
-        .filter(app => app.appId !== 'edu-overview' && app.regression === 'passed');
+        .filter(app => app.regression === 'passed');
       $('#apps').replaceChildren(...registry.map(app => new Option(app.name,app.appId)));
       await refresh();
     } catch (error) {notify(error.message);}

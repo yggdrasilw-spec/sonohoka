@@ -147,6 +147,54 @@ test('transport outage stays inside the modal',async () => {
   await page.close();
 });
 
+test('portfolio opens site-wide history and submits under its own registered ID', async () => {
+  const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  try {
+    await page.route('**/*', route => {
+      const request = route.request();
+      return request.url().startsWith(base + '/') && !['image','media'].includes(request.resourceType())
+        ? route.continue() : route.abort();
+    });
+    await page.route('**/edu-feedback/v1/**', async route => {
+      const name = new URL(route.request().url()).pathname.split('/').at(-1);
+      const body = name === 'transport.mjs' ? `
+        export async function history(appId) {
+          window.portfolioHistoryAppId = appId;
+          return {rows:[{heading:'公開済みの改善',date:'2026/12/24',improvement:'表示を改善'}],cursor:null};
+        }
+        export async function submit(payload) { window.portfolioSubmission = payload; }
+      ` : await readFile(resolve(root,'edu-feedback/v1',name));
+      await route.fulfill({body,headers:{'access-control-allow-origin':'*','content-type':'text/javascript'}});
+    });
+    const transport = [];
+    page.on('request', request => {
+      if (request.url().endsWith('/transport.mjs')) transport.push(request.url());
+    });
+    await page.goto(base+'/sonohoka/app_links_portfolio.html',{waitUntil:'domcontentloaded'});
+    const history = page.getByRole('button',{name:'最近の改善',exact:true});
+    const write = page.getByRole('button',{name:'作品集に改善要望を送る'});
+    await write.waitFor();
+    assert.equal(transport.length,0);
+    assert.ok((await history.boundingBox()).y < (await page.locator('#searchInput').boundingBox()).y);
+    await history.click();
+    await page.getByRole('heading',{name:'公開済みの改善'}).waitFor();
+    assert.equal(await page.evaluate(() => window.portfolioHistoryAppId),null);
+    await page.getByRole('button',{name:'閉じる'}).click();
+    await write.click();
+    await field(page).fill('作品集のローカルテスト');
+    await page.getByRole('button',{name:'送信',exact:true}).click();
+    await page.getByText('ご意見を受け付けました。').waitFor();
+    const payload = await page.evaluate(() => window.portfolioSubmission);
+    assert.equal(payload.appId,'edu-overview');
+    assert.equal(payload.comment,'作品集のローカルテスト');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelector('#portfolioFeedback [data-edu-feedback]')
+      ?.shadowRoot?.activeElement?.textContent === '作品集に改善要望を送る');
+  } finally {
+    await page.close();
+  }
+});
+
 test('registered entries expose a normal-flow mount on narrow and wide screens', {timeout:420000}, async () => {
   const selection = new Set((process.env.EDU_APPS || '').split(',').filter(Boolean));
   const rows = registry.filter(app=>app.integration==='staged' &&

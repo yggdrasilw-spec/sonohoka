@@ -8,7 +8,7 @@ import {requireAdmin,syncApps} from '../v1/review.mjs';
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
 const rows = JSON.parse(await readFile(new URL('../registry/apps.json',import.meta.url),'utf8'))
-  .filter(row => row.appId !== 'edu-overview' && row.regression === 'passed');
+  .filter(row => row.regression === 'passed');
 const ids = new Set(rows.map(row=>row.appId));
 if (ids.size !== rows.length) throw new Error('Duplicate appId');
 console.log(JSON.stringify({dryRun:!apply,registrationCount:rows.length,ids:[...ids]}));

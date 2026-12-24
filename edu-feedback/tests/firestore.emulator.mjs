@@ -24,6 +24,7 @@ const setup = () => env.withSecurityRulesDisabled(async context => {
   const db = context.firestore();
   await setDoc(doc(db,'apps',appId),config);
   await setDoc(doc(db,'apps',appId2),config);
+  await setDoc(doc(db,'apps','edu-overview'),config);
   await setDoc(doc(db,'settings','feedback'),{accepting:true});
   await setDoc(doc(db,'adminUsers','manager'),{active:true});
 });
@@ -130,13 +131,14 @@ test('real anonymous Auth and Firestore Lite work together with an idempotent re
     const {user} = await signInAnonymously(auth);
     const signedIn = performance.now();
     const id = randomUUID();
-    const payload = {id,appId,comment:'学校からの匿名テスト'};
+    const payload = {id,appId:'edu-overview',comment:'学校からの匿名テスト'};
     await submitAs({db:lite,store},user,payload);
     const submitted = performance.now();
     await submitAs({db:lite,store},user,payload);
     const result = await getDoc(doc(admin,'feedback',id));
     assert.equal(result.data().comment,payload.comment);
     assert.equal(result.data().uid,user.uid);
+    assert.equal(result.data().appId,payload.appId);
     console.log(JSON.stringify({anonymousAuthMs:signedIn-started,firstFirestoreLiteWriteMs:submitted-signedIn}));
   } finally {
     await deleteApp(app);

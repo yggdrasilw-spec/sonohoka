@@ -6,6 +6,7 @@ button,textarea{font:inherit;color:inherit}
 button{min-height:44px;border:1px solid #8a9db0;border-radius:8px;background:#fff;padding:5px 12px;cursor:pointer}
 button:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #0969b0;outline-offset:2px}
 button:disabled{opacity:.65;cursor:default}
+.overview-actions{display:flex;flex-wrap:wrap;gap:8px}
 .trigger{display:inline-flex;align-items:center;gap:6px;background:#f5faff;color:#163454}
 :host([data-edu-compact]) .trigger{min-width:44px;justify-content:center;padding-inline:0}
 :host([data-edu-icon-only]){vertical-align:middle;flex:none}
@@ -51,6 +52,20 @@ function install(node) {
   trigger.setAttribute('aria-label',label);
   if (node.hasAttribute('data-edu-compact') || node.hasAttribute('data-edu-icon-only')) trigger.title = label;
   else trigger.append(document.createTextNode(label));
+  if (overview) {
+    const actions = document.createElement('div');
+    actions.className = 'overview-actions';
+    const write = document.createElement('button');
+    write.type = 'button';
+    write.className = 'trigger';
+    write.append(trigger.querySelector('svg'), '作品集に改善要望を送る');
+    trigger.replaceWith(actions);
+    actions.append(trigger,write);
+    write.addEventListener('click', event => {
+      event.stopPropagation();
+      open(write, false);
+    });
+  }
   if (node.hasAttribute('data-edu-icon-only')) {
     const fitIconTarget = () => {
       const scale = trigger.getBoundingClientRect().height / trigger.offsetHeight;
@@ -83,18 +98,19 @@ function install(node) {
   }
   trigger.addEventListener('click', event => {
     event.stopPropagation();
-    open();
+    open(trigger, overview);
   });
 
-  let dialog, layer, comment, pending, working = false, cached;
-  function open() {
+  let dialog, layer, comment, pending, returnFocus, working = false, cached;
+  function open(button, history) {
     if (dialog?.open) return;
     if (!dialog) createDialog();
     (document.fullscreenElement || document.body).append(layer);
     dialog.showModal();
     document.documentElement.setAttribute('data-edu-feedback-active','');
-    select(overview);
-    if (!overview) void getBackend().catch(() => {});
+    returnFocus = button;
+    select(history);
+    if (!history) void getBackend().catch(() => {});
     node.dispatchEvent(new CustomEvent('edu-feedback-open'));
   }
 
@@ -167,12 +183,11 @@ function install(node) {
     dialog.querySelector('#write-tab').onclick = () => select(false, true);
     dialog.querySelector('#history-tab').onclick = () => select(true, true);
     dialog.querySelector('.more').onclick = () => loadHistory(true);
-    dialog.querySelector('.tabs').hidden = overview;
     dialog.addEventListener('close', () => {
       if (dialog.open) return;
       layer.remove();
       document.documentElement.removeAttribute('data-edu-feedback-active');
-      trigger.focus();
+      returnFocus.focus();
       node.dispatchEvent(new CustomEvent('edu-feedback-close'));
     });
     // Escape is handled inside the dialog. Block background hotkeys on the way
