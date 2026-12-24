@@ -8955,13 +8955,13 @@ body.modal-open{overflow:hidden;}
       return choices.length===4 && choices.every(Boolean) ? ['tokei-parts/options',...choices.flat()] : null;
     }
     // Load the complete question before speaking so a missing option falls back as a unit.
-    function playParts(ids,serial,fallback){
+    function playParts(ids,serial,fallback,gapless=false){
       const tracks=ids.map(id=>new Audio('media/'+id+'.mp3'));
-      let index=0, timer;
+      let index=0, timer, started=false;
       const session={pause(){
         clearTimeout(timer);
         for(const audio of tracks){
-          audio.onended=audio.onerror=audio.oncanplay=null;
+          audio.onended=audio.onerror=audio.oncanplay=audio.onplaying=null;
           audio.pause();
         }
       }};
@@ -8971,19 +8971,22 @@ body.modal-open{overflow:hidden;}
         if(!active())return;
         session.pause();
         recording=null;
-        fallback();
+        if(!started)fallback();
       }
       function next(){
         if(!active())return;
         if(index===tracks.length){recording=null;return;}
         const audio=tracks[index];
-        const join=Boolean(index && /\/[hd]\d\d$/.test(ids[index-1]) && /\/m\d\d$/.test(ids[index]));
+        const join=Boolean(index && /\/(?:[hd]\d\d|d00-clear)$/.test(ids[index-1]) && /\/(?:m\d\d|m00-clear)$/.test(ids[index]));
         const link=(ids[index-1] !== "tokei-reading/short" && /\/(am|from|answer|exact|points|short|long|longat|reach|before|so)$/.test(ids[index-1])) ||
           /\/(from|until|scale|past|points|end|before|so)$/.test(ids[index]);
-        const gap=index && !join && !link ? 220 : 0;
+        const gap=!gapless && index && !join && !link ? 220 : 0;
         index++;
-        audio.onended=next;
-        timer=setTimeout(()=>{if(active())audio.play().catch(fail);},gap);
+        audio.onplaying=()=>{if(active())started=true;};
+        audio.onended=()=>{if(active()){started=true;next();}};
+        timer=setTimeout(()=>{
+          if(active())audio.play().then(()=>{if(active())started=true;},fail);
+        },gap);
       }
       timer=setTimeout(fail,6000);
       Promise.all(tracks.map(audio=>new Promise(resolve=>{
@@ -9059,6 +9062,7 @@ body.modal-open{overflow:hidden;}
       window.setTimeout(()=>{
         if(serial!==speakSerial)return;
         if(parts)playParts(parts,serial,synthesize);
+        else if(ids?.length>1)playParts(ids,serial,synthesize,true);
         else if(ids)playRecording(ids,serial,synthesize);
         else synthesize();
       },Math.max(0,delay));
@@ -9209,6 +9213,42 @@ body.modal-open{overflow:hidden;}
     'practice-clock-hint', 'practice-elapsed-from', 'practice-elapsed-until',
     'practice-first-back', 'practice-first-forward', 'practice-forward-result',
     'practice-then-forward', 'practice-time-q',
+    'convert-minutes-choice-2-10', 'convert-minutes-choice-2-20', 'convert-minutes-choice-2-30',
+    'convert-minutes-choice-2-40', 'convert-minutes-choice-2-50', 'convert-minutes-q-100',
+    'convert-minutes-q-110', 'convert-minutes-q-70', 'convert-minutes-q-80',
+    'convert-minutes-q-90', 'convert-minutes-why-100', 'convert-minutes-why-110',
+    'convert-minutes-why-70', 'convert-minutes-why-80', 'convert-minutes-why-90',
+    'convert-seconds-choice-0-10', 'convert-seconds-choice-0-20', 'convert-seconds-choice-0-30',
+    'convert-seconds-choice-0-40', 'convert-seconds-choice-0-50', 'convert-seconds-choice-1-10',
+    'convert-seconds-choice-1-20', 'convert-seconds-choice-1-30', 'convert-seconds-choice-1-40',
+    'convert-seconds-choice-1-50', 'convert-seconds-choice-1-59', 'convert-seconds-choice-2-10',
+    'convert-seconds-choice-2-20', 'convert-seconds-choice-2-30', 'convert-seconds-choice-2-40',
+    'convert-seconds-choice-2-50', 'convert-seconds-q-100', 'convert-seconds-q-110',
+    'convert-seconds-q-70', 'convert-seconds-q-80', 'convert-seconds-q-90',
+    'convert-seconds-why-100', 'convert-seconds-why-110', 'convert-seconds-why-70',
+    'convert-seconds-why-80', 'convert-seconds-why-90', 'd00-clear',
+    'g3-add-answer-1-0', 'g3-add-answer-2-0', 'g3-add-answer-3-0',
+    'g3-add-answer-3-10', 'g3-add-answer-3-20', 'g3-add-answer-3-30',
+    'g3-add-q-0-40-20', 'g3-add-q-0-40-30', 'g3-add-q-0-40-40',
+    'g3-add-q-0-50-20', 'g3-add-q-0-50-30', 'g3-add-q-0-50-40',
+    'g3-add-q-1-40-20', 'g3-add-q-1-40-30', 'g3-add-q-1-40-40',
+    'g3-add-q-1-50-20', 'g3-add-q-1-50-30', 'g3-add-q-1-50-40',
+    'g3-add-q-2-40-20', 'g3-add-q-2-40-30', 'g3-add-q-2-40-40',
+    'g3-add-q-2-50-20', 'g3-add-q-2-50-30', 'g3-add-q-2-50-40',
+    'g3-add-why-0-40-20', 'g3-add-why-0-50-40', 'g3-add-why-1-40-20',
+    'g3-add-why-1-50-40', 'g3-add-why-2-40-20', 'g3-add-why-2-50-40',
+    'm00-clear', 'unit-choices-concept', 'unit-concept-clock-2-10',
+    'unit-concept-clock-2-30', 'unit-concept-clock-2-40', 'unit-concept-clock-3-10',
+    'unit-concept-clock-3-20', 'unit-concept-clock-3-40', 'unit-concept-clock-4-10',
+    'unit-concept-clock-4-20', 'unit-concept-clock-4-30', 'unit-concept-clock-4-40',
+    'unit-concept-clock-5-30', 'unit-concept-clock-5-40', 'unit-concept-duration-15',
+    'unit-concept-duration-25', 'unit-concept-why-clock-2-10', 'unit-concept-why-clock-2-20',
+    'unit-concept-why-clock-2-30', 'unit-concept-why-clock-2-40', 'unit-concept-why-clock-3-10',
+    'unit-concept-why-clock-3-20', 'unit-concept-why-clock-3-30', 'unit-concept-why-clock-3-40',
+    'unit-concept-why-clock-4-10', 'unit-concept-why-clock-4-20', 'unit-concept-why-clock-4-30',
+    'unit-concept-why-clock-4-40', 'unit-concept-why-clock-5-10', 'unit-concept-why-clock-5-20',
+    'unit-concept-why-clock-5-30', 'unit-concept-why-clock-5-40', 'unit-concept-why-duration-15',
+    'unit-concept-why-duration-20', 'unit-concept-why-duration-25',
     'capture-01-hint', 'capture-02-hint', 'capture-03-hint',
     'capture-04-hint', 'capture-05-hint', 'capture-06-hint',
     'mission-01-hint-1', 'mission-01-hint-2', 'mission-01-hint-3',
@@ -9418,7 +9458,9 @@ body.modal-open{overflow:hidden;}
         ? choices.replace(/^。えらぶものは、|。$/g,'').split('、').map(value=>AppAudio.timeParts(value))
         : [];
       if(key==='capture-01-question')recordings.push(lessonRecording('capture-instructions'));
-      if(key==='test-06-question')recordings.push(lessonRecording('test-06-choices'));
+      const conceptQuestion=/^unit-concept-(clock|duration)-/.test(key);
+      if(conceptQuestion)recordings.push(lessonRecording('unit-choices-concept'));
+      else if(key==='test-06-question')recordings.push(lessonRecording('test-06-choices'));
       else if(numericChoices.length && numericChoices.every(Boolean))recordings.push('tokei-parts/options',...numericChoices.flat());
       const scheduleFeedback=changed.find(({el})=>/^sch(?:Test|Capture|Mission|Plan|Back|Unit)Feedback$/.test(el.id)
         && lessonRecording(el.dataset.lessonRecording));
@@ -9427,7 +9469,7 @@ body.modal-open{overflow:hidden;}
         if(answer)recordings.unshift(feedbackRecording);
         else recordings.push(feedbackRecording);
       }
-      const canPlay=recordings.every(Boolean) && (key==='test-06-question' || numericChoices.every(Boolean));
+      const canPlay=recordings.every(Boolean) && (conceptQuestion || key==='test-06-question' || numericChoices.every(Boolean));
       const fallback=changed.filter(item=>!answer || item===answer || item.el.id.endsWith('Feedback'))
         .map(({el,text})=>text+optionTextFor(el)).join('。');
       AppAudio.speak(fallback,{recordings:canPlay?recordings:null,rate:.94,delay:35});
@@ -10511,12 +10553,22 @@ function makeUnitProblems(){
 }
 const unitHintRecordings=['unit-clock-hint','unit-forward-hint','unit-back-hint','unit-length-hint','unit-split-hint','unit-to-minutes-hint','unit-to-hours-hint','unit-noon-hint','unit-concept-hint','unit-reverse-hint'];
 const unitPromptRecordings={0:'unit-read',3:'unit-from-to',4:'unit-between'};
+function unitConceptAudio(prompt){
+  let match=/^「午後(\d+)時(\d+)分」は、時刻と時間のどちらですか。$/.exec(prompt);
+  if(match)return ['unit-concept-clock-'+match[1]+'-'+match[2],'unit-concept-why-clock-'+match[1]+'-'+match[2]];
+  match=/^「(\d+)分間」は、時刻と時間のどちらですか。$/.exec(prompt);
+  return match?['unit-concept-duration-'+match[1],'unit-concept-why-duration-'+match[1]]:[];
+}
 function renderUnitProblem(){
   AppAudio.stopSpeech();
   unitShowingSummary=false;unitAnswered=false;const p=unitProblems[unitIndex];
   unitSummaryEl.classList.add('hidden');unitPromptEl.classList.remove('hidden');unitVisualEl.classList.remove('hidden');unitFactsEl.classList.remove('hidden');unitChoicesEl.classList.remove('hidden');unitExplainEl.classList.add('hidden');
   unitProgressEl.textContent=`${unitIndex+1} / ${unitProblems.length}`;unitKindEl.textContent=p.kind;unitLevelEl.textContent=p.level;unitLevelEl.classList.toggle('applied',p.level==='活用');
-  markLessonNarration(unitPromptEl,unitPromptRecordings[unitIndex]);
+  const [conceptPrompt,conceptExplain]=unitConceptAudio(p.prompt);
+  markLessonNarration(unitPromptEl,conceptPrompt || unitPromptRecordings[unitIndex]);
+  markLessonNarration(unitExplainEl,conceptExplain);
+  if(lessonRecording(conceptExplain))unitExplainEl.dataset.lessonAnswer='true';
+  else delete unitExplainEl.dataset.lessonAnswer;
   unitPromptEl.textContent=p.prompt;unitVisualEl.innerHTML=p.visual||'';unitFactsEl.innerHTML=(p.facts||[]).map(x=>`<span class="sch-back-chip">${x}</span>`).join('');
   unitChoicesEl.innerHTML=p.choices.map((x,i)=>`<button class="sch-unit-choice" data-i="${i}">${x}</button>`).join('');setScheduleFeedback(unitFeedbackEl,'答えをえらぼう。');unitExplainEl.innerHTML=p.explain;unitHintBtn.disabled=false;unitHintBtn.textContent='💡 ヒント';unitNextBtn.disabled=true;unitNextBtn.textContent=unitIndex===unitProblems.length-1?'結果を見る':'つぎの問題 →';
   unitChoicesEl.querySelectorAll('.sch-unit-choice').forEach(btn=>btn.addEventListener('click',()=>{
@@ -12401,7 +12453,57 @@ secResetBtn.addEventListener('click',()=>{
       run();
     }
 
+    function conversionKey(question){
+      const match=/^(\d+)(秒は 何分何秒|分は 何時間何分)？$/.exec(question);
+      if(!match)return null;
+      const kind=match[2].startsWith('秒')?'seconds':'minutes';
+      return {kind,total:match[1]};
+    }
+    function durationChoiceRecordings(option){
+      const match=/^(\d+)時間(\d+)分$/.exec(option);
+      if(!match)return null;
+      const [,hours,minutes]=match;
+      const full=lessonRecording('convert-minutes-choice-'+hours+'-'+minutes) ||
+        lessonRecording('g3-add-answer-'+hours+'-'+minutes);
+      if(full)return [full];
+      if(!lessonRecording('d00-clear') || !lessonRecording('m00-clear') || +hours>10 || +minutes>59)return null;
+      const h=+hours?'tokei-parts/d'+hours.padStart(2,'0'):lessonRecording('d00-clear');
+      const m=+minutes?'tokei-parts/m'+minutes.padStart(2,'0'):lessonRecording('m00-clear');
+      return [h,m];
+    }
+    function durationAddKey(question){
+      const match=/^(?:(\d+)時間)?(\d+)分 ＋ (\d+)分は？$/.exec(question);
+      return match?[(match[1] || '0'),match[2],match[3]].join('-'):null;
+    }
+    function conversionRecordings(question,options){
+      const conversion=conversionKey(question);
+      const addition=durationAddKey(question);
+      if(!conversion && !addition)return null;
+      const prefix=conversion?'convert-'+conversion.kind:null;
+      const prompt=lessonRecording(conversion?prefix+'-q-'+conversion.total:'g3-add-q-'+addition);
+      if(!prompt)return null;
+      const choices=options.map(option=>{
+        if(conversion?.kind!=='seconds')return durationChoiceRecordings(option);
+        const match=/^(\d+)分(\d+)秒$/.exec(option);
+        const clip=match && lessonRecording(prefix+'-choice-'+match[1]+'-'+match[2]);
+        return clip?[clip]:null;
+      });
+      return choices.every(Boolean)?[prompt,'tokei-parts/options',...choices.flat()]:null;
+    }
+    function conversionFeedbackRecordings(question,ok){
+      const conversion=conversionKey(question);
+      const addition=durationAddKey(question);
+      if(!conversion && !addition)return null;
+      const explanation=lessonRecording(conversion?'convert-'+conversion.kind+'-why-'+conversion.total:'g3-add-why-'+addition);
+      if(!explanation)return null;
+      return ok?['tokei-quiz/correct',explanation]:[explanation];
+    }
     function practicePromptRecordings(question,options){
+      if(conversionKey(question))return conversionRecordings(question,options);
+      if(durationAddKey(question)){
+        const recorded=conversionRecordings(question,options);
+        if(recorded)return recorded;
+      }
       let groups;
       let match;
       if((match=/^(.+?) の (\d+)分(前|後)は？$/.exec(question))){
@@ -12479,7 +12581,7 @@ secResetBtn.addEventListener('click',()=>{
       document.querySelectorAll('#g3Choices .g3-choice').forEach(b=>{b.disabled=true;if(b.dataset.answer===practiceCurrent.correct)b.classList.add('correct');});if(!ok)btn.classList.add('wrong');
       const fb=document.getElementById('g3Feedback');
       fb.dataset.practiceSpeech='answer';
-      setPracticeRecordings(fb,forwardFeedbackRecordings(ok));
+      setPracticeRecordings(fb,conversionFeedbackRecordings(practiceCurrent.q,ok) || forwardFeedbackRecordings(ok));
       fb.className='g3-feedback '+(ok?'correct':'wrong');fb.textContent=(ok?'せいかい！ ':'こたえは「'+practiceCurrent.correct+'」。 ')+practiceCurrent.why;
       showPracticeClockFeedback();
       const hintBtn=document.getElementById('g3PracticeHint');

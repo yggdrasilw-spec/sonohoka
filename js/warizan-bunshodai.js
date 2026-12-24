@@ -114,11 +114,30 @@ function paintStory(question, highlight) {
   const sentenceGap = .24;
   const newStoryRecordings = new Set(["ask-chairs-group", "ask-chairs-share", "ask-ribbon-group", "ask-ribbon-share", "ask-share-child", "ask-share-pieces", "ask-share-sheets", "chairs-group-each", "chairs-share-same", "child-label", "cm-total-10-cont", "cm-total-12-cont", "cm-total-14-cont", "cm-total-15-cont", "cm-total-18-cont", "cm-total-2-cont", "cm-total-20-cont", "cm-total-21-cont", "cm-total-24-cont", "cm-total-27-cont", "cm-total-3-cont", "cm-total-30-cont", "cm-total-32-cont", "cm-total-35-cont", "cm-total-36-cont", "cm-total-4-cont", "cm-total-42-cont", "cm-total-45-cont", "cm-total-48-cont", "cm-total-5-cont", "cm-total-54-cont", "cm-total-56-cont", "cm-total-6-cont", "cm-total-63-cont", "cm-total-7-cont", "cm-total-72-cont", "cm-total-9-cont", "hon-2-cont", "hon-3-cont", "hon-4-cont", "hon-5-cont", "hon-6-cont", "hon-7-cont", "hon-8-cont", "hon-9-cont", "kyaku-2-cont", "kyaku-3-cont", "kyaku-4-cont", "kyaku-5-cont", "kyaku-6-cont", "kyaku-7-cont", "kyaku-8-cont", "kyaku-9-cont", "kyaku-total-10-cont", "kyaku-total-12-cont", "kyaku-total-14-cont", "kyaku-total-15-cont", "kyaku-total-20-cont", "kyaku-total-21-cont", "kyaku-total-24-cont", "kyaku-total-27-cont", "kyaku-total-30-cont", "kyaku-total-32-cont", "kyaku-total-35-cont", "kyaku-total-36-cont", "kyaku-total-42-cont", "kyaku-total-45-cont", "kyaku-total-54-cont", "kyaku-total-56-cont", "kyaku-total-6-cont", "kyaku-total-63-cont", "kyaku-total-72-cont", "nin-2-cont", "nin-3-cont", "nin-4-cont", "nin-5-cont", "nin-6-cont", "nin-7-cont", "nin-8-cont", "nin-9-cont", "ribbon-group-each", "ribbon-share-same", "row-2-cont", "row-3-cont", "row-4-cont", "row-6-cont", "row-7-cont", "row-8-cont", "row-9-cont", "story-chair", "story-ribbon", "tsu-2-cont", "tsu-3-cont", "tsu-4-cont", "tsu-5-cont", "tsu-6-cont", "tsu-7-cont", "tsu-8-cont", "tsu-9-cont"]);
   const reviewedStoryJoins = new Set([1, 2, 6, 7, 8, 11, 12]);
+  const pronunciationRepairs = {"cm-total-28-cont": "cm-total-28-v2", "cm-total-8-cont": "cm-total-8-v2", "hon-total-18-cont": "hon-total-18-v2"};
+  const reviewedLongQuestions = new Set(["pencil-group", "pencil-share", "ribbon-cm"]);
+  const supplementalRecordings = new Set(["ask-group-box-v2", "ask-share-long", "box-group-long-2", "box-group-long-3", "box-group-long-4", "box-group-long-5", "box-group-long-6", "box-group-long-7", "box-group-long-8", "box-group-long-9", "box-share-long-2", "box-share-long-3", "box-share-long-4", "box-share-long-5", "box-share-long-6", "box-share-long-7", "box-share-long-8", "box-share-long-9", "cm-total-28-v2", "cm-total-8-v2", "hon-total-10-cont", "hon-total-12-cont", "hon-total-14-cont", "hon-total-15-cont", "hon-total-18-v2", "hon-total-20-cont", "hon-total-21-cont", "hon-total-24-cont", "hon-total-27-cont", "hon-total-30-cont", "hon-total-32-cont", "hon-total-35-cont", "hon-total-36-cont", "hon-total-42-cont", "hon-total-45-cont", "hon-total-54-cont", "hon-total-56-cont", "hon-total-63-cont", "hon-total-72-cont", "story-pencil"]);
   function approvedStory(key) {
+    if (pronunciationRepairs[key] || supplementalRecordings.has(key)) return true;
     if (/^(tsu|nin|hon|cm|kyaku|row|ribbon|chairs)-|^(story-(pencil|colored-pencil|flower|ribbon|chair)|pencil-case-(label|group)|vase-(label|group)|ask-share-long|ask-(ribbon|chairs)-(share|group))$/.test(key)) {
       return newStoryRecordings.has(key);
     }
     return true;
+  }
+
+  function longObjectRecordingIds(item,place,kind,total,divisor) {
+    const conditions = {
+      "box-group":"pencil-group","box-share":"pencil-share",
+      "pencil-case-group":"colored-pencil-group","vase-share":"flower-share",
+    };
+    const verified = conditions[place+"-"+kind];
+    if (!reviewedLongQuestions.has(verified)) return null;
+    const count = total < 10 ? "hon-"+total+"-cont" : "hon-total-"+total+"-cont";
+    const instruction = place+"-"+kind+"-long-"+divisor;
+    const answer = kind==="share" ? "ask-share-long" : "ask-group-"+place+"-v2";
+    const sentences = [["story-"+item,count,"story-exists"],[instruction],[answer]];
+    return supplementalRecordings.has(instruction) && supplementalRecordings.has(answer)
+      && sentences.flat().every(approvedStory) ? sentences : null;
   }
 
   function storyRecordingIds(question) {
@@ -137,14 +156,13 @@ function paintStory(question, highlight) {
         ["ask-" + label + (share ? "-share" : "-group")]];
       return sentences.flat().every(approvedStory) ? sentences : null;
     }
-    const unit = {"こ":"ko","まい":"mai","本":"hon"}[scene.unit];
+    if (scene.unit === "本") return longObjectRecordingIds(item,place,kind,total,divisor);
+    const unit = {"こ":"ko","まい":"mai"}[scene.unit];
     if (!item || !place || !unit) return null;
-    const count = unit === "hon" ? "hon-total-" + total + "-cont" : unit + "-" + total;
-    const first = ["story-" + item, count, "story-exists"];
+    const first = ["story-" + item, unit + "-" + total, "story-exists"];
     let sentences;
     if (kind === "share") {
       if (place === "child" && !reviewedStoryJoins.has(2)) return null;
-      if (unit === "hon" && !reviewedStoryJoins.has(4)) return null;
       if (scene.counter === "つ" && !reviewedStoryJoins.has(1)) return null;
       const counter = {"こ":"ko","まい":"mai","つ":"tsu","人":"nin"}[scene.counter];
       if (!counter) return null;
@@ -153,10 +171,9 @@ function paintStory(question, highlight) {
         {ko:"ask-share-pieces",mai:"ask-share-sheets",hon:"ask-share-long"}[unit];
       sentences = [first, [place + "-label", quantity, "share-same"], [last]];
     } else {
-      if (unit === "hon" && !reviewedStoryJoins.has(3)) return null;
       const prompt = place === "child" ? ["ask-group-children"] :
         place === "plate" ? ["ask-group-plate"] : [place + "-label", "ask-group-containers"];
-      const quantity = unit + "-" + divisor + (unit === "hon" ? "-cont" : "");
+      const quantity = unit + "-" + divisor;
       sentences = [first, [place + "-group", quantity, "group-each"], prompt];
     }
     return sentences.flat().every(approvedStory) ? sentences : null;
@@ -168,7 +185,7 @@ function paintStory(question, highlight) {
   const audioBuffers = new Map();
 
   function storyRecordingUrl(id) {
-    return reusedRecordings[id] || "media/warizan-narration/" + id + ".mp3";
+    return reusedRecordings[id] || "media/warizan-narration/" + (pronunciationRepairs[id] || id) + ".mp3";
   }
 
   async function loadReadingBuffer(id, context) {
