@@ -1,0 +1,2173 @@
+<!DOCTYPE html>
+<!--
+================================================================================
+【統合用仕様コメントブロック】
+推奨ファイル名: mock_04_part4_data_combo.html
+担当機能      : パート4（U12 データの調べ方 / U13 並べ方と組み合わせ方）
+                ＋ U12・U13横断ミックス練習 ＋ パターン別直接確認ツール
+
+共通CSS変数（--dojo-*）:
+  --dojo-primary, --dojo-primary-dark, --dojo-teal, --dojo-purple,
+  --dojo-accent, --dojo-success, --dojo-danger, --dojo-bg, --dojo-surface,
+  --dojo-text, --dojo-muted, --dojo-border, --dojo-radius
+
+主要クラスプレフィックス:
+  .dojo-
+
+参照・更新するlocalStorageキー:
+  "g6_math_dojo_v1"
+  ※ read-modify-write方式でU1〜U11のstatsや他設定を絶対に消さず温存。
+  ※ すべての読み書きはtry/catchで保護。
+
+データ構造:
+  {
+    version: 1,
+    settings: { furigana: true, sound: true },
+    stats: {
+      U12: { right: 0, total: 0, patterns: { [patternId]: { right, total } } },
+      U13: { right: 0, total: 0, patterns: { [patternId]: { right, total } } },
+      ...（他パートU1〜U11も温存）
+    }
+  }
+
+公開API:
+  window.DOJO_PART4 = {
+    version: '1.0.0',
+    units: ['U12', 'U13'],
+    getPatterns(unitId),
+    generateQuestion(unitId, options), // options: { patternId? }
+    getUnitMeta()
+  }
+  generateQuestion() の返り値スキーマ:
+  {
+    id, unitId, patternId, patternLabel, difficulty, tags,
+    promptHtml, leftHtml, choices, correctIndex,
+    hintHtml, explainHtml, explainLeftHtml, trapNote, teacherNote
+  }
+
+統合時に差し替えるモック仮処理:
+  - ホーム画面の他パート（U1〜U11）進捗プレビュー表示欄
+  - 「統合確認用ダミー他パート挿入」ボタン（開発・検証用）
+  - ヘッダーの「ホームにもどる」ボタン（統合時は全体ホームルーターへ接続可能）
+================================================================================
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小6算数 パワーアップ道場｜パート4（データ・場合の数）</title>
+<style>
+:root {
+  --dojo-primary: #2563eb;
+  --dojo-primary-dark: #1d4ed8;
+  --dojo-teal: #0d9488;
+  --dojo-purple: #7c3aed;
+  --dojo-accent: #f59e0b;
+  --dojo-success: #16a34a;
+  --dojo-danger: #dc2626;
+  --dojo-bg: #f0f7ff;
+  --dojo-surface: #ffffff;
+  --dojo-text: #1e293b;
+  --dojo-muted: #64748b;
+  --dojo-border: #cbd5e1;
+  --dojo-radius: 16px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--dojo-bg);
+  color: var(--dojo-text);
+  font-family: 'Hiragino Maru Gothic ProN', 'BIZ UDPGothic', 'Yu Gothic UI', 'Meiryo', system-ui, sans-serif;
+  line-height: 1.55;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.no-furigana rt { display: none; }
+ruby rt { font-size: 0.56em; color: var(--dojo-muted); font-weight: 500; }
+
+button, select { font-family: inherit; }
+button { cursor: pointer; border: none; background: none; color: inherit; }
+button:focus-visible, select:focus-visible { outline: 3px solid var(--dojo-accent); outline-offset: 2px; }
+
+.dojo-hidden { display: none !important; }
+
+/* ---------- ヘッダー ---------- */
+.dojo-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: linear-gradient(90deg, #1d4ed8 0%, #2563eb 60%, #0d9488 100%);
+  color: #fff;
+  box-shadow: 0 3px 12px rgba(29, 78, 216, 0.22);
+}
+.dojo-header-inner {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 9px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dojo-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 1.05rem;
+}
+.dojo-brand-tag {
+  background: var(--dojo-accent);
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 900;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.dojo-hdr-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.dojo-hdr-btn {
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  color: #fff;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  transition: background 0.15s;
+}
+.dojo-hdr-btn:hover { background: rgba(255, 255, 255, 0.28); }
+.dojo-hdr-btn.off { background: rgba(15, 23, 42, 0.25); opacity: 0.82; }
+
+/* ---------- メイン ---------- */
+.dojo-main {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 16px 16px 32px;
+}
+
+/* ---------- 共通ボタン ---------- */
+.dojo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-weight: 800;
+  font-size: 0.94rem;
+  transition: transform 0.08s, background 0.15s, opacity 0.15s;
+}
+.dojo-btn:active:not(:disabled) { transform: translateY(1px); }
+.dojo-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.dojo-btn-primary { background: var(--dojo-primary); color: #fff; box-shadow: 0 3px 0 var(--dojo-primary-dark); }
+.dojo-btn-primary:hover:not(:disabled) { background: #3b82f6; }
+.dojo-btn-teal { background: var(--dojo-teal); color: #fff; box-shadow: 0 3px 0 #0f766e; }
+.dojo-btn-teal:hover:not(:disabled) { background: #14b8a6; }
+.dojo-btn-purple { background: var(--dojo-purple); color: #fff; box-shadow: 0 3px 0 #6d28d9; }
+.dojo-btn-purple:hover:not(:disabled) { background: #8b5cf6; }
+.dojo-btn-accent { background: var(--dojo-accent); color: #fff; box-shadow: 0 3px 0 #d97706; }
+.dojo-btn-accent:hover:not(:disabled) { background: #fbbf24; }
+.dojo-btn-outline { background: #fff; color: var(--dojo-primary); border: 2px solid var(--dojo-primary); }
+.dojo-btn-outline:hover:not(:disabled) { background: #eff6ff; }
+.dojo-btn-ghost { background: #e2e8f0; color: var(--dojo-text); }
+.dojo-btn-ghost:hover:not(:disabled) { background: #cbd5e1; }
+.dojo-btn-danger { background: var(--dojo-danger); color: #fff; }
+.dojo-btn-sm { padding: 6px 12px; font-size: 0.82rem; border-radius: 10px; }
+
+/* ---------- ホーム画面 ---------- */
+.dojo-card {
+  background: var(--dojo-surface);
+  border-radius: var(--dojo-radius);
+  border: 1.5px solid var(--dojo-border);
+  box-shadow: 0 4px 14px rgba(30, 41, 59, 0.06);
+  padding: 18px;
+}
+.dojo-status-card {
+  margin-bottom: 16px;
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+.dojo-status-card h1 {
+  margin: 0 0 6px;
+  font-size: 1.22rem;
+  font-weight: 800;
+  color: var(--dojo-primary-dark);
+}
+.dojo-prog-row {
+  display: grid;
+  grid-template-columns: 150px 1fr 78px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 9px;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.dojo-prog-bar {
+  width: 100%;
+  height: 11px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.dojo-prog-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--dojo-primary);
+  transition: width 0.25s ease;
+}
+.dojo-prog-fill.teal { background: var(--dojo-teal); }
+.dojo-prog-fill.purple { background: var(--dojo-purple); }
+.dojo-prog-fill.ok { background: var(--dojo-success); }
+.dojo-other-parts {
+  background: #f8fafc;
+  border: 1.5px dashed var(--dojo-border);
+  border-radius: 12px;
+  padding: 11px 13px;
+  font-size: 0.8rem;
+  color: var(--dojo-muted);
+}
+.dojo-other-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 6px 0 8px;
+}
+.dojo-pill {
+  background: #e2e8f0;
+  color: #334155;
+  font-weight: 700;
+  font-size: 0.74rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.dojo-pill.has { background: #dcfce7; color: #166534; }
+
+.dojo-unit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.dojo-unit-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 6px solid var(--dojo-teal);
+}
+.dojo-unit-card.u13 { border-top-color: var(--dojo-purple); }
+.dojo-unit-badge {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #ccfbf1;
+  color: #0f766e;
+}
+.dojo-unit-card.u13 .dojo-unit-badge {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+.dojo-unit-title {
+  margin: 8px 0 4px;
+  font-size: 1.18rem;
+  font-weight: 800;
+}
+.dojo-pat-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+.dojo-pat-chip {
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #334155;
+  padding: 3px 8px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}
+
+.dojo-quick-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.dojo-direct-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: #f8fafc;
+  border: 1.5px solid var(--dojo-border);
+  padding: 8px 12px;
+  border-radius: 12px;
+}
+.dojo-select {
+  border: 1.5px solid var(--dojo-border);
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: #fff;
+  color: var(--dojo-text);
+  max-width: 310px;
+}
+
+/* ---------- クイズ画面（900px以上で2ペイン） ---------- */
+.dojo-quiz-bar {
+  background: var(--dojo-surface);
+  border: 1.5px solid var(--dojo-border);
+  border-radius: 14px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  box-shadow: 0 2px 8px rgba(30, 41, 59, 0.05);
+}
+.dojo-q-badges { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.dojo-badge-unit {
+  font-size: 0.8rem;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #ccfbf1;
+  color: #0f766e;
+}
+.dojo-badge-unit.u13 { background: #ede9fe; color: #6d28d9; }
+.dojo-badge-pat {
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: var(--dojo-primary-dark);
+}
+.dojo-badge-diff {
+  font-size: 0.78rem;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #b45309;
+}
+.dojo-q-prog {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 170px;
+  flex: 1;
+  max-width: 280px;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.dojo-quiz-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .dojo-quiz-grid {
+    grid-template-columns: 1.08fr 0.92fr;
+  }
+}
+
+.dojo-left-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.dojo-tab-btn {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  background: #e2e8f0;
+  color: #475569;
+}
+.dojo-tab-btn.active {
+  background: var(--dojo-primary);
+  color: #fff;
+}
+.dojo-visual-box {
+  background: #f8fafc;
+  border: 1.5px solid #dbeafe;
+  border-radius: 14px;
+  padding: 12px;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  overflow-x: auto;
+}
+.dojo-visual-box svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+.dojo-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  background: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.dojo-table th, .dojo-table td {
+  border: 1.5px solid #cbd5e1;
+  padding: 6px 8px;
+  text-align: center;
+  font-weight: 700;
+}
+.dojo-table th { background: #e0f2fe; color: #0c4a6e; }
+.dojo-table td.hl { background: #fef3c7; color: #92400e; font-weight: 900; }
+.dojo-table td.diag { background: #f1f5f9; color: #94a3b8; }
+
+.dojo-prompt {
+  font-size: 1.04rem;
+  font-weight: 700;
+  line-height: 1.68;
+  margin: 0 0 14px;
+}
+
+.dojo-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-bottom: 14px;
+}
+.dojo-choice-btn {
+  width: 100%;
+  background: #fff;
+  border: 2px solid var(--dojo-border);
+  border-radius: 13px;
+  padding: 11px 13px;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  box-shadow: 0 2px 0 #e2e8f0;
+  transition: border-color 0.14s, background 0.14s;
+}
+.dojo-choice-btn:hover:not(:disabled) {
+  border-color: var(--dojo-primary);
+  background: #eff6ff;
+}
+.dojo-choice-btn.selected {
+  border-color: var(--dojo-primary);
+  background: #dbeafe;
+  box-shadow: 0 2px 0 #93c5fd;
+}
+.dojo-choice-btn.correct {
+  border-color: var(--dojo-success);
+  background: #dcfce7;
+  box-shadow: 0 2px 0 #86efac;
+}
+.dojo-choice-btn.wrong {
+  border-color: var(--dojo-danger);
+  background: #fee2e2;
+  box-shadow: 0 2px 0 #fca5a5;
+}
+.dojo-choice-btn.dim { opacity: 0.58; }
+.dojo-choice-btn:disabled { cursor: default; }
+
+.dojo-choice-num {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #f1f5f9;
+  color: var(--dojo-primary-dark);
+  font-weight: 800;
+  font-size: 0.84rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.dojo-choice-btn.selected .dojo-choice-num { background: var(--dojo-primary); color: #fff; }
+.dojo-choice-btn.correct .dojo-choice-num { background: var(--dojo-success); color: #fff; }
+.dojo-choice-btn.wrong .dojo-choice-num { background: var(--dojo-danger); color: #fff; }
+
+.dojo-choice-body {
+  flex: 1;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dojo-choice-mark { font-size: 1.25rem; font-weight: 900; flex-shrink: 0; }
+
+.dojo-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dojo-hint-box {
+  margin-top: 10px;
+  background: #fffbeb;
+  border-left: 5px solid var(--dojo-accent);
+  border-radius: 10px;
+  padding: 11px 13px;
+  font-size: 0.89rem;
+}
+.dojo-explain-box {
+  margin-top: 12px;
+  border-radius: 12px;
+  padding: 14px 15px;
+  font-size: 0.91rem;
+  line-height: 1.65;
+}
+.dojo-explain-box.ok { background: #dcfce7; border-left: 5px solid var(--dojo-success); }
+.dojo-explain-box.ng { background: #fee2e2; border-left: 5px solid var(--dojo-danger); }
+.dojo-explain-head { font-weight: 900; font-size: 1.02rem; margin-bottom: 5px; }
+.dojo-explain-box.ok .dojo-explain-head { color: #166534; }
+.dojo-explain-box.ng .dojo-explain-head { color: #991b1b; }
+.dojo-trap-box {
+  margin-top: 9px;
+  background: rgba(255, 255, 255, 0.84);
+  border-radius: 9px;
+  padding: 8px 11px;
+  font-size: 0.84rem;
+}
+
+/* ---------- 結果画面 ---------- */
+.dojo-result {
+  max-width: 820px;
+  margin: 0 auto;
+  text-align: center;
+}
+.dojo-res-score {
+  font-size: 2.3rem;
+  font-weight: 900;
+  color: var(--dojo-primary);
+  margin: 4px 0;
+}
+.dojo-res-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.dojo-res-box {
+  background: #f8fafc;
+  border: 1.5px solid var(--dojo-border);
+  border-radius: 12px;
+  padding: 12px;
+  font-weight: 700;
+}
+.dojo-miss-list {
+  text-align: left;
+  background: #f8fafc;
+  border: 1.5px solid var(--dojo-border);
+  border-radius: 12px;
+  padding: 12px;
+  margin: 14px 0;
+}
+.dojo-miss-item {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--dojo-border);
+  font-size: 0.86rem;
+}
+.dojo-miss-item:last-child { border-bottom: none; }
+
+/* ---------- モーダル ---------- */
+.dojo-modal-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+.dojo-modal {
+  background: #fff;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 840px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.25);
+}
+.dojo-modal.sm { max-width: 430px; }
+.dojo-modal-head {
+  padding: 13px 16px;
+  background: #f1f5f9;
+  border-bottom: 1px solid var(--dojo-border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.dojo-modal-head h3 { margin: 0; font-size: 1.04rem; font-weight: 800; }
+.dojo-modal-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid var(--dojo-border);
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+.dojo-modal-body { padding: 16px; overflow-y: auto; font-size: 0.86rem; }
+.dojo-modal-foot {
+  padding: 11px 16px;
+  border-top: 1px solid var(--dojo-border);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ---------- トースト ---------- */
+.dojo-toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1e293b;
+  color: #fff;
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  z-index: 120;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.dojo-toast.show { opacity: 1; }
+
+@media (max-width: 820px) {
+  .dojo-status-card { grid-template-columns: 1fr; }
+  .dojo-unit-grid { grid-template-columns: 1fr; }
+  .dojo-prog-row { grid-template-columns: 120px 1fr 70px; }
+}
+@media (max-width: 520px) {
+  .dojo-res-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<header class="dojo-header">
+  <div class="dojo-header-inner">
+    <div class="dojo-brand">
+      <span><ruby>小<rt>しょう</rt></ruby>6<ruby>算数<rt>さんすう</rt></ruby> パワーアップ<ruby>道場<rt>どうじょう</rt></ruby></span>
+      <span class="dojo-brand-tag">パート4（データ・場合の数）</span>
+    </div>
+    <div class="dojo-hdr-btns">
+      <button class="dojo-hdr-btn" id="btnHomeNav" type="button">🏠 ホームに<ruby>戻<rt>もど</rt></ruby>る</button>
+      <button class="dojo-hdr-btn" id="btnFurigana" type="button">ふりがな ON</button>
+      <button class="dojo-hdr-btn" id="btnSound" type="button"><ruby>効果音<rt>こうかおん</rt></ruby> ON</button>
+      <button class="dojo-hdr-btn" id="btnTeacher" type="button">せんせい<ruby>用<rt>よう</rt></ruby>メモ</button>
+    </div>
+  </div>
+</header>
+
+<main class="dojo-main">
+  <!-- ===== ホーム画面 ===== -->
+  <section id="viewHome">
+    <div class="dojo-card dojo-status-card">
+      <div>
+        <h1>パート4：データの<ruby>調<rt>しら</rt></ruby>べ<ruby>方<rt>かた</rt></ruby> ＆ <ruby>並<rt>なら</rt></ruby>べ<ruby>方<rt>かた</rt></ruby>と<ruby>組<rt>く</rt></ruby>み<ruby>合<rt>あ</rt></ruby>わせ<ruby>方<rt>かた</rt></ruby></h1>
+        <div id="homeProgBars"></div>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <span style="font-size:0.86rem;font-weight:800;color:var(--dojo-muted);" id="homeTotalText">合計演習数：0問</span>
+          <button class="dojo-btn dojo-btn-accent dojo-btn-sm dojo-hidden" id="btnHomeWeak" type="button">🔥 苦手おすすめに挑戦</button>
+        </div>
+      </div>
+
+      <div class="dojo-other-parts">
+        <div><strong><ruby>統合<rt>とうごう</rt></ruby>プレビュー（U1〜U11・読取専用）：</strong></div>
+        <div class="dojo-other-pills" id="otherPartsPills"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="dojo-btn dojo-btn-ghost dojo-btn-sm" id="btnInsertDummy" type="button" hidden aria-hidden="true" tabindex="-1"></button>
+          <button class="dojo-btn dojo-btn-outline dojo-btn-sm" id="btnOpenReset" type="button">リセット</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="dojo-unit-grid">
+      <div class="dojo-card dojo-unit-card">
+        <div>
+          <span class="dojo-unit-badge">U12</span>
+          <h2 class="dojo-unit-title">データの<ruby>調<rt>しら</rt></ruby>べ<ruby>方<rt>かた</rt></ruby></h2>
+          <p style="margin:0 0 8px;font-size:0.86rem;color:var(--dojo-muted);">
+            <ruby>代表値<rt>だいひょうち</rt></ruby>・ドットプロット・ヒストグラム<ruby>比較<rt>ひかく</rt></ruby>・<ruby>外れ値<rt>はずれち</rt></ruby>・グラフの使い分けを<ruby>極<rt>きわ</rt></ruby>めよう！
+          </p>
+          <div class="dojo-pat-list" id="u12PatChips"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="dojo-btn dojo-btn-teal" id="btnStartU12" type="button" style="flex:1;">U12を<ruby>練習<rt>れんしゅう</rt></ruby>（6<ruby>問<rt>もん</rt></ruby>）</button>
+        </div>
+      </div>
+
+      <div class="dojo-card dojo-unit-card u13">
+        <div>
+          <span class="dojo-unit-badge">U13</span>
+          <h2 class="dojo-unit-title"><ruby>並<rt>なら</rt></ruby>べ<ruby>方<rt>かた</rt></ruby>と<ruby>組<rt>く</rt></ruby>み<ruby>合<rt>あ</rt></ruby>わせ<ruby>方<rt>かた</rt></ruby></h2>
+          <p style="margin:0 0 8px;font-size:0.86rem;color:var(--dojo-muted);">
+            <ruby>樹形図<rt>じゅけいず</rt></ruby>・0入りカード・<ruby>総当<rt>そうあ</rt></ruby>たり<ruby>戦<rt>せん</rt></ruby>・<ruby>最短<rt>さいたん</rt></ruby>の<ruby>道順<rt>みちじゅん</rt></ruby>・<ruby>硬貨<rt>こうか</rt></ruby>をマスターしよう！
+          </p>
+          <div class="dojo-pat-list" id="u13PatChips"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="dojo-btn dojo-btn-purple" id="btnStartU13" type="button" style="flex:1;">U13を<ruby>練習<rt>れんしゅう</rt></ruby>（6<ruby>問<rt>もん</rt></ruby>）</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="dojo-card dojo-quick-bar">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="dojo-btn dojo-btn-primary" id="btnMix5" type="button">★ パート4ミックス（5<ruby>問<rt>もん</rt></ruby>）</button>
+        <button class="dojo-btn dojo-btn-outline" id="btnMix10" type="button">パート4ミックス（10<ruby>問<rt>もん</rt></ruby>）</button>
+      </div>
+      <div class="dojo-direct-wrap">
+        <span style="font-size:0.82rem;font-weight:800;color:var(--dojo-muted);">パターン直接確認：</span>
+        <select class="dojo-select" id="directPatternSelect" aria-label="パターンを選択"></select>
+        <button class="dojo-btn dojo-btn-accent dojo-btn-sm" id="btnStartDirect" type="button">即テスト</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== クイズ画面（2ペイン） ===== -->
+  <section id="viewQuiz" class="dojo-hidden">
+    <div class="dojo-quiz-bar">
+      <div class="dojo-q-badges">
+        <span class="dojo-badge-unit" id="qUnitBadge">U12</span>
+        <span class="dojo-badge-pat" id="qPatBadge">パターン名</span>
+        <span class="dojo-badge-diff" id="qDiffBadge">★★</span>
+      </div>
+      <div class="dojo-q-prog">
+        <div class="dojo-prog-bar" style="flex:1;"><div class="dojo-prog-fill" id="qProgFill" style="width:0%;"></div></div>
+        <span id="qProgText">1 / 6</span>
+      </div>
+    </div>
+
+    <div class="dojo-quiz-grid">
+      <!-- 左ペイン：資料・SVG -->
+      <div class="dojo-card">
+        <div class="dojo-left-tabs">
+          <button class="dojo-tab-btn active" id="tabProblemSvg" type="button"><ruby>問題図<rt>もんだいず</rt></ruby></button>
+          <button class="dojo-tab-btn dojo-hidden" id="tabExplainSvg" type="button"><ruby>解説図<rt>かいせつず</rt></ruby></button>
+        </div>
+        <div class="dojo-visual-box" id="qLeftBox"></div>
+      </div>
+
+      <!-- 右ペイン：設問・選択肢 -->
+      <div class="dojo-card">
+        <div class="dojo-prompt" id="qPrompt"></div>
+        <div class="dojo-choices" id="qChoices"></div>
+
+        <div class="dojo-action-row">
+          <button class="dojo-btn dojo-btn-outline dojo-btn-sm" id="btnHint" type="button">💡 ヒント（<ruby>見<rt>み</rt></ruby>るポイント）</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="dojo-btn dojo-btn-primary" id="btnSubmit" type="button" disabled>こたえ<ruby>合<rt>あ</rt></ruby>わせ</button>
+            <button class="dojo-btn dojo-btn-teal dojo-hidden" id="btnNext" type="button">つぎの<ruby>問題<rt>もんだい</rt></ruby>へ →</button>
+          </div>
+        </div>
+
+        <div class="dojo-hint-box dojo-hidden" id="qHintBox"></div>
+        <div class="dojo-explain-box dojo-hidden" id="qExplainBox"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 結果画面 ===== -->
+  <section id="viewResult" class="dojo-hidden">
+    <div class="dojo-card dojo-result">
+      <div style="font-size:2.5rem;" id="resEmoji">🎉</div>
+      <div style="font-weight:800;color:var(--dojo-muted);" id="resTitle"></div>
+      <div class="dojo-res-score" id="resScore"></div>
+      <div class="dojo-res-grid" id="resUnitsGrid"></div>
+      <div class="dojo-miss-list dojo-hidden" id="resMissWrap">
+        <div style="font-weight:800;margin-bottom:6px;">🔍 まちがえたパターンの<ruby>振<rt>ふ</rt></ruby>り<ruby>返<rt>かえ</rt></ruby>り</div>
+        <div id="resMissList"></div>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px;">
+        <button class="dojo-btn dojo-btn-accent" id="btnResRetry" type="button">もう一度チャレンジ</button>
+        <button class="dojo-btn dojo-btn-purple dojo-hidden" id="btnResWeak" type="button">苦手なパターンだけやり直す</button>
+        <button class="dojo-btn dojo-btn-ghost" id="btnResHome" type="button">ホームにもどる</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- せんせい用メモモーダル -->
+<div class="dojo-modal-bg dojo-hidden" id="modalTeacher">
+  <div class="dojo-modal">
+    <div class="dojo-modal-head">
+      <h3>せんせい用メモ（パート4：東京書籍12月単元対応表）</h3>
+      <button class="dojo-modal-close" data-close="modalTeacher" type="button">×</button>
+    </div>
+    <div class="dojo-modal-body">
+      <p style="margin-top:0;"><strong>著作権方針：</strong>既存の学力調査過去問の学校名・人物名・大なわとび・数値セットは一切使用せず、すべての題材・数値・SVG図表をオリジナルで作成しています。</p>
+      <table class="dojo-table" style="text-align:left;">
+        <thead>
+          <tr><th>単元</th><th>パターンID</th><th>対応する思考構造・ひっかけ設計</th></tr>
+        </thead>
+        <tbody id="teacherTableBody"></tbody>
+      </table>
+    </div>
+    <div class="dojo-modal-foot">
+      <button class="dojo-btn dojo-btn-ghost dojo-btn-sm" data-close="modalTeacher" type="button">とじる</button>
+    </div>
+  </div>
+</div>
+
+<!-- リセット確認モーダル -->
+<div class="dojo-modal-bg dojo-hidden" id="modalReset">
+  <div class="dojo-modal sm">
+    <div class="dojo-modal-head">
+      <h3>U12・U13のきろくをリセットしますか？</h3>
+      <button class="dojo-modal-close" data-close="modalReset" type="button">×</button>
+    </div>
+    <div class="dojo-modal-body">
+      <p style="margin:0;">パート4（<strong>U12・U13</strong>）のせいせきだけを0にもどします。<br>他のパート（U1〜U11）のきろくは温存されます。</p>
+    </div>
+    <div class="dojo-modal-foot">
+      <button class="dojo-btn dojo-btn-ghost dojo-btn-sm" data-close="modalReset" type="button">やめる</button>
+      <button class="dojo-btn dojo-btn-danger dojo-btn-sm" id="btnDoReset" type="button">リセットする</button>
+    </div>
+  </div>
+</div>
+
+<div class="dojo-toast" id="dojoToast"></div>
+
+<script>
+(() => {
+"use strict";
+
+/* =====================================================================
+ * 1. 共通ヘルパー（fmtNum・SVG ID連番・重複防止・安全配列操作）
+ * ===================================================================== */
+let __svgSeq = 0;
+function svgUid(p = "p4") { __svgSeq += 1; return `${p}_${__svgSeq}`; }
+function fmtNum(n) {
+  if (typeof n !== "number" || !Number.isFinite(n)) return "0";
+  const r = Math.round(n * 1e4) / 1e4;
+  return Object.is(r, -0) ? "0" : String(r);
+}
+function randInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function uniqueStrings(correctText, distractors, fallbackFn, count = 4) {
+  const seen = new Set([String(correctText)]);
+  const out = [{ text: String(correctText), isCorrect: true }];
+  for (const d of distractors) {
+    if (out.length >= count) break;
+    const s = String(d);
+    if (!s || seen.has(s)) continue;
+    seen.add(s);
+    out.push({ text: s, isCorrect: false });
+  }
+  let g = 0;
+  while (out.length < count && g < 40 && fallbackFn) {
+    g += 1;
+    const fb = String(fallbackFn(g));
+    if (fb && !seen.has(fb)) {
+      seen.add(fb);
+      out.push({ text: fb, isCorrect: false });
+    }
+  }
+  const shuffled = shuffle(out);
+  return {
+    choices: shuffled.map(x => x.text),
+    correctIndex: shuffled.findIndex(x => x.isCorrect)
+  };
+}
+
+/* =====================================================================
+ * 2. 統計計算ヘルパー（実データ配列から厳密計算）
+ * ===================================================================== */
+function calcStats(arr) {
+  const s = arr.slice().sort((a, b) => a - b);
+  const n = s.length;
+  const sum = s.reduce((acc, v) => acc + v, 0);
+  const mean = sum / n;
+  const min = s[0];
+  const max = s[n - 1];
+  const median = n % 2 === 1 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
+  const freq = {};
+  let maxC = 0;
+  s.forEach(v => { freq[v] = (freq[v] || 0) + 1; if (freq[v] > maxC) maxC = freq[v]; });
+  const modes = Object.keys(freq).map(Number).filter(k => freq[k] === maxC);
+  return { sorted: s, n, sum, mean, min, max, median, modes, mode: modes[0], modeCount: maxC, midRange: (min + max) / 2 };
+}
+
+/* =====================================================================
+ * 3. Web Audio API オフライン効果音
+ * ===================================================================== */
+const Sound = {
+  ctx: null,
+  enabled: true,
+  ensure() {
+    if (!this.enabled) return null;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!this.ctx) this.ctx = new AC();
+      if (this.ctx.state === "suspended") this.ctx.resume();
+      return this.ctx;
+    } catch (_) { return null; }
+  },
+  tone(freq, start, dur, type = "triangle", vol = 0.08) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, ctx.currentTime + start);
+    g.gain.setValueAtTime(0.001, ctx.currentTime + start);
+    g.gain.exponentialRampToValueAtTime(vol, ctx.currentTime + start + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur);
+    o.connect(g);
+    g.connect(ctx.destination);
+    o.start(ctx.currentTime + start);
+    o.stop(ctx.currentTime + start + dur + 0.02);
+  },
+  click() { this.tone(520, 0, 0.05, "triangle", 0.045); },
+  hint() { this.tone(660, 0, 0.08, "sine", 0.055); this.tone(880, 0.07, 0.1, "sine", 0.05); },
+  correct() {
+    this.tone(523.25, 0, 0.11, "triangle", 0.09);
+    this.tone(659.25, 0.09, 0.12, "triangle", 0.09);
+    this.tone(783.99, 0.18, 0.22, "triangle", 0.1);
+  },
+  wrong() {
+    this.tone(260, 0, 0.14, "sine", 0.075);
+    this.tone(210, 0.12, 0.2, "sine", 0.07);
+  },
+  finish() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone(f, i * 0.09, 0.24, "triangle", 0.09));
+  }
+};
+
+/* =====================================================================
+ * 4. localStorage read-modify-write（U1〜U11温存・try/catch保護）
+ * ===================================================================== */
+const STORAGE_KEY = "g6_math_dojo_v1";
+const Store = {
+  read() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const data = raw ? JSON.parse(raw) : {};
+      if (!data.version) data.version = 1;
+      if (!data.settings) data.settings = { furigana: true, sound: true };
+      if (!data.stats) data.stats = {};
+      ["U12", "U13"].forEach(u => {
+        if (!data.stats[u]) data.stats[u] = { right: 0, total: 0, patterns: {} };
+        if (!data.stats[u].patterns) data.stats[u].patterns = {};
+      });
+      return data;
+    } catch (_) {
+      return {
+        version: 1,
+        settings: { furigana: true, sound: true },
+        stats: { U12: { right: 0, total: 0, patterns: {} }, U13: { right: 0, total: 0, patterns: {} } }
+      };
+    }
+  },
+  write(data) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (_) {}
+  },
+  setSetting(k, v) {
+    const d = this.read();
+    d.settings[k] = v;
+    this.write(d);
+  },
+  record(unitId, patternId, isRight) {
+    const d = this.read();
+    if (!d.stats[unitId]) d.stats[unitId] = { right: 0, total: 0, patterns: {} };
+    const u = d.stats[unitId];
+    u.total += 1;
+    if (isRight) u.right += 1;
+    if (!u.patterns[patternId]) u.patterns[patternId] = { right: 0, total: 0 };
+    u.patterns[patternId].total += 1;
+    if (isRight) u.patterns[patternId].right += 1;
+    this.write(d);
+  },
+  resetPart4() {
+    const d = this.read();
+    d.stats.U12 = { right: 0, total: 0, patterns: {} };
+    d.stats.U13 = { right: 0, total: 0, patterns: {} };
+    this.write(d);
+  },
+  insertDummyOtherParts() {
+    const d = this.read();
+    ["U1","U2","U3","U4","U5","U6","U7","U8","U9","U10","U11"].forEach((u, i) => {
+      d.stats[u] = { right: 4 + (i % 5), total: 10, patterns: {} };
+    });
+    this.write(d);
+  }
+};
+
+/* =====================================================================
+ * 5. 単元・パターン定義メタデータ
+ * ===================================================================== */
+const PATTERNS = {
+  U12: [
+    { id: "u12_median_even_odd", label: "中央値＋ドットプロット", diff: 2, ref: "東書『データの調べ方』／中央値の求め方・偶数個平均" },
+    { id: "u12_dot_to_freq", label: "ドットプロット→度数分布表", diff: 3, ref: "東書『データの調べ方』／「以上・未満」境界集計" },
+    { id: "u12_compare_hist", label: "2グループ比較（表＋ヒストグラム）", diff: 3, ref: "東書『データの調べ方』／代表値と分布の多面的判断" },
+    { id: "u12_outlier_choice", label: "外れ値・平均の逆算", diff: 2, ref: "標準学力調査補強／外れ値と合計＝平均×回数" },
+    { id: "u12_chart_select", label: "グラフ使い分け・帯グラフ", diff: 2, ref: "標準学力調査補強／割合と実数の違い・目的別選択" },
+    { id: "u12_hist_trap", label: "ヒストグラムの限界判定", diff: 2, ref: "東書『データの調べ方』／読み取れない情報の識別" }
+  ],
+  U13: [
+    { id: "u13_perm_basic", label: "並べ方（順列・樹形図）", diff: 2, ref: "東書『並べ方と組み合わせ方』／順列・固定条件" },
+    { id: "u13_perm_numbers", label: "0入り数字カードで整数づくり", diff: 3, ref: "東書『並べ方と組み合わせ方』／先頭0不可・偶奇" },
+    { id: "u13_comb_basic", label: "組み合わせ・リーグ戦", diff: 2, ref: "東書『並べ方と組み合わせ方』／総当たり・代表選び" },
+    { id: "u13_perm_vs_comb", label: "式と場面の見分け", diff: 3, ref: "標準学力調査補強／順列と組み合わせの識別" },
+    { id: "u13_grid_route", label: "最短の道順（DP法）", diff: 3, ref: "発展思考力補強／格子路の最短経路・通行止め" },
+    { id: "u13_coin_or_menu", label: "硬貨・トーナメント・条件つき", diff: 3, ref: "発展思考力補強／条件つき列挙・試合数比較" }
+  ]
+};
+
+const UNIT_META = {
+  U12: { id: "U12", name: "データの調べ方", color: "#0d9488", count: 6 },
+  U13: { id: "U13", name: "並べ方と組み合わせ方", color: "#7c3aed", count: 6 }
+};
+
+/* =====================================================================
+ * 6. SVG 描画ヘルパー
+ * ===================================================================== */
+function svgDotPlot(data, minV, maxV, opts = {}) {
+  const { unitLabel = "", highlightSet = null, crossSet = null, medianIdxList = null, outlierVal = null, title = "" } = opts;
+  const W = 440, H = 200, padL = 32, padR = 24, baseY = 148;
+  const span = Math.max(1, maxV - minV);
+  const stepX = (W - padL - padR) / span;
+  const counts = {};
+  data.forEach(v => { counts[v] = 0; });
+
+  const sorted = data.slice().sort((a, b) => a - b);
+  let dots = "";
+  let globalIdx = 0;
+  sorted.forEach(v => {
+    const c = counts[v];
+    counts[v] += 1;
+    globalIdx += 1;
+    const cx = padL + (v - minV) * stepX;
+    const cy = baseY - 14 - c * 18;
+    let fill = "#2563eb";
+    let stroke = "#fff";
+    if (highlightSet && highlightSet.has(v)) fill = "#f59e0b";
+    if (crossSet && crossSet.has(v)) fill = "#dc2626";
+    if (outlierVal !== null && v === outlierVal) fill = "#dc2626";
+    const isMed = medianIdxList && medianIdxList.includes(globalIdx);
+    if (isMed) { fill = "#16a34a"; stroke = "#14532d"; }
+    dots += `<circle cx="${cx}" cy="${cy}" r="${isMed ? 7.5 : 6}" fill="${fill}" stroke="${stroke}" stroke-width="${isMed ? 2 : 1.2}"/>`;
+    if (crossSet && crossSet.has(v)) {
+      dots += `<text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="10" font-weight="900" fill="#fff">×</text>`;
+    }
+    if (isMed) {
+      dots += `<text x="${cx}" y="${cy - 10}" text-anchor="middle" font-size="10" font-weight="900" fill="#166534">${globalIdx}番</text>`;
+    }
+  });
+
+  let axis = `<line x1="${padL - 8}" y1="${baseY}" x2="${W - padR + 8}" y2="${baseY}" stroke="#334155" stroke-width="2"/>`;
+  for (let v = minV; v <= maxV; v++) {
+    const x = padL + (v - minV) * stepX;
+    const showTxt = span <= 16 || v % 5 === 0 || v === minV || v === maxV;
+    axis += `<line x1="${x}" y1="${baseY - 4}" x2="${x}" y2="${baseY + 5}" stroke="#334155" stroke-width="${showTxt ? 1.8 : 1}"/>`;
+    if (showTxt) axis += `<text x="${x}" y="${baseY + 20}" text-anchor="middle" font-size="11" font-weight="700" fill="#334155">${v}</text>`;
+  }
+  return `
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="ドットプロット">
+      <rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="12" fill="#fff" stroke="#cbd5e1"/>
+      ${title ? `<text x="16" y="24" font-size="12" font-weight="800" fill="#1e293b">${title}</text>` : ""}
+      ${axis}
+      ${dots}
+      <text x="${W - 14}" y="${H - 10}" text-anchor="end" font-size="11" font-weight="800" fill="#64748b">${unitLabel}</text>
+    </svg>
+  `;
+}
+
+function svgHistogram(bins, maxCount, title, color = "#0d9488", unitLabel = "") {
+  const W = 230, H = 165, padL = 32, padR = 12, padT = 28, padB = 34;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const bw = plotW / bins.length;
+  let bars = "";
+  bins.forEach((b, i) => {
+    const bh = maxCount ? (b.count / maxCount) * plotH : 0;
+    const x = padL + i * bw;
+    const y = padT + plotH - bh;
+    bars += `<rect x="${x + 1}" y="${y}" width="${bw - 2}" height="${bh}" fill="${color}" stroke="#fff" stroke-width="1"/>`;
+    if (b.count > 0) bars += `<text x="${x + bw / 2}" y="${y - 4}" text-anchor="middle" font-size="10" font-weight="800" fill="#1e293b">${b.count}</text>`;
+    bars += `<text x="${x}" y="${padT + plotH + 14}" text-anchor="middle" font-size="9" font-weight="700" fill="#475569">${b.lo}</text>`;
+  });
+  bars += `<text x="${padL + plotW}" y="${padT + plotH + 14}" text-anchor="middle" font-size="9" font-weight="700" fill="#475569">${bins[bins.length - 1].hi}</text>`;
+  let grid = "";
+  const step = maxCount <= 6 ? 2 : 3;
+  for (let c = 0; c <= maxCount; c += step) {
+    const y = padT + plotH - (c / maxCount) * plotH;
+    grid += `<line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="${c === 0 ? "#334155" : "#e2e8f0"}" stroke-width="${c === 0 ? 1.8 : 1}"/>`;
+    grid += `<text x="${padL - 5}" y="${y + 3}" text-anchor="end" font-size="9" font-weight="700" fill="#64748b">${c}</text>`;
+  }
+  return `
+    <svg viewBox="0 0 ${W} ${H}" width="${W}" aria-label="${title}のヒストグラム">
+      <rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="10" fill="#fff" stroke="#cbd5e1"/>
+      <text x="${W / 2}" y="18" text-anchor="middle" font-size="11.5" font-weight="800" fill="#1e293b">${title}</text>
+      ${grid}
+      ${bars}
+      <text x="${W - 8}" y="${H - 6}" text-anchor="end" font-size="9" font-weight="700" fill="#64748b">${unitLabel}</text>
+    </svg>
+  `;
+}
+
+function miniChartIcon(kind) {
+  let inner = "";
+  if (kind === "line") inner = `<polyline points="6,30 15,20 24,23 36,9" fill="none" stroke="#2563eb" stroke-width="2.5"/>`;
+  else if (kind === "pie") inner = `<circle cx="21" cy="20" r="13" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/><path d="M21,20 L21,7 A13,13 0 0,1 32,26 Z" fill="#f59e0b"/>`;
+  else if (kind === "bar") inner = `<rect x="7" y="18" width="7" height="14" fill="#0d9488"/><rect x="17" y="10" width="7" height="22" fill="#2563eb"/><rect x="27" y="15" width="7" height="17" fill="#7c3aed"/>`;
+  else if (kind === "band") inner = `<rect x="4" y="13" width="18" height="14" fill="#2563eb"/><rect x="22" y="13" width="10" height="14" fill="#f59e0b"/><rect x="32" y="13" width="6" height="14" fill="#0d9488"/>`;
+  else inner = `<rect x="6" y="20" width="8" height="12" fill="#0d9488"/><rect x="14" y="9" width="8" height="23" fill="#0d9488"/><rect x="22" y="15" width="8" height="17" fill="#0d9488"/><rect x="30" y="24" width="6" height="8" fill="#0d9488"/>`;
+  return `<svg viewBox="0 0 42 40" width="38" height="36" style="flex-shrink:0;" aria-hidden="true"><rect x="1" y="1" width="40" height="38" rx="7" fill="#f8fafc" stroke="#cbd5e1"/>${inner}</svg>`;
+}
+
+/* =====================================================================
+ * 7. U12「データの調べ方」全6パターン
+ * ===================================================================== */
+function genU12Median() {
+  const theme = pick([
+    { name: "図書室の読書冊数", unit: "冊", min: 2, max: 11 },
+    { name: "豆つかみ大会の記録", unit: "個", min: 6, max: 16 },
+    { name: "計算カードの記録", unit: "枚", min: 4, max: 14 },
+    { name: "折りづる作りの数", unit: "わ", min: 3, max: 12 }
+  ]);
+  const N = pick([16, 18, 20]);
+  let data = [];
+  let st = null;
+  for (let tries = 0; tries < 100; tries++) {
+    const arr = [];
+    for (let i = 0; i < N; i++) arr.push(randInt(theme.min, theme.max));
+    st = calcStats(arr);
+    const v1 = st.sorted[N / 2 - 1];
+    const v2 = st.sorted[N / 2];
+    if (v1 !== v2 && st.modes.length === 1 && st.median !== st.mode && st.median !== v1 && st.median !== st.midRange) {
+      data = arr;
+      break;
+    }
+  }
+  if (!data.length) {
+    data = [2,2,2,2,3,4,5,6,7,8,9,9,10,10,10,11].slice(0, N);
+    while (data.length < N) data.push(11);
+    st = calcStats(data);
+  }
+  const v1 = st.sorted[N / 2 - 1], v2 = st.sorted[N / 2];
+  const med = fmtNum(st.median);
+  const okTxt = `少ないほうから${N/2}番目が${v1}、${N/2+1}番目が${v2}だから、(${v1}＋${v2})÷2＝${med}${theme.unit}です`;
+  const ch = uniqueStrings(okTxt, [
+    `いちばん多かった値だから、${st.mode}${theme.unit}です`,
+    `${N/2}番目の値だけを見て、${v1}${theme.unit}です`,
+    `最小値と最大値の真ん中だから、${fmtNum(st.midRange)}${theme.unit}です`
+  ], i => `${v1 + i}${theme.unit}です`);
+
+  return {
+    id: `u12_med_${Date.now()}_${randInt(1,999)}`,
+    unitId: "U12",
+    patternId: "u12_median_even_odd",
+    patternLabel: "中央値＋ドットプロット",
+    difficulty: 2,
+    tags: ["代表値", "中央値", "ドットプロット"],
+    promptHtml: `${theme.name}（ぜんぶで <strong>${N}人</strong>）のドットプロットです。<ruby>中央値<rt>ちゅうおうち</rt></ruby>と、その<ruby>理由<rt>りゆう</rt></ruby>として正しいものはどれですか？`,
+    leftHtml: svgDotPlot(data, st.min, st.max, { unitLabel: theme.unit, title: `${theme.name}（${N}人）` }),
+    explainLeftHtml: svgDotPlot(data, st.min, st.max, { unitLabel: theme.unit, title: "中央の2個を緑色でチェック！", medianIdxList: [N/2, N/2+1] }),
+    choices: ch.choices,
+    correctIndex: ch.correctIndex,
+    hintHtml: `人数が <strong>${N}人（偶数）</strong> なので、ど真ん中の2人（<strong>${N/2}番目</strong>と<strong>${N/2+1}番目</strong>）の<ruby>平均<rt>へいきん</rt></ruby>をとるよ！`,
+    explainHtml: `小さい順に並べると ${N/2}番目が <strong>${v1}</strong>、${N/2+1}番目が <strong>${v2}</strong> なので、(${v1}＋${v2})÷2＝<strong>${med}${theme.unit}</strong> です。`,
+    trapNote: `最頻値（いちばん山が高い値）や、${N/2}番目だけを見てしまうワナに注意！`,
+    teacherNote: "偶数個データの中央値でN/2番目とN/2+1番目が異なるように設計し、平均計算の必然性を持たせています。"
+  };
+}
+
+function genU12DotToFreq() {
+  const N = pick([16, 18, 20]);
+  const bins = [{ lo: 0, hi: 5 }, { lo: 5, hi: 10 }, { lo: 10, hi: 15 }, { lo: 15, hi: 20 }, { lo: 20, hi: 25 }];
+  const targetIdx = pick([1, 2, 3]);
+  const tb = bins[targetIdx];
+  let data = [];
+  for (let i = 0; i < 2; i++) data.push(tb.lo);
+  for (let i = 0; i < 2; i++) data.push(tb.hi);
+  while (data.length < N) data.push(randInt(0, 24));
+  const exact = data.filter(v => v >= tb.lo && v < tb.hi).length;
+  const inclHi = data.filter(v => v >= tb.lo && v <= tb.hi).length;
+  const exclLo = data.filter(v => v > tb.lo && v < tb.hi).length;
+  const exclBoth = data.filter(v => v > tb.lo && v <= tb.hi).length;
+
+  const tbl = `
+    <table class="dojo-table">
+      <thead><tr><th><ruby>階級<rt>かいきゅう</rt></ruby>（以上〜未満）</th><th>人数（人）</th></tr></thead>
+      <tbody>
+        ${bins.map((b, i) => {
+          const c = data.filter(v => v >= b.lo && v < b.hi).length;
+          return `<tr><td>${b.lo} 〜 ${b.hi}</td><td class="${i === targetIdx ? "hl" : ""}">${i === targetIdx ? "ア" : c}</td></tr>`;
+        }).join("")}
+        <tr><th>合計</th><th>${N}</th></tr>
+      </tbody>
+    </table>
+  `;
+  const hlSet = new Set();
+  for (let v = tb.lo; v < tb.hi; v++) hlSet.add(v);
+  const crSet = new Set([tb.hi]);
+  const ch = uniqueStrings(`${exact}人`, [`${inclHi}人`, `${exclLo}人`, `${exclBoth}人`], i => `${exact + i}人`);
+
+  return {
+    id: `u12_dtf_${Date.now()}_${randInt(1,999)}`,
+    unitId: "U12",
+    patternId: "u12_dot_to_freq",
+    patternLabel: "ドットプロット→度数分布表",
+    difficulty: 3,
+    tags: ["度数分布表", "以上・未満", "境界値"],
+    promptHtml: `ドットプロットを<ruby>度数分布表<rt>どすうぶんぷひょう</rt></ruby>にまとめました。<strong>${tb.lo}<ruby>以上<rt>いじょう</rt></ruby> ${tb.hi}<ruby>未満<rt>みまん</rt></ruby></strong> の「<strong>ア</strong>」に入る人数は何人ですか？`,
+    leftHtml: svgDotPlot(data, 0, 25, { unitLabel: "点", title: `ぜんぶで ${N}人` }) + tbl,
+    explainLeftHtml: svgDotPlot(data, 0, 25, { unitLabel: "点", title: `オレンジ＝${tb.lo}以上${tb.hi}未満 / 赤×＝${tb.hi}は次の階級`, highlightSet: hlSet, crossSet: crSet }) + tbl,
+    choices: ch.choices,
+    correctIndex: ch.correctIndex,
+    hintHtml: `「<strong>${tb.lo}以上</strong>」は ${tb.lo} を<strong>ふくむ</strong>、「<strong>${tb.hi}未満</strong>」は ${tb.hi} を<strong>ふくまない</strong>よ！`,
+    explainHtml: `${tb.lo} から ${tb.hi - 1} までのドットを数えると <strong>${exact}人</strong> です。${tb.hi} のドットは <strong>次の階級</strong> に入ります！`,
+    trapNote: `境界値 <strong>${tb.hi}</strong> まで数えてしまう「以下」ミス（${inclHi}人）が超よく出るワナ！`,
+    teacherNote: "下限境界と上限境界の両方に2個以上のドットを配置し、以上・未満の定義理解を問います。"
+  };
+}
+
+function genU12CompareHist() {
+  const N = 16;
+  const binDef = [{ lo: 0, hi: 5 }, { lo: 5, hi: 10 }, { lo: 10, hi: 15 }, { lo: 15, hi: 20 }, { lo: 20, hi: 25 }];
+  // A班: 極端に大きい値あり→平均高め、中央値低め
+  const dataA = [3,4,6,6,7,7,8,8,9,9,10,11,12,21,22,23];
+  // B班: 安定して高め→中央値高め、平均はAより少し低めか同等
+  const dataB = [6,7,8,9,10,11,11,12,12,13,13,13,14,14,15,15];
+  const stA = calcStats(dataA), stB = calcStats(dataB);
+  const binsA = binDef.map(b => ({ lo: b.lo, hi: b.hi, count: dataA.filter(v => v >= b.lo && v < b.hi).length }));
+  const binsB = binDef.map(b => ({ lo: b.lo, hi: b.hi, count: dataB.filter(v => v >= b.lo && v < b.hi).length }));
+  const maxC = Math.max(...binsA.map(b => b.count), ...binsB.map(b => b.count), 1);
+
+  const tbl = `
+    <table class="dojo-table">
+      <thead><tr><th>班</th><th>最大値</th><th>平均値</th><th>中央値</th><th>最頻値</th></tr></thead>
+      <tbody>
+        <tr><td>あおぞら班</td><td>${stA.max}</td><td>${fmtNum(stA.mean)}</td><td>${fmtNum(stA.median)}</td><td>${stA.mode}</td></tr>
+        <tr><td>ひだまり班</td><td>${stB.max}</td><td>${fmtNum(stB.mean)}</td><td>${fmtNum(stB.median)}</td><td>${stB.mode}</td></tr>
+      </tbody>
+    </table>
+  `;
+  const hists = `<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">${svgHistogram(binsA, maxC, "あおぞら班", "#2563eb", "m")}${svgHistogram(binsB, maxC, "ひだまり班", "#0d9488", "m")}</div>`;
+
+  const okTxt = `ひだまり班は中央値(${fmtNum(stB.median)})が高く、10〜15の階級に多く集まっている`;
+  const ch = uniqueStrings(okTxt, [
+    `あおぞら班は中央値(${fmtNum(stA.mean)})がひだまり班より高い`,
+    `ひだまり班の最大値(${stB.max})はあおぞら班(${stA.max})より大きい`,
+    `2つの班の合計人数はちがっている`
+  ]);
+  return {
+    id: `u12_cmp_${Date.now()}_${randInt(1,999)}`,
+    unitId: "U12",
+    patternId: "u12_compare_hist",
+    patternLabel: "2グループ比較（表＋ヒストグラム）",
+    difficulty: 3,
+    tags: ["ヒストグラム", "代表値比較", "思考力"],
+    promptHtml: `ソフトボール投げの記録を、2つの班（各<strong>${N}人</strong>）でくらべました。<strong>表とヒストグラムの両方に合っている正しい説明</strong>はどれですか？`,
+    leftHtml: tbl + hists,
+    explainLeftHtml: tbl + hists,
+    choices: ch.choices,
+    correctIndex: ch.correctIndex,
+    hintHtml: `あおぞら班は<strong>右はし（20〜25）</strong>に少しだけ高い記録があるね。<strong>中央値</strong>と<strong>いちばん高い山</strong>を見くらべよう！`,
+    explainHtml: `ひだまり班は <strong>中央値 ${fmtNum(stB.median)}</strong>・<strong>最頻値 ${stB.mode}</strong> が高く、10〜15の階級にたくさん集まっています。`,
+    trapNote: `「平均値」と「中央値」のすり替えや、「最大値＝全体の強さ」と勘違いする選択肢に注意！`,
+    teacherNote: "同じ人数・同じ軸幅のヒストグラムと代表値表を同時に読み取り、根拠ある比較をさせる問題です。"
+  };
+}
+
+function genU12OutlierOrMean() {
+  if (Math.random() < 0.5) {
+    const base = [12, 13, 14, 14, 15, 16];
+    const out = pick([48, 55, 60]);
+    const data = base.concat([out]);
+    const st = calcStats(data);
+    const ch = uniqueStrings(`中央値（${fmtNum(st.median)}分）— 外れ値にひっぱられにくいから`, [
+      `平均値（${fmtNum(st.mean)}分）— いつでもいちばん正しいから`,
+      `最大値（${st.max}分）— 大きな数が見えるから`,
+      `最小値（${st.min}分）— いちばん小さいから`
+    ]);
+    return {
+      id: `u12_out_${Date.now()}_${randInt(1,999)}`,
+      unitId: "U12",
+      patternId: "u12_outlier_choice",
+      patternLabel: "外れ値と代表値",
+      difficulty: 2,
+      tags: ["外れ値", "代表値"],
+      promptHtml: `7人の通学時間を調べました。「だいたいどのくらい」を表すのに<strong>いちばんよい<ruby>代表値<rt>だいひょうち</rt></ruby>と理由</strong>はどれですか？`,
+      leftHtml: svgDotPlot(data, 10, 62, { unitLabel: "分", title: "7人の通学時間" }),
+      explainLeftHtml: svgDotPlot(data, 10, 62, { unitLabel: "分", title: "赤い点が「外れ値」！", outlierVal: out }),
+      choices: ch.choices,
+      correctIndex: ch.correctIndex,
+      hintHtml: `1人だけ<strong>${out}分</strong>と、ほかの人からはなれた値（<ruby>外れ値<rt>はずれち</rt></ruby>）があるよ！`,
+      explainHtml: `極端に大きい値（${out}分）があると平均値は上にひっぱられます。こんなときは <strong>中央値（${fmtNum(st.median)}分）</strong> が適切です。`,
+      trapNote: `どんなデータでも「平均値がいちばんよい」と思いこまないようにしよう！`,
+      teacherNote: "外れ値によって平均値と中央値が乖離する典型ケース。"
+    };
+  }
+  const avg1 = pick([72, 75, 76, 80]);
+  const target = avg1 + pick([3, 4, 5]);
+  const n1 = 4, n2 = 5;
+  const need = target * n2 - avg1 * n1;
+  const ch = uniqueStrings(`${need}点`, [`${target - avg1}点`, `${target + (target - avg1)}点`, `${target}点`], i => `${need + i * 2}点`);
+  return {
+    id: `u12_mean_${Date.now()}_${randInt(1,999)}`,
+    unitId: "U12",
+    patternId: "u12_outlier_choice",
+    patternLabel: "平均からの逆算",
+    difficulty: 2,
+    tags: ["平均", "逆算"],
+    promptHtml: `${n1}回のテストの平均が <strong>${avg1}点</strong> でした。${n2}回で平均を <strong>${target}点以上</strong> にするには、${n2}回目に何点以上とる必要がありますか？`,
+    leftHtml: `<svg viewBox="0 0 380 150"><rect x="4" y="4" width="372" height="142" rx="12" fill="#fff" stroke="#cbd5e1"/><text x="190" y="54" text-anchor="middle" font-size="18" font-weight="800" fill="#1d4ed8">合計 ＝ 平均 × 回数</text><text x="190" y="96" text-anchor="middle" font-size="15" font-weight="700" fill="#475569">4回の合計：${avg1}×4 ／ 5回の目標：${target}×5</text></svg>`,
+    explainLeftHtml: `<svg viewBox="0 0 380 150"><rect x="4" y="4" width="372" height="142" rx="12" fill="#dcfce7" stroke="#16a34a"/><text x="190" y="58" text-anchor="middle" font-size="19" font-weight="900" fill="#166534">${target * 5} − ${avg1 * 4} ＝ ${need}点</text><text x="190" y="96" text-anchor="middle" font-size="14" font-weight="700" fill="#14532d">まず「合計点」どうしで引き算するよ！</text></svg>`,
+    choices: ch.choices,
+    correctIndex: ch.correctIndex,
+    hintHtml: `まず <strong>${n1}回分の合計</strong>（${avg1}×${n1}）と、<strong>${n2}回分の目標合計</strong>（${target}×${n2}）を出そう！`,
+    explainHtml: `目標合計は ${target}×${n2}＝${target*n2}点、今の合計は ${avg1}×${n1}＝${avg1*n1}点。差は <strong>${need}点</strong> です。`,
+    trapNote: `平均の差（${target - avg1}）をそのまま目標点にたす（${target + target - avg1}点）のが定番ワナ！`,
+    teacherNote: "平均の定義から合計を逆算する応用問題。"
+  };
+}
+
+function genU12ChartSelect() {
+  if (Math.random() < 0.5) {
+    const bank = [
+      { q: "1日の気温の「時間ごとの変化」を表すのにいちばんよいグラフは？", ok: "折れ線グラフ", icon: "line", d: [["円グラフ","pie"],["帯グラフ","band"],["棒グラフ","bar"]] },
+      { q: "クラス全体に対する「好きな教科の割合」を表すのにいちばんよいグラフは？", ok: "円グラフ", icon: "pie", d: [["折れ線グラフ","line"],["ヒストグラム","hist"],["棒グラフ","bar"]] },
+      { q: "2つの時期（4月と12月）の「割合の変化」を並べてくらべやすいグラフは？", ok: "帯グラフ", icon: "band", d: [["折れ線グラフ","line"],["ドットプロット","hist"],["円グラフ","pie"]] },
+      { q: "40人のソフトボール投げの「記録のちらばり」を表すのにいちばんよいグラフは？", ok: "ヒストグラム", icon: "hist", d: [["折れ線グラフ","line"],["円グラフ","pie"],["帯グラフ","band"]] },
+      { q: "5つの委員会の「人数の多さ」をくらべるのにいちばんよいグラフは？", ok: "棒グラフ", icon: "bar", d: [["折れ線グラフ","line"],["円グラフ","pie"],["帯グラフ","band"]] }
+    ];
+    const it = pick(bank);
+    const items = shuffle([{ txt: it.ok, ic: it.icon, ok: true }].concat(it.d.map(([t, ic]) => ({ txt: t, ic, ok: false }))));
+    return {
+      id: `u12_cs_${Date.now()}_${randInt(1,999)}`,
+      unitId: "U12",
+      patternId: "u12_chart_select",
+      patternLabel: "グラフの使い分け",
+      difficulty: 1,
+      tags: ["グラフ", "使い分け"],
+      promptHtml: it.q,
+      leftHtml: `<div style="font-size:0.9rem;font-weight:700;color:#475569;text-align:center;">右のグラフのミニアイコンを見て、<br>目的に合うものを選ぼう！</div>`,
+      explainLeftHtml: `<div style="font-size:0.95rem;font-weight:800;color:#166534;display:flex;align-items:center;gap:8px;">${miniChartIcon(it.icon)}<span>せいかいは <strong>${it.ok}</strong>！</span></div>`,
+      choices: items.map(x => `${miniChartIcon(x.ic)}<span>${x.txt}</span>`),
+      correctIndex: items.findIndex(x => x.ok),
+      hintHtml: `「変化＝折れ線」「割合＝円・帯」「ちらばり＝ヒストグラム」「大きさ比べ＝棒」だよ！`,
+      explainHtml: `目的にいちばん合うグラフは <strong>${it.ok}</strong> です。`,
+      trapNote: `「割合」と「数量の変化」を取りちがえないようにしよう！`,
+      teacherNote: "目的別に適切なグラフを選択する基礎・思考問題。"
+    };
+  }
+  // 帯グラフ人数違いワナ
+  const total4 = 40, pct4 = 50, n4 = total4 * pct4 / 100;
+  const total5 = 20, pct5 = 60, n5 = total5 * pct5 / 100;
+  const bandSvg = `
+    <svg viewBox="0 0 420 155" role="img" aria-label="2本の帯グラフ">
+      <rect x="2" y="2" width="416" height="151" rx="12" fill="#fff" stroke="#cbd5e1"/>
+      <text x="16" y="34" font-size="13" font-weight="800" fill="#1e293b">4年生（全体 ${total4}人）</text>
+      <rect x="16" y="42" width="190" height="30" rx="4" fill="#2563eb"/><text x="111" y="62" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">サッカー 50%</text>
+      <rect x="206" y="42" width="190" height="30" rx="4" fill="#cbd5e1"/><text x="301" y="62" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">その他 50%</text>
+      <text x="16" y="102" font-size="13" font-weight="800" fill="#1e293b">5年生（全体 ${total5}人）</text>
+      <rect x="16" y="110" width="228" height="30" rx="4" fill="#0d9488"/><text x="130" y="130" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">サッカー 60%</text>
+      <rect x="244" y="110" width="152" height="30" rx="4" fill="#cbd5e1"/><text x="320" y="130" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">その他 40%</text>
+    </svg>
+  `;
+  const ch = uniqueStrings(`4年生のほうが多い（${n4}人 対 ${n5}人）`, [
+    `5年生のほうが多い（割合が60%で大きいから）`,
+    `どちらも同じ人数（帯グラフの長さが同じだから）`,
+    `人数はこの情報だけではわからない`
+  ]);
+  return {
+    id: `u12_band_${Date.now()}_${randInt(1,999)}`,
+    unitId: "U12",
+    patternId: "u12_chart_select",
+    patternLabel: "帯グラフの人数比較（ワナ）",
+    difficulty: 3,
+    tags: ["帯グラフ", "割合と実数"],
+    promptHtml: `「サッカーが好き」と答えた<strong>実際の人数</strong>が多いのはどちらの学年で、なぜですか？`,
+    leftHtml: bandSvg,
+    explainLeftHtml: bandSvg + `<div style="font-size:0.86rem;font-weight:800;color:#1d4ed8;">4年生：40×0.5＝${n4}人 ／ 5年生：20×0.6＝${n5}人</div>`,
+    choices: ch.choices,
+    correctIndex: ch.correctIndex,
+    hintHtml: `割合だけを見ないで、<strong>「全体 × 割合」</strong>で実際の人数を計算しよう！`,
+    explainHtml: `4年生は 40×0.5＝<strong>${n4}人</strong>、5年生は 20×0.6＝<strong>${n5}人</strong>。だから <strong>4年生のほうが多い</strong> です！`,
+    trapNote: `全体の人数がちがうとき、帯グラフの見た目（％）だけで比べてしまうのが最大のワナ！`,
+    teacherNote: "基準量（全体人数）が異なる2つの帯グラフで割合と実数を混同しない思考力を問います。"
+  };
+}
+
+function genU12HistTrap() {
+  const bins = [
+    { lo: 0, hi: 5, count: 2 },
+    { lo: 5, hi: 10, count: 5 },
+    { lo: 10, hi: 15, count: 7 },
+    { lo: 15, hi: 20, count: 4 },
+    { lo: 20, hi: 25, count: 2 }
+  ];
+  const svg = svgHistogram(bins, 8, "委員会の準備時間（20人）", "#2563eb", "分");
+  const ch = uniqueStrings(`ちょうど12分かかった人の正確な人数`, [
+    `全体の人数（20人）`,
+    `いちばん人数が多い階級（10分以上15分未満）`,
+    `15分以上かかった人の人数（6人）`
+  ]);
+  return {
+    id: `u12_ht_${Date.now()}_${randInt(1,999)}`,
+    unitId: "U12",
+    patternId: "u12_hist_trap",
+    patternLabel: "ヒストグラムの限界判定",
+    difficulty: 2,
+    tags: ["ヒストグラム", "読み取り"],
+    promptHtml: `このヒストグラム<strong>だけを見て、わからないこと</strong>はどれですか？`,
+    leftHtml: svg,
+    explainLeftHtml: svg,
+    choices: ch.choices,
+    correctIndex: ch.correctIndex,
+    hintHtml: `ヒストグラムは「5分ごとのかたまり」の人数しかわからず、<strong>1人ひとりのこまかい値</strong>は消えてしまうよ！`,
+    explainHtml: `10分以上15分未満が7人いることはわかりますが、その中で「ちょうど12分」だった人数は<strong>わかりません</strong>。`,
+    trapNote: `階級の真ん中あたりに人数が集まっていると勝手に決めつけないようにしよう！`,
+    teacherNote: "ヒストグラムの利点と限界（個別値の消失）を正しく理解しているか確認します。"
+  };
+}
+
+/* =====================================================================
+ * 8. U13「並べ方と組み合わせ方」全6パターン
+ * ===================================================================== */
+function genU13PermBasic() {
+  const isCond = Math.random() < 0.5;
+  if (isCond) {
+    const ok = 6; // Aが1番目、残りB,C,Dの3!=6
+    const ch = uniqueStrings(`${ok}通り`, [`24通り`, `12通り`, `9通り`]);
+    const tree = `<svg viewBox="0 0 380 185"><rect x="4" y="4" width="372" height="177" rx="12" fill="#fff" stroke="#cbd5e1"/><text x="24" y="96" font-size="16" font-weight="900" fill="#7c3aed">A</text><line x1="44" y1="92" x2="105" y2="42" stroke="#64748b" stroke-width="2"/><line x1="44" y1="92" x2="105" y2="92" stroke="#64748b" stroke-width="2"/><line x1="44" y1="92" x2="105" y2="142" stroke="#64748b" stroke-width="2"/><text x="112" y="47" font-size="14" font-weight="800">B → C-D / D-C</text><text x="112" y="97" font-size="14" font-weight="800">C → B-D / D-B</text><text x="112" y="147" font-size="14" font-weight="800">D → B-C / C-B</text><text x="360" y="170" text-anchor="end" font-size="12" font-weight="800" fill="#16a34a">ぜんぶで 6通り</text></svg>`;
+    return {
+      id: `u13_pb_${Date.now()}_${randInt(1,999)}`,
+      unitId: "U13",
+      patternId: "u13_perm_basic",
+      patternLabel: "並べ方（条件つき・樹形図）",
+      difficulty: 2,
+      tags: ["順列", "樹形図"],
+      promptHtml: `A, B, C, D の4人がリレーの走順を決めます。<strong>1番目はかならずAさん</strong>にするとき、走順の決め方は何通りですか？`,
+      leftHtml: `<svg viewBox="0 0 360 120"><rect x="4" y="4" width="352" height="112" rx="12" fill="#fff" stroke="#cbd5e1"/><rect x="30" y="34" width="60" height="52" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/><text x="60" y="66" text-anchor="middle" font-size="20" font-weight="900" fill="#6d28d9">A</text><text x="120" y="66" font-size="18" font-weight="800" fill="#64748b">？　？　？</text></svg>`,
+      explainLeftHtml: tree,
+      choices: ch.choices,
+      correctIndex: ch.correctIndex,
+      hintHtml: `1番目はAに<strong>固定</strong>だから、残りの <strong>B, C, D の3人の並べ方</strong> だけ数えよう！`,
+      explainHtml: `残りの3人の並べ方は 3×2×1 ＝ <strong>6通り</strong> です。`,
+      trapNote: `条件を見落として 4×3×2×1＝24通り にしてしまうワナに注意！`,
+      teacherNote: "固定条件つきの順列と樹形図の読み取り。"
+    };
+  }
+  const ch = uniqueStrings(`12通り`, [`6通り`, `16通り`, `7通り`]);
+  return {
+    id: `u13_pb2_${Date.now()}_${randInt(1,999)}`,
+    unitId: "U13",
+    patternId: "u13_perm_basic",
+    patternLabel: "並べ方（4人から2人）",
+    difficulty: 2,
+    tags: ["順列", "樹形図"],
+    promptHtml: `4人のなかから、<strong>班長1人</strong>と<strong>副班長1人</strong>を1人ずつえらびます。えらび方は何通りですか？`,
+    leftHtml: `<svg viewBox="0 0 360 110"><rect x="4" y="4" width="352" height="102" rx="12" fill="#fff" stroke="#cbd5e1"/><text x="180" y="48" text-anchor="middle" font-size="16" font-weight="800" fill="#7c3aed">A・B・C・D の4人から</text><text x="180" y="78" text-anchor="middle" font-size="14" font-weight="700" fill="#475569">「班長」と「副班長」（役割がちがう！）</text></svg>`,
+    explainLeftHtml: `<svg viewBox="0 0 360 110"><rect x="4" y="4" width="352" height="102" rx="12" fill="#dcfce7" stroke="#16a34a"/><text x="180" y="50" text-anchor="middle" font-size="19" font-weight="900" fill="#166534">4 × 3 ＝ 12通り</text><text x="180" y="80" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">（班長A・副B）と（班長B・副A）はべつもの！</text></svg>`,
+    choices: ch.choices,
+    correctIndex: ch.correctIndex,
+    hintHtml: `役割がちがうから、<strong>順番あり（並べ方）</strong>で考えるよ！`,
+    explainHtml: `班長は4通り、副班長は残りの3通りなので 4×3＝<strong>12通り</strong> です。`,
+    trapNote: `組み合わせと混同して「÷2」してしまう（6通り）ミスに要注意！`,
+    teacherNote: "役割が異なる2名選出は順列になることを定着させます。"
+  };
+}
+
+function genU13PermNumbers() {
+  const cards = pick([[0, 1, 2, 3], [0, 1, 3, 5], [0, 2, 4, 7]]);
+  const askEven = Math.random() < 0.5;
+  const twoDigits = [];
+  for (let i = 0; i < cards.length; i++) {
+    for (let j = 0; j < cards.length; j++) {
+      if (i === j || cards[i] === 0) continue;
+      twoDigits.push(cards[i] * 10 + cards[j]);
+    }
+  }
+  const ansList = askEven ? twoDigits.filter(x => x % 2 === 0) : twoDigits;
+  const ans = ansList.length;
+  const zeroTrap = askEven ? ans + 1 : cards.length * (cards.length - 1);
+  const dupTrap = twoDigits.length + (cards.length - 1);
+
+  const cardSvg = (showX) => `
+    <svg viewBox="0 0 380 120" role="img" aria-label="数字カード">
+      <rect x="4" y="4" width="372" height="112" rx="12" fill="#fff" stroke="#cbd5e1"/>
+      ${cards.map((c, i) => `
+        <rect x="${36 + i * 82}" y="26" width="60" height="68" rx="12" fill="${c === 0 && showX ? "#fee2e2" : "#ede9fe"}" stroke="${c === 0 && showX ? "#dc2626" : "#7c3aed"}" stroke-width="2.5"/>
+        <text x="${66 + i * 82}" y="70" text-anchor="middle" font-size="26" font-weight="900" fill="${c === 0 && showX ? "#991b1b" : "#5b21b6"}">${c}</text>
+      `).join("")}
+      ${showX ? `<text x="190" y="108" text-anchor="middle" font-size="11" font-weight="800" fill="#dc2626">十の位（先頭）に「0」は置けないよ！</text>` : ""}
+    </svg>
+  `;
+  const ch = uniqueStrings(`${ans}通り`, [`${zeroTrap}通り`, `${dupTrap}通り`, `${ans + 2}通り`], i => `${ans + i + 3}通り`);
+  return {
+    id: `u13_pn_${Date.now()}_${randInt(1,999)}`,
+    unitId: "U13",
+    patternId: "u13_perm_numbers",
+    patternLabel: "0入り数字カードで整数づくり",
+    difficulty: 3,
+    tags: ["順列", "0のワナ", "偶奇"],
+    promptHtml: `${cards.length}枚のカード <strong>[${cards.join(", ")}]</strong> から2枚をならべて、<strong>2けたの${askEven ? "偶数" : "整数"}</strong>をつくります。全部で何通りできますか？`,
+    leftHtml: cardSvg(false),
+    explainLeftHtml: cardSvg(true) + `<div style="font-size:0.82rem;font-weight:700;color:#334155;">できる数：${ansList.join(", ")}</div>`,
+    choices: ch.choices,
+    correctIndex: ch.correctIndex,
+    hintHtml: `十の位（先頭）には <strong>0 は置けない</strong> よ！${askEven ? "偶数だから一の位にも注目！" : ""}`,
+    explainHtml: `実際に列挙すると ${ansList.join(", ")} の <strong>${ans}通り</strong> です。`,
+    trapNote: `「0」を先頭に数えてしまうワナ（${zeroTrap}通り）に要注意！`,
+    teacherNote: "全列挙で厳密カウントし、先頭≠0と偶奇条件の複合ミスを防ぎます。"
+  };
+}
+
+function genU13CombBasic() {
+  const n = pick([4, 5, 6]);
+  const ans = (n * (n - 1)) / 2;
+  const labels = ["A","B","C","D","E","F"].slice(0, n);
+  const drawLeague = (showOk) => {
+    let rows = `<thead><tr><th></th>${labels.map(l => `<th>${l}</th>`).join("")}</tr></thead><tbody>`;
+    for (let i = 0; i < n; i++) {
+      rows += `<tr><th>${labels[i]}</th>`;
+      for (let j = 0; j < n; j++) {
+        if (i === j) rows += `<td class="diag">×</td>`;
+        else if (showOk && i < j) rows += `<td class="hl">○</td>`;
+        else rows += `<td></td>`;
+      }
+      rows += `</tr>`;
+    }
+    return `<table class="dojo-table">${rows}</tbody></table>`;
+  };
+  const ch = uniqueStrings(`${ans}試合`, [`${n * (n - 1)}試合`, `${n * n}試合`, `${n - 1}試合`]);
+  return {
+    id: `u13_cb_${Date.now()}_${randInt(1,999)}`,
+    unitId: "U13",
+    patternId: "u13_comb_basic",
+    patternLabel: "組み合わせ（リーグ戦）",
+    difficulty: 2,
+    tags: ["組み合わせ", "総当たり戦"],
+    promptHtml: `${n}チームが<strong><ruby>総当<rt>そうあ</rt></ruby>たり<ruby>戦<rt>せん</rt></ruby>（リーグ戦）</strong>で試合をします。全部で何試合ありますか？`,
+    leftHtml: drawLeague(false),
+    explainLeftHtml: drawLeague(true) + `<div style="font-size:0.84rem;font-weight:800;color:#92400e;">○の数を数えると ${ans}試合！</div>`,
+    choices: ch.choices,
+    correctIndex: ch.correctIndex,
+    hintHtml: `「A対B」と「B対A」は同じ試合だから、表の<strong>ななめの右上半分</strong>だけ数えよう！`,
+    explainHtml: `${n} × (${n}−1) ÷ 2 ＝ <strong>${ans}試合</strong> です。`,
+    trapNote: `「÷2」を忘れて ${n * (n - 1)}試合 と答えるのが定番のワナ！`,
+    teacherNote: "対戦表の対角線と上三角の○印で重複除外を視覚化しています。"
+  };
+}
+
+function genU13PermVsComb() {
+  const isComb = Math.random() < 0.5;
+  if (isComb) {
+    const ch = uniqueStrings(`5人のなかから「そうじ当番」を2人えらぶ`, [
+      `5人のなかから「班長」と「副班長」を1人ずつえらぶ`,
+      `5人のなかから「リレーの第1走者と第2走者」をえらぶ`,
+      `5枚の数字カードから2枚ならべて「2けたの整数」をつくる`
+    ]);
+    return {
+      id: `u13_pvc_${Date.now()}_${randInt(1,999)}`,
+      unitId: "U13",
+      patternId: "u13_perm_vs_comb",
+      patternLabel: "式と場面の見分け",
+      difficulty: 3,
+      tags: ["順列", "組み合わせ"],
+      promptHtml: `<strong>5 × 4 ÷ 2</strong> の式で求められる場面はどれですか？`,
+      leftHtml: `<svg viewBox="0 0 360 120"><rect x="4" y="4" width="352" height="112" rx="12" fill="#fff" stroke="#cbd5e1"/><text x="180" y="54" text-anchor="middle" font-size="24" font-weight="900" fill="#7c3aed">5 × 4 ÷ 2</text><text x="180" y="88" text-anchor="middle" font-size="13" font-weight="700" fill="#475569">「÷2」がある ＝ 入れかえても同じ！</text></svg>`,
+      explainLeftHtml: `<table class="dojo-table"><thead><tr><th>場面</th><th>(A,B)と(B,A)</th></tr></thead><tbody><tr><td class="hl">そうじ当番2人</td><td class="hl">同じ（÷2）</td></tr><tr><td>班長と副班長</td><td>ちがう</td></tr><tr><td>1走と2走</td><td>ちがう</td></tr></tbody></table>`,
+      choices: ch.choices,
+      correctIndex: ch.correctIndex,
+      hintHtml: `「<strong>AとB</strong>」を「<strong>BとA</strong>」に入れかえても同じ場面をえらぼう！`,
+      explainHtml: `そうじ当番は2人に役割の区別がないので、(A, B) と (B, A) は同じ。だから <strong>5 × 4 ÷ 2</strong> になります。`,
+      trapNote: `「÷2」があるかどうかは、順番を区別するかどうかで決まるよ！`,
+      teacherNote: "立式と日常場面の対応（順列 vs 組み合わせ）を識別する思考問題。"
+    };
+  }
+  const ch = uniqueStrings(`5人のなかから「班長」と「副班長」を1人ずつえらぶ`, [
+    `5チームが総当たり戦をするときの試合数`,
+    `5つの果物からジュースに使う2種類をえらぶ`,
+    `5人のなかから同じ役割の代表を2人えらぶ`
+  ]);
+  return {
+    id: `u13_pvc2_${Date.now()}_${randInt(1,999)}`,
+    unitId: "U13",
+    patternId: "u13_perm_vs_comb",
+    patternLabel: "式と場面の見分け",
+    difficulty: 3,
+    tags: ["順列", "組み合わせ"],
+    promptHtml: `<strong>5 × 4</strong>（÷2なし）の式で求められる場面はどれですか？`,
+    leftHtml: `<svg viewBox="0 0 360 120"><rect x="4" y="4" width="352" height="112" rx="12" fill="#fff" stroke="#cbd5e1"/><text x="180" y="54" text-anchor="middle" font-size="24" font-weight="900" fill="#2563eb">5 × 4</text><text x="180" y="88" text-anchor="middle" font-size="13" font-weight="700" fill="#475569">入れかえると「べつもの」になる！</text></svg>`,
+    explainLeftHtml: `<table class="dojo-table"><thead><tr><th>場面</th><th>(A,B)と(B,A)</th></tr></thead><tbody><tr><td class="hl">班長と副班長</td><td class="hl">ちがう（÷2なし）</td></tr><tr><td>総当たり戦</td><td>同じ</td></tr><tr><td>同じ代表2人</td><td>同じ</td></tr></tbody></table>`,
+    choices: ch.choices,
+    correctIndex: ch.correctIndex,
+    hintHtml: `「<strong>班長がA、副班長がB</strong>」と「<strong>班長がB、副班長がA</strong>」はちがうね！`,
+    explainHtml: `役割のちがいがある「班長と副班長」は、順番を区別するので <strong>5 × 4 ＝ 20通り</strong> です。`,
+    trapNote: `「2人えらぶ」という言葉だけで全部 ÷2 しないように注意しよう！`,
+    teacherNote: "順列と組み合わせの混同を修正する典型問題。"
+  };
+}
+
+function genU13GridRoute() {
+  const W = 3, H = 2; // 3x2 = 10通り、途中工事中なら少なくなる
+  const hasBlock = Math.random() < 0.55;
+  const blockX = 1, blockY = 1;
+  // DP計算
+  const dp = Array.from({ length: H + 1 }, () => Array(W + 1).fill(0));
+  dp[0][0] = 1;
+  for (let y = 0; y <= H; y++) {
+    for (let x = 0; x <= W; x++) {
+      if (x === 0 && y === 0) continue;
+      if (hasBlock && x === blockX && y === blockY) { dp[y][x] = 0; continue; }
+      dp[y][x] = (x > 0 ? dp[y][x - 1] : 0) + (y > 0 ? dp[y - 1][x] : 0);
+    }
+  }
+  const ans = dp[H][W];
+  const drawGrid = (showDP) => {
+    const S = 74, padX = 56, padY = 44;
+    const svgW = padX * 2 + W * S, svgH = padY * 2 + H * S;
+    let lines = "";
+    for (let x = 0; x <= W; x++) {
+      lines += `<line x1="${padX + x * S}" y1="${padY}" x2="${padX + x * S}" y2="${padY + H * S}" stroke="#64748b" stroke-width="2.5"/>`;
+    }
+    for (let y = 0; y <= H; y++) {
+      lines += `<line x1="${padX}" y1="${padY + y * S}" x2="${padX + W * S}" y2="${padY + y * S}" stroke="#64748b" stroke-width="2.5"/>`;
+    }
+    let nodes = "";
+    for (let y = 0; y <= H; y++) {
+      for (let x = 0; x <= W; x++) {
+        const px = padX + x * S, py = padY + (H - y) * S;
+        if (hasBlock && x === blockX && y === blockY) {
+          nodes += `<circle cx="${px}" cy="${py}" r="14" fill="#fee2e2" stroke="#dc2626" stroke-width="2.5"/><text x="${px}" y="${py + 5}" text-anchor="middle" font-size="14" font-weight="900" fill="#dc2626">×</text>`;
+        } else if (showDP) {
+          nodes += `<circle cx="${px}" cy="${py}" r="13" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/><text x="${px}" y="${py + 5}" text-anchor="middle" font-size="13" font-weight="900" fill="#1d4ed8">${dp[y][x]}</text>`;
+        }
+      }
+    }
+    return `
+      <svg viewBox="0 0 ${svgW} ${svgH}" role="img" aria-label="最短の道順">
+        <rect x="4" y="4" width="${svgW - 8}" height="${svgH - 8}" rx="12" fill="#fff" stroke="#cbd5e1"/>
+        ${lines}
+        ${nodes}
+        <text x="${padX - 24}" y="${padY + H * S + 8}" font-size="15" font-weight="900" fill="#0d9488">S</text>
+        <text x="${padX + W * S + 14}" y="${padY + 6}" font-size="15" font-weight="900" fill="#d97706">G</text>
+        ${hasBlock ? `<text x="${svgW / 2}" y="${svgH - 10}" text-anchor="middle" font-size="11" font-weight="800" fill="#dc2626">× は工事中で通れません</text>` : ""}
+      </svg>
+    `;
+  };
+  const ch = uniqueStrings(`${ans}通り`, [`${hasBlock ? 10 : 6}通り`, `${ans + 2}通り`, `${ans + 1}通り`], i => `${ans + i + 3}通り`);
+  return {
+    id: `u13_gr_${Date.now()}_${randInt(1,999)}`,
+    unitId: "U13",
+    patternId: "u13_grid_route",
+    patternLabel: "最短の道順（DP法）",
+    difficulty: 3,
+    tags: ["道順", "最短経路", "DP法"],
+    promptHtml: `S（学校）から G（図書館）へ、<strong>「右」と「上」だけ</strong>に進んで最短で行く道順は何通りありますか？${hasBlock ? "（<strong>×は工事中で通れません</strong>）" : ""}`,
+    leftHtml: drawGrid(false),
+    explainLeftHtml: drawGrid(true),
+    choices: ch.choices,
+    correctIndex: ch.correctIndex,
+    hintHtml: `それぞれの交差点（交点）に、<strong>左の数 ＋ 下の数</strong> を書いていくとカンタンだよ！`,
+    explainHtml: `各交点に通り数をたし算しながら書きこむと、Gには <strong>${ans}通り</strong> とわかります。`,
+    trapNote: `${hasBlock ? "工事中の「×」を無視して 10通り と答えるのが最大のワナ！" : "マスの数ではなく、交点にたし算で書きこもう！"}`,
+    teacherNote: "DP法（パスカルの三角形的加算）で最短経路数を厳密算出・可視化しています。"
+  };
+}
+
+function genU13CoinOrMenu() {
+  const mode = pick(["coin", "tour", "menu"]);
+  if (mode === "coin") {
+    const target = pick([150, 160, 170, 180]);
+    const combos = [];
+    for (let c100 = 0; c100 <= 2; c100++) {
+      for (let c50 = 0; c50 <= 3; c50++) {
+        for (let c10 = 0; c10 <= 5; c10++) {
+          if (c100 * 100 + c50 * 50 + c10 * 10 === target) combos.push({ c100, c50, c10 });
+        }
+      }
+    }
+    const ans = combos.length;
+    const ch = uniqueStrings(`${ans}通り`, [`${ans + 1}通り`, `${Math.max(1, ans - 1)}通り`, `${ans + 2}通り`]);
+    const coinSvg = `<svg viewBox="0 0 360 110"><rect x="4" y="4" width="352" height="102" rx="12" fill="#fff" stroke="#cbd5e1"/><circle cx="78" cy="55" r="28" fill="#e2e8f0" stroke="#64748b" stroke-width="2"/><text x="78" y="60" text-anchor="middle" font-size="14" font-weight="900">100円</text><text x="114" y="60" font-size="12" font-weight="800">×2枚</text><circle cx="188" cy="55" r="25" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/><text x="188" y="60" text-anchor="middle" font-size="13" font-weight="900">50円</text><text x="220" y="60" font-size="12" font-weight="800">×3枚</text><circle cx="290" cy="55" r="22" fill="#fed7aa" stroke="#c2410c" stroke-width="2"/><text x="290" y="60" text-anchor="middle" font-size="12" font-weight="900">10円</text><text x="318" y="60" font-size="12" font-weight="800">×5枚</text></svg>`;
+    const tbl = `<table class="dojo-table"><thead><tr><th>100円</th><th>50円</th><th>10円</th></tr></thead><tbody>${combos.map(x => `<tr><td>${x.c100}</td><td>${x.c50}</td><td>${x.c10}</td></tr>`).join("")}</tbody></table>`;
+    return {
+      id: `u13_coin_${Date.now()}_${randInt(1,999)}`,
+      unitId: "U13",
+      patternId: "u13_coin_or_menu",
+      patternLabel: "硬貨の支払い方",
+      difficulty: 3,
+      tags: ["硬貨", "条件つき列挙"],
+      promptHtml: `100円玉2枚、50円玉3枚、10円玉5枚を持っています。ちょうど <strong>${target}円</strong> を払う方法は、何通りありますか？`,
+      leftHtml: coinSvg,
+      explainLeftHtml: coinSvg + tbl,
+      choices: ch.choices,
+      correctIndex: ch.correctIndex,
+      hintHtml: `いちばん大きい <strong>100円玉の枚数</strong> で場合分けすると、ぬけもれなく数えられるよ！`,
+      explainHtml: `表のとおり全部で <strong>${ans}通り</strong> です。`,
+      trapNote: `100円玉0枚のケースを数え忘れないようにしよう！`,
+      teacherNote: "triple loopによる厳密列挙で硬貨組み合わせの漏れ・重複を防ぎます。"
+    };
+  }
+  if (mode === "tour") {
+    const n = pick([5, 6, 7, 8]);
+    const tour = n - 1;
+    const league = (n * (n - 1)) / 2;
+    const ch = uniqueStrings(`${tour}試合`, [`${league}試合`, `${n}試合`, `${n * 2}試合`]);
+    return {
+      id: `u13_tour_${Date.now()}_${randInt(1,999)}`,
+      unitId: "U13",
+      patternId: "u13_coin_or_menu",
+      patternLabel: "トーナメント戦の試合数",
+      difficulty: 2,
+      tags: ["トーナメント", "リーグ比較"],
+      promptHtml: `${n}チームで<strong>勝ち抜き戦（トーナメント戦）</strong>を行い、優勝を1チーム決めます。全部で何試合ありますか？`,
+      leftHtml: `<svg viewBox="0 0 360 120"><rect x="4" y="4" width="352" height="112" rx="12" fill="#fff" stroke="#cbd5e1"/><text x="180" y="54" text-anchor="middle" font-size="18" font-weight="900" fill="#7c3aed">${n}チーム参加</text><text x="180" y="84" text-anchor="middle" font-size="13" font-weight="700" fill="#475569">1試合すると「負けた1チーム」がきまる！</text></svg>`,
+      explainLeftHtml: `<svg viewBox="0 0 360 120"><rect x="4" y="4" width="352" height="112" rx="12" fill="#dcfce7" stroke="#16a34a"/><text x="180" y="54" text-anchor="middle" font-size="20" font-weight="900" fill="#166534">${n} − 1 ＝ ${tour}試合</text><text x="180" y="84" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">（参考：総当たり戦なら ${league}試合）</text></svg>`,
+      choices: ch.choices,
+      correctIndex: ch.correctIndex,
+      hintHtml: `優勝する1チームをのぞいた <strong>${n - 1}チーム</strong> が1回ずつ負けて終わるよ！`,
+      explainHtml: `トーナメント戦の試合数はいつも「<strong>チーム数 − 1</strong>」なので、${n} − 1 ＝ <strong>${tour}試合</strong> です。`,
+      trapNote: `総当たり戦の式（${league}試合）と混同しないようにしよう！`,
+      teacherNote: "リーグ戦とトーナメント戦の試合数公式の比較。"
+    };
+  }
+  // 3項目メニュー条件つき
+  const mains = ["カレー", "おにぎり", "サンド"];
+  const sides = ["サラダ", "スープ"];
+  const drinks = ["水", "お茶", "牛乳"];
+  let cnt = 0;
+  mains.forEach(m => {
+    sides.forEach(() => {
+      drinks.forEach(d => {
+        if (m === "カレー" && d === "牛乳") return;
+        cnt += 1;
+      });
+    });
+  });
+  const ch = uniqueStrings(`${cnt}通り`, [`${mains.length * sides.length * drinks.length}通り`, `${cnt - 1}通り`, `${cnt + 1}通り`]);
+  return {
+    id: `u13_menu_${Date.now()}_${randInt(1,999)}`,
+    unitId: "U13",
+    patternId: "u13_coin_or_menu",
+    patternLabel: "3項目ランチ（条件つき）",
+    difficulty: 2,
+    tags: ["組み合わせ", "条件つき"],
+    promptHtml: `主食（カレー・おにぎり・サンド）× おかず（サラダ・スープ）× 飲み物（水・お茶・牛乳）から1つずつ選びます。ただし<strong>「カレーのときは牛乳を選べない」</strong>とき、全部で何通りですか？`,
+    leftHtml: `<svg viewBox="0 0 380 120"><rect x="4" y="4" width="372" height="112" rx="12" fill="#fff" stroke="#cbd5e1"/><text x="190" y="48" text-anchor="middle" font-size="16" font-weight="800" fill="#2563eb">主食3 × おかず2 × 飲み物3</text><text x="190" y="82" text-anchor="middle" font-size="13" font-weight="800" fill="#dc2626">※「カレー × 牛乳」だけNG！</text></svg>`,
+    explainLeftHtml: `<svg viewBox="0 0 380 120"><rect x="4" y="4" width="372" height="112" rx="12" fill="#dcfce7" stroke="#16a34a"/><text x="190" y="50" text-anchor="middle" font-size="19" font-weight="900" fill="#166534">全部18 − ダメな2 ＝ ${cnt}通り</text><text x="190" y="82" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">（カレー×サラダ×牛乳、カレー×スープ×牛乳）</text></svg>`,
+    choices: ch.choices,
+    correctIndex: ch.correctIndex,
+    hintHtml: `まず全部の 3×2×3＝18通り を出して、<strong>ダメな組み合わせ（カレー×牛乳）</strong>を引こう！`,
+    explainHtml: `カレー×牛乳のおかず2通りを引いて、18 − 2 ＝ <strong>${cnt}通り</strong> です。`,
+    trapNote: `ダメな組み合わせを1通りだけ引いて 17通り とするミスに注意！`,
+    teacherNote: "全体から条件違反の組を引く補集合的アプローチ。"
+  };
+}
+
+/* =====================================================================
+ * 9. 問題生成ディスパッチャ & 公開API
+ * ===================================================================== */
+function generateQuestion(unitId, options = {}) {
+  const pid = options.patternId;
+  if (pid === "u12_median_even_odd") return genU12Median();
+  if (pid === "u12_dot_to_freq") return genU12DotToFreq();
+  if (pid === "u12_compare_hist") return genU12CompareHist();
+  if (pid === "u12_outlier_choice") return genU12OutlierOrMean();
+  if (pid === "u12_chart_select") return genU12ChartSelect();
+  if (pid === "u12_hist_trap") return genU12HistTrap();
+  if (pid === "u13_perm_basic") return genU13PermBasic();
+  if (pid === "u13_perm_numbers") return genU13PermNumbers();
+  if (pid === "u13_comb_basic") return genU13CombBasic();
+  if (pid === "u13_perm_vs_comb") return genU13PermVsComb();
+  if (pid === "u13_grid_route") return genU13GridRoute();
+  if (pid === "u13_coin_or_menu") return genU13CoinOrMenu();
+
+  if (unitId === "U12") return generateQuestion("U12", { patternId: pick(PATTERNS.U12).id });
+  return generateQuestion("U13", { patternId: pick(PATTERNS.U13).id });
+}
+
+window.DOJO_PART4 = {
+  version: "1.0.0",
+  units: ["U12", "U13"],
+  getPatterns: (unitId) => (PATTERNS[unitId] || []).slice(),
+  generateQuestion,
+  getUnitMeta: () => Object.assign({}, UNIT_META)
+};
+
+/* =====================================================================
+ * 10. UIコントローラー
+ * ===================================================================== */
+const App = {
+  session: null,
+  selectedIdx: null,
+  answered: false,
+  toastTimer: null,
+
+  init() {
+    const d = Store.read();
+    this.applySettings(d.settings);
+    this.initStaticUI();
+    this.bindEvents();
+    this.renderHome();
+  },
+
+  applySettings(s) {
+    document.body.classList.toggle("no-furigana", !s.furigana);
+    Sound.enabled = !!s.sound;
+    const bf = document.getElementById("btnFurigana");
+    bf.textContent = `ふりがな ${s.furigana ? "ON" : "OFF"}`;
+    bf.classList.toggle("off", !s.furigana);
+    const bs = document.getElementById("btnSound");
+    bs.innerHTML = `<ruby>効果音<rt>こうかおん</rt></ruby> ${s.sound ? "ON" : "OFF"}`;
+    bs.classList.toggle("off", !s.sound);
+  },
+
+  toast(msg) {
+    const el = document.getElementById("dojoToast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+  },
+
+  showView(id) {
+    ["viewHome", "viewQuiz", "viewResult"].forEach(v => {
+      document.getElementById(v).classList.toggle("dojo-hidden", v !== id);
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  },
+
+  initStaticUI() {
+    document.getElementById("u12PatChips").innerHTML = PATTERNS.U12.map(p => `<span class="dojo-pat-chip">${p.label}</span>`).join("");
+    document.getElementById("u13PatChips").innerHTML = PATTERNS.U13.map(p => `<span class="dojo-pat-chip">${p.label}</span>`).join("");
+    const sel = document.getElementById("directPatternSelect");
+    const opts = [];
+    ["U12", "U13"].forEach(u => PATTERNS[u].forEach(p => opts.push(`<option value="${u}:${p.id}">[${u}] ${p.label}</option>`)));
+    sel.innerHTML = opts.join("");
+
+    document.getElementById("teacherTableBody").innerHTML = ["U12", "U13"].map(u =>
+      PATTERNS[u].map(p => `<tr><td><strong>${u}</strong></td><td><code>${p.id}</code></td><td>${p.ref}</td></tr>`).join("")
+    ).join("");
+  },
+
+  renderHome() {
+    const d = Store.read();
+    const u12 = d.stats.U12 || { right: 0, total: 0, patterns: {} };
+    const u13 = d.stats.U13 || { right: 0, total: 0, patterns: {} };
+    const r12 = u12.total ? Math.round((u12.right / u12.total) * 100) : null;
+    const r13 = u13.total ? Math.round((u13.right / u13.total) * 100) : null;
+
+    document.getElementById("homeProgBars").innerHTML = `
+      <div class="dojo-prog-row">
+        <div>U12 データの調べ方</div>
+        <div class="dojo-prog-bar"><div class="dojo-prog-fill teal" style="width:${r12 || 0}%;"></div></div>
+        <div style="text-align:right;">${r12 === null ? "--%" : r12 + "%"} (${u12.right}/${u12.total})</div>
+      </div>
+      <div class="dojo-prog-row">
+        <div>U13 並べ方と組み合わせ</div>
+        <div class="dojo-prog-bar"><div class="dojo-prog-fill purple" style="width:${r13 || 0}%;"></div></div>
+        <div style="text-align:right;">${r13 === null ? "--%" : r13 + "%"} (${u13.right}/${u13.total})</div>
+      </div>
+    `;
+    document.getElementById("homeTotalText").textContent = `合計演習数：${u12.total + u13.total}問`;
+
+    const hasWeak = (r12 !== null && r12 < 75) || (r13 !== null && r13 < 75);
+    document.getElementById("btnHomeWeak").classList.toggle("dojo-hidden", !hasWeak);
+
+    document.getElementById("otherPartsPills").innerHTML = ["U1","U2","U3","U4","U5","U6","U7","U8","U9","U10","U11"].map(u => {
+      const st = d.stats[u];
+      const has = st && st.total > 0;
+      return `<span class="dojo-pill ${has ? "has" : ""}">${u}: ${has ? `${st.right}/${st.total}` : "--"}</span>`;
+    }).join("");
+  },
+
+  startSession(queue, title = "パート4 練習") {
+    this.session = {
+      title, queue, index: 0, right: 0,
+      unitRes: { U12: { r: 0, t: 0 }, U13: { r: 0, t: 0 } },
+      misses: [],
+      currentQ: null
+    };
+    this.showView("viewQuiz");
+    this.loadQuestion();
+  },
+
+  loadQuestion() {
+    const s = this.session;
+    if (s.index >= s.queue.length) { this.showResult(); return; }
+    const spec = s.queue[s.index];
+    const q = generateQuestion(spec.unitId, { patternId: spec.patternId });
+    s.currentQ = q;
+    this.selectedIdx = null;
+    this.answered = false;
+
+    const ub = document.getElementById("qUnitBadge");
+    ub.textContent = q.unitId;
+    ub.className = `dojo-badge-unit ${q.unitId === "U13" ? "u13" : ""}`;
+    document.getElementById("qPatBadge").textContent = q.patternLabel;
+    document.getElementById("qDiffBadge").textContent = "★".repeat(q.difficulty);
+    document.getElementById("qProgText").textContent = `${s.index + 1} / ${s.queue.length}`;
+    document.getElementById("qProgFill").style.width = `${Math.round((s.index / s.queue.length) * 100)}%`;
+
+    document.getElementById("tabProblemSvg").classList.add("active");
+    document.getElementById("tabExplainSvg").classList.add("dojo-hidden");
+    document.getElementById("tabExplainSvg").classList.remove("active");
+    document.getElementById("qLeftBox").innerHTML = q.leftHtml;
+
+    document.getElementById("qPrompt").innerHTML = q.promptHtml;
+    document.getElementById("qHintBox").classList.add("dojo-hidden");
+    document.getElementById("qExplainBox").classList.add("dojo-hidden");
+    document.getElementById("btnNext").classList.add("dojo-hidden");
+
+    const sub = document.getElementById("btnSubmit");
+    sub.classList.remove("dojo-hidden");
+    sub.disabled = true;
+
+    const cw = document.getElementById("qChoices");
+    cw.innerHTML = q.choices.map((html, i) => `
+      <button class="dojo-choice-btn" type="button" data-idx="${i}">
+        <span class="dojo-choice-num">${i + 1}</span>
+        <span class="dojo-choice-body">${html}</span>
+        <span class="dojo-choice-mark"></span>
+      </button>
+    `).join("");
+    cw.querySelectorAll(".dojo-choice-btn").forEach(btn => {
+      btn.addEventListener("click", () => this.selectChoice(Number(btn.dataset.idx)));
+    });
+  },
+
+  selectChoice(idx) {
+    if (this.answered) return;
+    this.selectedIdx = idx;
+    Sound.click();
+    document.querySelectorAll("#qChoices .dojo-choice-btn").forEach((b, i) => {
+      b.classList.toggle("selected", i === idx);
+    });
+    document.getElementById("btnSubmit").disabled = false;
+  },
+
+  submitAnswer() {
+    if (this.answered || this.selectedIdx === null) return;
+    this.answered = true;
+    const s = this.session;
+    const q = s.currentQ;
+    const isRight = this.selectedIdx === q.correctIndex;
+
+    Store.record(q.unitId, q.patternId, isRight);
+    s.unitRes[q.unitId].t += 1;
+    if (isRight) {
+      s.right += 1;
+      s.unitRes[q.unitId].r += 1;
+      Sound.correct();
+    } else {
+      Sound.wrong();
+      s.misses.push({ unitId: q.unitId, patternId: q.patternId, label: q.patternLabel, trapNote: q.trapNote });
+    }
+
+    document.querySelectorAll("#qChoices .dojo-choice-btn").forEach((b, i) => {
+      b.disabled = true;
+      b.classList.remove("selected");
+      const mk = b.querySelector(".dojo-choice-mark");
+      if (i === q.correctIndex) {
+        b.classList.add("correct"); mk.textContent = "○"; mk.style.color = "var(--dojo-success)";
+      } else if (i === this.selectedIdx) {
+        b.classList.add("wrong"); mk.textContent = "×"; mk.style.color = "var(--dojo-danger)";
+      } else {
+        b.classList.add("dim");
+      }
+    });
+
+    if (q.explainLeftHtml) {
+      document.getElementById("tabExplainSvg").classList.remove("dojo-hidden");
+      document.getElementById("tabProblemSvg").classList.remove("active");
+      document.getElementById("tabExplainSvg").classList.add("active");
+      document.getElementById("qLeftBox").innerHTML = q.explainLeftHtml;
+    }
+
+    const ex = document.getElementById("qExplainBox");
+    ex.className = `dojo-explain-box ${isRight ? "ok" : "ng"}`;
+    ex.innerHTML = `<div class="dojo-explain-head">${isRight ? "せいかい！" : "おしい！ここを確認しよう"}</div><div>${q.explainHtml}</div><div class="dojo-trap-box"><strong>⚠️ ここがワナ！：</strong>${q.trapNote}</div>`;
+    ex.classList.remove("dojo-hidden");
+
+    document.getElementById("btnSubmit").classList.add("dojo-hidden");
+    document.getElementById("btnNext").classList.remove("dojo-hidden");
+  },
+
+  showResult() {
+    Sound.finish();
+    const s = this.session;
+    const total = s.queue.length;
+    const rate = total ? Math.round((s.right / total) * 100) : 0;
+    document.getElementById("resEmoji").textContent = rate === 100 ? "🏆" : rate >= 80 ? "🎉" : rate >= 60 ? "👍" : "💪";
+    document.getElementById("resTitle").textContent = `${s.title} 結果`;
+    document.getElementById("resScore").textContent = `${total}問中 ${s.right}問せいかい（${rate}%）`;
+    document.getElementById("resUnitsGrid").innerHTML = `
+      <div class="dojo-res-box">U12 データの調べ方<br><span style="color:var(--dojo-teal);font-size:1.2rem;">${s.unitRes.U12.r} / ${s.unitRes.U12.t}</span></div>
+      <div class="dojo-res-box">U13 並べ方と組み合わせ<br><span style="color:var(--dojo-purple);font-size:1.2rem;">${s.unitRes.U13.r} / ${s.unitRes.U13.t}</span></div>
+    `;
+    const mw = document.getElementById("resMissWrap");
+    const rw = document.getElementById("btnResWeak");
+    if (s.misses.length) {
+      mw.classList.remove("dojo-hidden");
+      rw.classList.remove("dojo-hidden");
+      document.getElementById("resMissList").innerHTML = s.misses.map(m => `<div class="dojo-miss-item"><strong>[${m.unitId}] ${m.label}</strong><div style="color:var(--dojo-muted);">${m.trapNote}</div></div>`).join("");
+    } else {
+      mw.classList.add("dojo-hidden");
+      rw.classList.add("dojo-hidden");
+    }
+    this.showView("viewResult");
+  },
+
+  bindEvents() {
+    document.getElementById("btnHomeNav").addEventListener("click", () => { Sound.click(); this.renderHome(); this.showView("viewHome"); });
+    document.getElementById("btnResHome").addEventListener("click", () => { Sound.click(); this.renderHome(); this.showView("viewHome"); });
+    document.getElementById("btnFurigana").addEventListener("click", () => {
+      const d = Store.read();
+      Store.setSetting("furigana", !d.settings.furigana);
+      this.applySettings(Store.read().settings);
+    });
+    document.getElementById("btnSound").addEventListener("click", () => {
+      const d = Store.read();
+      Store.setSetting("sound", !d.settings.sound);
+      this.applySettings(Store.read().settings);
+      if (Sound.enabled) Sound.click();
+    });
+    document.getElementById("btnTeacher").addEventListener("click", () => { Sound.click(); document.getElementById("modalTeacher").classList.remove("dojo-hidden"); });
+    document.getElementById("btnOpenReset").addEventListener("click", () => { document.getElementById("modalReset").classList.remove("dojo-hidden"); });
+    document.getElementById("btnDoReset").addEventListener("click", () => {
+      Store.resetPart4();
+      document.getElementById("modalReset").classList.add("dojo-hidden");
+      this.renderHome();
+      this.toast("U12・U13のきろくをリセットしました");
+    });
+    document.getElementById("btnInsertDummy").addEventListener("click", () => {
+      Store.insertDummyOtherParts();
+      this.renderHome();
+      this.toast("他パート（U1〜U11）のダミー進捗を入れました");
+    });
+    document.querySelectorAll("[data-close]").forEach(btn => {
+      btn.addEventListener("click", () => document.getElementById(btn.dataset.close).classList.add("dojo-hidden"));
+    });
+
+    document.getElementById("btnStartU12").addEventListener("click", () => {
+      Sound.click();
+      this.startSession(shuffle(PATTERNS.U12).map(p => ({ unitId: "U12", patternId: p.id })), "U12 データの調べ方");
+    });
+    document.getElementById("btnStartU13").addEventListener("click", () => {
+      Sound.click();
+      this.startSession(shuffle(PATTERNS.U13).map(p => ({ unitId: "U13", patternId: p.id })), "U13 並べ方と組み合わせ方");
+    });
+    const startMix = (n) => {
+      Sound.click();
+      const all = PATTERNS.U12.map(p => ({ unitId: "U12", patternId: p.id })).concat(PATTERNS.U13.map(p => ({ unitId: "U13", patternId: p.id })));
+      this.startSession(shuffle(all).slice(0, n), `パート4ミックス（${n}問）`);
+    };
+    document.getElementById("btnMix5").addEventListener("click", () => startMix(5));
+    document.getElementById("btnMix10").addEventListener("click", () => startMix(10));
+    document.getElementById("btnStartDirect").addEventListener("click", () => {
+      Sound.click();
+      const [unitId, patternId] = document.getElementById("directPatternSelect").value.split(":");
+      this.startSession([{ unitId, patternId }], "パターン直接確認");
+    });
+    document.getElementById("btnHomeWeak").addEventListener("click", () => {
+      Sound.click();
+      this.startSession(shuffle(PATTERNS.U12.concat(PATTERNS.U13)).slice(0, 5).map(p => ({ unitId: p.id.startsWith("u12") ? "U12" : "U13", patternId: p.id })), "苦手おすすめ");
+    });
+
+    document.getElementById("tabProblemSvg").addEventListener("click", () => {
+      if (!this.session || !this.session.currentQ) return;
+      document.getElementById("tabProblemSvg").classList.add("active");
+      document.getElementById("tabExplainSvg").classList.remove("active");
+      document.getElementById("qLeftBox").innerHTML = this.session.currentQ.leftHtml;
+    });
+    document.getElementById("tabExplainSvg").addEventListener("click", () => {
+      if (!this.session || !this.session.currentQ || !this.session.currentQ.explainLeftHtml) return;
+      document.getElementById("tabExplainSvg").classList.add("active");
+      document.getElementById("tabProblemSvg").classList.remove("active");
+      document.getElementById("qLeftBox").innerHTML = this.session.currentQ.explainLeftHtml;
+    });
+
+    document.getElementById("btnHint").addEventListener("click", () => {
+      if (!this.session || !this.session.currentQ) return;
+      Sound.hint();
+      const hb = document.getElementById("qHintBox");
+      hb.innerHTML = `<strong>💡 見るポイント：</strong>${this.session.currentQ.hintHtml}`;
+      hb.classList.toggle("dojo-hidden");
+    });
+    document.getElementById("btnSubmit").addEventListener("click", () => this.submitAnswer());
+    document.getElementById("btnNext").addEventListener("click", () => { Sound.click(); this.session.index += 1; this.loadQuestion(); });
+    document.getElementById("btnResRetry").addEventListener("click", () => { Sound.click(); if (this.session) this.startSession(this.session.queue, this.session.title); });
+    document.getElementById("btnResWeak").addEventListener("click", () => {
+      Sound.click();
+      if (!this.session || !this.session.misses.length) return;
+      this.startSession(this.session.misses.map(m => ({ unitId: m.unitId, patternId: m.patternId })), "苦手なパターン復習");
+    });
+
+    // キーボードショートカット（INPUT/TEXTAREA/SELECTフォーカス時は無効）
+    document.addEventListener("keydown", (e) => {
+      const tag = (e.target && e.target.tagName) || "";
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
+      if (document.getElementById("viewQuiz").classList.contains("dojo-hidden")) return;
+      if (e.key === "h" || e.key === "H") {
+        document.getElementById("btnHint").click();
+      } else if (!this.answered && ["1","2","3","4","5"].includes(e.key)) {
+        const idx = Number(e.key) - 1;
+        if (this.session && this.session.currentQ && idx < this.session.currentQ.choices.length) {
+          this.selectChoice(idx);
+        }
+      } else if (e.key === "Enter") {
+        if (!this.answered && this.selectedIdx !== null) this.submitAnswer();
+        else if (this.answered) { this.session.index += 1; this.loadQuestion(); }
+      }
+    });
+  }
+};
+
+window.addEventListener("DOMContentLoaded", () => App.init());
+})();
+</script>
+<a href="index.html" aria-label="目次へもどる" style="position:fixed;left:10px;bottom:10px;z-index:9999;background:#0f766e;color:#fff;text-decoration:none;font:700 14px/1 sans-serif;padding:10px 14px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.25)">← 目次</a>
+</body>
+</html>

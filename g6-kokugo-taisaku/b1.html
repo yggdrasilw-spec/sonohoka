@@ -1,0 +1,2587 @@
+<!DOCTYPE html>
+<!--
+=====================================================================
+  推奨ファイル名 : b1.html
+  担当機能       : 小6国語 層B「聞き取りメモ＆インタビュー分析」（全2セット）
+  再現する出題構造: 聞き取り放送（2回）＋メモ取り
+                    (1) 具体的な工夫の内容把握（すり替え誤答つき4択）
+                    (2) 話し方の工夫・インタビュー技術の判別（4択）
+                    (3) 報告文への要点整理（空欄記述＋要素チェック＋自己採点）
+  ※この教材の台本・固有名詞・設問・選択肢はすべて完全オリジナルであり、
+    特定の調査問題・過去問の本文や語句を一切含みません。
+
+  【共通CSS変数（層A a.html と統一）】
+    --bg, --surface, --surface-soft, --primary(#1b5e73), --primary-hover,
+    --primary-soft, --accent(#c96f00), --accent-soft, --ok(#157347),
+    --ok-soft, --ng(#b42318), --ng-soft, --warn(#8a5a00), --warn-soft,
+    --text, --muted, --border, --radius, --shadow
+
+  【主要ID / クラス名】
+    ヘッダー : #btnHomeBrand, #btnHomeNav, #btnRubyToggle, #btnSfxToggle, #btnTeacherMemo
+    画面     : #viewSelect (SELECT), #viewWork (LISTEN/ACTIVE/FEEDBACK), #viewResult (RESULT)
+    2ペイン  : .workspace-grid, .pane-left, .pane-right, .mobile-pane-tabs
+    音声     : #btnPlayToggle, #btnPlayRestart, #btnPlayStop, #transcriptDetails
+    メモ     : #memoFreeInput, #memoKufu, #memoHanashi, #memoTaisetsu
+    設問     : #qStepTabs, #quizBody, #btnHint, #btnSubmit, #btnNextQ
+    モーダル : #teacherModal
+
+  【参照・更新するデータ構造 / localStorage キー】
+    単体検証キー : kokugo6_mock_b01_v1
+    スキーマ     : {
+      version: 1,
+      sets: {
+        b01_s1: { memoFree, memoStruct:{kufu,hanashi,taisetsu}, bestScore, attempts, lastResult },
+        b01_s2: { memoFree, memoStruct:{kufu,hanashi,taisetsu}, bestScore, attempts, lastResult }
+      },
+      prefs: { ruby: true, sfx: true, rate: 0.95, playMode: 'double' }
+    }
+
+  【統合時の差し替えポイント（INTEGRATION_MOCK_HOOKS）】
+    1. 関数 onNavigateHome()      : 現在は教材内のセット選択(#viewSelect)へ戻る。
+                                    層A共通ホーム(#viewHome)へ戻る処理に差し替える。
+    2. 関数 recordIntegratedScore : 現在はローカルキー kokugo6_mock_b01_v1 のみ更新。
+                                    共通ストアの listening 領域へスコア加算する。
+    3. 関数 onGoNextMock()        : 現在は他セット切替または選択画面へ戻る。
+                                     b2.html 等への遷移に差し替える。
+    4. 音声エンジン(TTSManager)   : 他の教材で読み上げを使う場合は共通ユーティリティとして抽出可。
+=====================================================================
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小6国語 聞き取りメモ＆インタビュー分析</title>
+<style>
+  :root {
+    --bg: #f5f7f6;
+    --surface: #ffffff;
+    --surface-soft: #eef4f5;
+    --primary: #1b5e73;
+    --primary-hover: #144859;
+    --primary-soft: #dcecf0;
+    --accent: #c96f00;
+    --accent-soft: #fff4e0;
+    --ok: #157347;
+    --ok-soft: #e6f4ec;
+    --ng: #b42318;
+    --ng-soft: #fdecec;
+    --warn: #8a5a00;
+    --warn-soft: #fff7e2;
+    --text: #1f2933;
+    --muted: #52606d;
+    --border: #cbd5db;
+    --radius: 14px;
+    --shadow: 0 3px 10px rgba(27, 94, 115, 0.08);
+    --hl-bg: #fff2a8;
+    --hl-border: #d98200;
+    --header-h: 58px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "BIZ UDPGothic", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    line-height: 1.72;
+    font-size: 16px;
+  }
+
+  body.hide-ruby rt { display: none; }
+  ruby { ruby-align: center; }
+  rt { font-size: 0.56em; color: #3f5563; font-weight: 500; }
+
+  button, input, textarea, select { font-family: inherit; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .hidden { display: none !important; }
+
+  /* Header (Unified with Layer A) */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: var(--primary);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    min-height: var(--header-h);
+  }
+  .header-inner {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 9px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 1.02rem;
+    cursor: pointer;
+    background: transparent;
+    border: none;
+    color: #fff;
+    padding: 4px 2px;
+    text-align: left;
+  }
+  .brand-badge {
+    background: rgba(255,255,255,0.2);
+    border: 1px solid rgba(255,255,255,0.38);
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    white-space: nowrap;
+  }
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  .h-btn {
+    border: 1px solid rgba(255,255,255,0.48);
+    background: rgba(255,255,255,0.14);
+    color: #fff;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 0.83rem;
+    font-weight: 600;
+    cursor: pointer;
+    min-height: 36px;
+    transition: background 0.15s;
+  }
+  .h-btn:hover { background: rgba(255,255,255,0.26); }
+  .h-btn.active { background: #fff; color: var(--primary); }
+
+  /* Main Container */
+  main {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 16px 16px 40px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    box-shadow: var(--shadow);
+  }
+
+  /* SELECT View */
+  .hero-banner {
+    background: linear-gradient(135deg, #1b5e73 0%, #2a7b8c 100%);
+    color: #fff;
+    border: none;
+    margin-bottom: 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .hero-banner h1 {
+    margin: 0 0 6px;
+    font-size: 1.48rem;
+    line-height: 1.4;
+  }
+  .hero-banner p {
+    margin: 0;
+    font-size: 0.95rem;
+    opacity: 0.95;
+  }
+  .hero-tips {
+    background: rgba(255,255,255,0.14);
+    border: 1px solid rgba(255,255,255,0.28);
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-size: 0.88rem;
+    min-width: 250px;
+  }
+  .hero-tips div + div { margin-top: 4px; }
+
+  .set-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+  }
+  .set-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    transition: border-color 0.15s, transform 0.12s;
+  }
+  .set-card:hover {
+    border-color: var(--primary);
+    transform: translateY(-2px);
+  }
+  .set-tag-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .set-num {
+    display: inline-block;
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-weight: 800;
+    font-size: 0.8rem;
+    padding: 3px 10px;
+    border-radius: 999px;
+  }
+  .set-status {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .set-status.done { color: var(--ok); }
+  .set-title {
+    margin: 8px 0 6px;
+    font-size: 1.2rem;
+    color: var(--primary);
+  }
+  .set-meta {
+    font-size: 0.89rem;
+    color: var(--muted);
+    margin: 0 0 8px;
+  }
+  .set-focus {
+    background: var(--surface-soft);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 0.86rem;
+    color: var(--text);
+  }
+  .btn-start {
+    width: 100%;
+    min-height: 48px;
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    border-radius: 11px;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .btn-start:hover { background: var(--primary-hover); }
+
+  /* Mobile Pane Switch Tabs (hidden on desktop >= 900px) */
+  .mobile-pane-tabs {
+    display: none;
+    gap: 8px;
+    margin-bottom: 12px;
+    position: sticky;
+    top: calc(var(--header-h) + 2px);
+    z-index: 25;
+    background: var(--bg);
+    padding: 6px 0;
+  }
+  .m-tab-btn {
+    flex: 1;
+    min-height: 46px;
+    border: 2px solid var(--border);
+    background: #fff;
+    color: var(--text);
+    border-radius: 11px;
+    font-weight: 700;
+    font-size: 0.94rem;
+    cursor: pointer;
+  }
+  .m-tab-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+
+  /* 2-Pane Workspace (Chromebook landscape optimized) */
+  .work-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .work-title {
+    font-weight: 800;
+    color: var(--primary);
+    font-size: 1.08rem;
+  }
+  .workspace-grid {
+    display: grid;
+    grid-template-columns: 54% 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  .pane-left, .pane-right {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+
+  /* Audio Player Card */
+  .player-card {
+    border: 2px solid #bed5dc;
+    background: #fafdfe;
+  }
+  .player-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .player-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 800;
+    color: var(--primary);
+    font-size: 1.02rem;
+  }
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    background: var(--surface-soft);
+    color: var(--muted);
+  }
+  .status-pill.playing {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid #f0c980;
+  }
+  .status-pill.paused {
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+  .status-pill.done {
+    background: var(--ok-soft);
+    color: var(--ok);
+  }
+
+  /* Wave indicator */
+  .wave-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 14px;
+    width: 18px;
+  }
+  .wave-bar {
+    width: 3px;
+    height: 4px;
+    background: currentColor;
+    border-radius: 2px;
+    transition: height 0.15s;
+  }
+  .playing .wave-bar {
+    animation: eqPulse 0.8s ease-in-out infinite;
+  }
+  .playing .wave-bar:nth-child(2) { animation-delay: 0.15s; }
+  .playing .wave-bar:nth-child(3) { animation-delay: 0.3s; }
+  .playing .wave-bar:nth-child(4) { animation-delay: 0.45s; }
+  @keyframes eqPulse {
+    0%, 100% { height: 4px; }
+    50% { height: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .playing .wave-bar { animation: none; height: 11px; }
+  }
+
+  .now-speaking {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 12px;
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+    flex-wrap: wrap;
+  }
+  .speaker-chip {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+  .speaker-chip.student { background: #e8f5e9; color: #1b6535; }
+  .speaker-chip.adult { background: #fff0e0; color: #9a4b00; }
+
+  .audio-progress {
+    height: 9px;
+    background: #dde6ea;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+  .audio-progress-fill {
+    height: 100%;
+    background: var(--primary);
+    width: 0%;
+    transition: width 0.25s;
+  }
+
+  .player-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .btn-play-main {
+    min-height: 48px;
+    padding: 0 20px;
+    border: none;
+    border-radius: 11px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 0.96rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .btn-play-main:hover { background: var(--primary-hover); }
+  .btn-play-main.is-playing { background: var(--accent); }
+  .btn-sub {
+    min-height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: #fff;
+    color: var(--text);
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn-sub:hover:not(:disabled) { border-color: var(--primary); background: var(--surface-soft); }
+  .btn-sub:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .player-opts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    align-items: center;
+    padding-top: 8px;
+    border-top: 1px dashed #c8d6dc;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  .opt-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .chip-sm {
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--text);
+    border-radius: 999px;
+    padding: 3px 9px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    min-height: 28px;
+  }
+  .chip-sm.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  .voice-note {
+    font-size: 0.76rem;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+  .tts-warn {
+    background: var(--warn-soft);
+    border: 1px solid #e9c97b;
+    color: var(--warn);
+    border-radius: 9px;
+    padding: 8px 11px;
+    font-size: 0.84rem;
+    margin-top: 8px;
+  }
+
+  /* Transcript Disclosure (Support) */
+  details.transcript-box {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  details.transcript-box summary {
+    padding: 11px 14px;
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: var(--primary);
+    background: var(--surface-soft);
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 46px;
+  }
+  details.transcript-box summary::-webkit-details-marker { display: none; }
+  .transcript-hint {
+    font-size: 0.76rem;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .transcript-body {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 0.93rem;
+  }
+  .turn-row {
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid #e3eaed;
+    border-left: 4px solid #b5c6cf;
+    background: #fcfdfd;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .turn-row.student { border-left-color: #2f7d4d; }
+  .turn-row.adult { border-left-color: #c96f00; }
+  .turn-row.is-speaking {
+    background: #eef7fa;
+    border-color: var(--primary);
+  }
+  .turn-row.hl-evidence {
+    background: var(--hl-bg);
+    border-color: var(--hl-border);
+    box-shadow: 0 0 0 2px rgba(217, 130, 0, 0.2);
+  }
+  .turn-speaker {
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: var(--muted);
+    margin-bottom: 2px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .ev-badge {
+    background: var(--accent);
+    color: #fff;
+    font-size: 0.72rem;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+  }
+
+  /* Memo Card */
+  .memo-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .memo-title {
+    font-weight: 800;
+    color: var(--primary);
+    font-size: 0.98rem;
+  }
+  .memo-tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .memo-tab {
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--text);
+    border-radius: 8px;
+    padding: 5px 11px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    min-height: 36px;
+  }
+  .memo-tab.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  .memo-textarea {
+    width: 100%;
+    min-height: 150px;
+    padding: 10px 12px;
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    font-size: 0.95rem;
+    line-height: 1.65;
+    resize: vertical;
+    background: #fffef9;
+  }
+  .memo-textarea.small {
+    min-height: 58px;
+  }
+  .memo-label {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--primary);
+    margin: 7px 0 3px;
+  }
+  .memo-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 6px;
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+
+  /* Right Pane: Questions */
+  .q-step-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .q-step-btn {
+    min-height: 48px;
+    border: 2px solid var(--border);
+    border-radius: 11px;
+    background: #fff;
+    color: var(--text);
+    padding: 6px 8px;
+    font-size: 0.86rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+  }
+  .q-step-btn.active {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+  .q-step-btn.ok { border-color: var(--ok); background: var(--ok-soft); color: #0e4f30; }
+  .q-step-btn.partial { border-color: var(--accent); background: var(--accent-soft); color: #7c4700; }
+  .q-step-btn.ng { border-color: var(--ng); background: var(--ng-soft); color: #841910; }
+  .q-step-sub { font-size: 0.73rem; font-weight: 600; opacity: 0.88; }
+
+  .q-prompt {
+    font-size: 1.06rem;
+    font-weight: 700;
+    margin: 0 0 12px;
+    line-height: 1.65;
+  }
+  .q-num-badge {
+    display: inline-block;
+    background: var(--primary);
+    color: #fff;
+    padding: 1px 8px;
+    border-radius: 6px;
+    font-size: 0.82rem;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+
+  .choice-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-bottom: 12px;
+  }
+  .choice-btn {
+    border: 2px solid var(--border);
+    background: #fff;
+    border-radius: 12px;
+    padding: 12px 14px;
+    text-align: left;
+    font-size: 0.96rem;
+    line-height: 1.6;
+    color: var(--text);
+    cursor: pointer;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-height: 52px;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .choice-btn:hover:not(:disabled) {
+    border-color: var(--primary);
+    background: var(--surface-soft);
+  }
+  .choice-btn.selected {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+  }
+  .choice-btn.correct {
+    border-color: var(--ok);
+    background: var(--ok-soft);
+    color: #0e4f30;
+    font-weight: 700;
+  }
+  .choice-btn.wrong {
+    border-color: var(--ng);
+    background: var(--ng-soft);
+    color: #841910;
+  }
+  .choice-num {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background: var(--surface-soft);
+    color: var(--primary);
+    font-weight: 800;
+    font-size: 0.9rem;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .choice-btn.correct .choice-num { background: var(--ok); color: #fff; }
+  .choice-btn.wrong .choice-num { background: var(--ng); color: #fff; }
+
+  /* Report box (Q3) */
+  .report-box {
+    background: #fffdf6;
+    border: 2px solid #e1d2b2;
+    border-radius: 12px;
+    padding: 14px 16px;
+    font-size: 0.97rem;
+    line-height: 1.9;
+    margin-bottom: 12px;
+  }
+  .report-blank-marker {
+    display: inline-block;
+    background: #fff1cf;
+    border: 2px dashed var(--accent);
+    border-radius: 6px;
+    padding: 0 10px;
+    font-weight: 800;
+    color: var(--accent);
+    margin: 0 3px;
+  }
+  .report-input {
+    width: 100%;
+    min-height: 82px;
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 1rem;
+    line-height: 1.6;
+    resize: vertical;
+  }
+  .report-input:focus {
+    outline: none;
+    border-color: var(--primary);
+  }
+  .input-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin: 4px 0 8px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .check-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 8px 0 10px;
+    font-size: 0.88rem;
+  }
+  .check-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 9px;
+    border-radius: 7px;
+    background: #fff;
+    border: 1px solid #d5e0e5;
+  }
+  .check-item.ok { border-color: var(--ok); color: #0e4f30; }
+  .check-item.ng { border-color: #d9a05b; color: #7c4700; }
+
+  .model-answer-box {
+    background: #eef6f8;
+    border-left: 5px solid var(--primary);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin: 8px 0;
+    font-size: 0.95rem;
+  }
+
+  /* Buttons */
+  .action-row {
+    display: flex;
+    gap: 9px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 8px;
+  }
+  .btn {
+    border: none;
+    border-radius: 10px;
+    padding: 10px 17px;
+    min-height: 46px;
+    font-size: 0.94rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.12s;
+  }
+  .btn:hover:not(:disabled) { opacity: 0.92; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-accent { background: var(--accent); color: #fff; }
+  .btn-ok { background: var(--ok); color: #fff; }
+  .btn-warn { background: #b7791f; color: #fff; }
+  .btn-ng { background: var(--ng); color: #fff; }
+  .btn-outline {
+    background: #fff;
+    color: var(--primary);
+    border: 2px solid var(--primary);
+  }
+  .btn-ghost {
+    background: var(--surface-soft);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+
+  .hint-box {
+    margin-top: 12px;
+    background: var(--accent-soft);
+    border-left: 5px solid var(--accent);
+    border-radius: 8px;
+    padding: 11px 13px;
+    font-size: 0.91rem;
+  }
+  .feedback-box {
+    margin-top: 12px;
+    border-radius: 12px;
+    padding: 13px 15px;
+    border: 2px solid var(--border);
+  }
+  .feedback-box.ok { background: var(--ok-soft); border-color: var(--ok); }
+  .feedback-box.partial { background: var(--accent-soft); border-color: var(--accent); }
+  .feedback-box.ng { background: var(--ng-soft); border-color: var(--ng); }
+  .fb-head {
+    font-size: 1.06rem;
+    font-weight: 800;
+    margin-bottom: 5px;
+  }
+  .feedback-box.ok .fb-head { color: var(--ok); }
+  .feedback-box.partial .fb-head { color: var(--accent); }
+  .feedback-box.ng .fb-head { color: var(--ng); }
+
+  /* Result View */
+  .result-hero {
+    text-align: center;
+    padding: 14px 8px 18px;
+  }
+  .score-ring {
+    width: 140px;
+    height: 140px;
+    margin: 0 auto 10px;
+  }
+  .result-msg {
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: var(--primary);
+    margin: 4px 0;
+  }
+  .review-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-top: 10px;
+  }
+  .review-item {
+    border: 1px solid var(--border);
+    border-left: 5px solid var(--ok);
+    border-radius: 9px;
+    padding: 10px 13px;
+    background: #fff;
+    font-size: 0.92rem;
+  }
+  .review-item.partial { border-left-color: var(--accent); }
+  .review-item.ng { border-left-color: var(--ng); }
+
+  .saved-memo-box {
+    margin-top: 16px;
+    background: #fffef9;
+    border: 1px solid #dfd3b8;
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 0.9rem;
+    white-space: pre-wrap;
+  }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(16, 42, 67, 0.55);
+    display: none;
+    place-items: center;
+    padding: 16px;
+    z-index: 60;
+  }
+  .modal-backdrop.open { display: grid; }
+  .modal-panel {
+    background: #fff;
+    border-radius: 16px;
+    max-width: 760px;
+    width: 100%;
+    max-height: 85vh;
+    overflow-y: auto;
+    padding: 22px 24px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.25);
+  }
+  .modal-panel h2 {
+    margin: 0 0 10px;
+    color: var(--primary);
+    font-size: 1.18rem;
+  }
+  .modal-panel table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+    margin: 10px 0 14px;
+  }
+  .modal-panel th, .modal-panel td {
+    border: 1px solid var(--border);
+    padding: 7px 9px;
+    vertical-align: top;
+    text-align: left;
+  }
+  .modal-panel th { background: var(--surface-soft); color: var(--primary); }
+
+  .mock-banner {
+    margin-top: 18px;
+    background: var(--surface-soft);
+    border: 1px dashed #9fb3c0;
+    border-radius: 11px;
+    padding: 10px 14px;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+
+  @media (max-width: 899px) {
+    .mobile-pane-tabs { display: flex; }
+    .workspace-grid { grid-template-columns: 1fr; }
+    .pane-left, .pane-right {
+      max-height: none;
+      overflow-y: visible;
+      padding-right: 0;
+    }
+    .pane-left.m-hidden, .pane-right.m-hidden { display: none; }
+    .hero-banner { padding: 16px; }
+    .hero-banner h1 { font-size: 1.28rem; }
+  }
+</style>
+</head>
+<body>
+
+<header><a href="index.html" style="flex:none;display:inline-flex;align-items:center;gap:4px;padding:8px 14px;margin-right:10px;border:2px solid #1b5e73;border-radius:999px;color:#1b5e73;background:#fff;font-weight:700;font-size:15px;text-decoration:none;white-space:nowrap;">&#8592; 目次へ</a>
+  <div class="header-inner">
+    <button class="brand" id="btnHomeBrand" type="button">
+      <span>小6国語 <ruby>聞<rt>き</rt></ruby>き<ruby>取<rt>と</rt></ruby>りメモ＆インタビュー</span>
+      <span class="brand-badge">実力テスト対策 1</span>
+    </button>
+    <div class="header-actions">
+      <button class="h-btn" id="btnHomeNav" type="button">セット選択</button>
+      <button class="h-btn active" id="btnRubyToggle" type="button" aria-pressed="true">ふりがな ON</button>
+      <button class="h-btn active" id="btnSfxToggle" type="button" aria-pressed="true">効果音 ON</button>
+      <button class="h-btn" id="btnTeacherMemo" type="button">せんせい用メモ</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ==================== VIEW: SELECT ==================== -->
+  <section id="viewSelect">
+    <div class="card hero-banner">
+      <div>
+        <h1><ruby>話<rt>はなし</rt></ruby>を<ruby>聞<rt>き</rt></ruby>いて、メモして、<ruby>整理<rt>せいり</rt></ruby>しよう！</h1>
+        <p>
+          2<ruby>回<rt>かい</rt></ruby><ruby>流<rt>なが</rt></ruby>れるインタビューを<ruby>聞<rt>き</rt></ruby>いて、3つの<ruby>問題<rt>もんだい</rt></ruby>にチャレンジするよ。<br>
+          <ruby>声<rt>こえ</rt></ruby>が<ruby>聞<rt>き</rt></ruby>きにくいときは「<ruby>放送<rt>ほうそう</rt></ruby>の<ruby>文<rt>ぶん</rt></ruby>をひらく」も<ruby>使<rt>つか</rt></ruby>えるよ。
+        </p>
+      </div>
+      <div class="hero-tips">
+        <div><strong>★ きょうのポイント</strong></div>
+        <div>① <ruby>工夫<rt>くふう</rt></ruby>を<ruby>正<rt>ただ</rt></ruby>しくメモしよう</div>
+        <div>② 「どんな<ruby>聞<rt>き</rt></ruby>き<ruby>方<rt>かた</rt></ruby>か」にも<ruby>注目<rt>ちゅうもく</rt></ruby>！</div>
+        <div>③ <ruby>大切<rt>たいせつ</rt></ruby>なことは2つ<ruby>書<rt>か</rt></ruby>き<ruby>留<rt>と</rt></ruby>めよう</div>
+      </div>
+    </div>
+
+    <div class="set-grid" id="setGrid"></div>
+
+    <div class="mock-banner">
+      <strong>先生用メモ：</strong>このファイルは実力テスト対策01（<code>b1.html</code>）です。単体で動作し、あとで層A（<code>a.html</code>）および他の教材と統合します。きろくは端末内のブラウザにのみ保存されます。
+    </div>
+  </section>
+
+  <!-- ==================== VIEW: WORK (2-Pane) ==================== -->
+  <section id="viewWork" class="hidden">
+    <div class="work-topbar">
+      <div class="work-title" id="workSetTitle">セットタイトル</div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <button class="btn-sub" id="btnBackToSelect" type="button">← セット選択にもどる</button>
+      </div>
+    </div>
+
+    <!-- Mobile Tab Bar -->
+    <div class="mobile-pane-tabs" id="mobilePaneTabs">
+      <button class="m-tab-btn active" id="mTabLeft" type="button">🎧 放送・メモ</button>
+      <button class="m-tab-btn" id="mTabRight" type="button">✏️ 問題に答える</button>
+    </div>
+
+    <div class="workspace-grid">
+      <!-- LEFT PANE: Audio + Transcript + Memo -->
+      <div class="pane-left" id="paneLeft">
+        <div class="card player-card">
+          <div class="player-head">
+            <div class="player-heading">
+              <span>🎧 <ruby>放送<rt>ほうそう</rt></ruby>プレイヤー</span>
+            </div>
+            <span class="status-pill" id="audioStatusPill">
+              <span class="wave-bars" aria-hidden="true">
+                <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
+              </span>
+              <span id="audioStatusText">準備完了</span>
+            </span>
+          </div>
+
+          <div class="now-speaking">
+            <div>
+              <span class="speaker-chip" id="currentSpeakerBadge">待機中</span>
+              <span id="currentRoundLabel" style="margin-left:6px; font-weight:700; color:var(--muted);">まだ流れていません</span>
+            </div>
+            <span id="turnCounterLabel" style="font-size:0.8rem; color:var(--muted);">0 / 0</span>
+          </div>
+
+          <div class="audio-progress">
+            <div class="audio-progress-fill" id="audioProgressFill"></div>
+          </div>
+
+          <div class="player-controls">
+            <button class="btn-play-main" id="btnPlayToggle" data-speech-control="1" type="button">▶ 放送をきく</button>
+            <button class="btn-sub" id="btnPlayOnce1" data-speech-control="1" type="button">1回目だけ</button>
+            <button class="btn-sub" id="btnPlayOnce2" data-speech-control="1" type="button">2回目だけ</button>
+            <button class="btn-sub" id="btnPlayRestart" data-speech-control="1" type="button">はじめから</button>
+            <button class="btn-sub" id="btnPlayStop" data-speech-control="1" type="button" disabled>■ 停止</button>
+          </div>
+
+          <div class="player-opts">
+            <div class="opt-group">
+              <span>回数：</span>
+              <button class="chip-sm active" type="button" data-playmode="double" data-speech-control="1">2回れんぞく（本番）</button>
+              <button class="chip-sm" type="button" data-playmode="single" data-speech-control="1">1回だけ</button>
+            </div>
+            <div class="opt-group">
+              <span>はやさ：</span>
+              <button class="chip-sm" type="button" data-rate="0.82" data-speech-control="1">ゆっくり</button>
+              <button class="chip-sm active" type="button" data-rate="0.95" data-speech-control="1">ふつう</button>
+              <button class="chip-sm" type="button" data-rate="1.12" data-speech-control="1">はやめ</button>
+            </div>
+          </div>
+          <div class="voice-note" id="voiceInfoText">音声をさがしています…</div>
+          <div class="tts-warn hidden" id="ttsWarnBox"></div>
+        </div>
+
+        <!-- Support Transcript Disclosure -->
+        <details class="transcript-box" id="transcriptDetails">
+          <summary>
+            <span>📖 <ruby>放送<rt>ほうそう</rt></ruby>の<ruby>文<rt>ぶん</rt></ruby>をひらく（<ruby>支援用<rt>しえんよう</rt></ruby>）</span>
+            <span class="transcript-hint" id="transcriptToggleLabel">タップして表示</span>
+          </summary>
+          <div class="transcript-body" id="transcriptBody"></div>
+        </details>
+
+        <!-- Memo Card -->
+        <div class="card">
+          <div class="memo-head">
+            <div class="memo-title">📝 メモらん（じどう保存）</div>
+            <button class="btn-sub" id="btnClearMemo" type="button" style="min-height:32px; font-size:0.78rem; padding:0 9px;">メモを消す</button>
+          </div>
+          <div class="memo-tabs">
+            <button class="memo-tab active" id="memoTabFree" type="button">自由メモ</button>
+            <button class="memo-tab" id="memoTabStruct" type="button">せいりメモ（3つのわく）</button>
+          </div>
+
+          <div id="memoFreeWrap">
+            <textarea class="memo-textarea" id="memoFreeInput" placeholder="聞こえた「くふう」「質問のしかた」「大切なこと2つ」などを自由にメモしよう。"></textarea>
+          </div>
+
+          <div id="memoStructWrap" class="hidden">
+            <label class="memo-label" for="memoKufu">① どんな<ruby>工夫<rt>くふう</rt></ruby>があると<ruby>言<rt>い</rt></ruby>っていた？</label>
+            <textarea class="memo-textarea small" id="memoKufu" placeholder="例：やさいの切り方、だし…"></textarea>
+            <label class="memo-label" for="memoHanashi">② <ruby>質問<rt>しつもん</rt></ruby>する人はどんな<ruby>話<rt>はな</rt></ruby>し<ruby>方<rt>かた</rt></ruby>の<ruby>工夫<rt>くふう</rt></ruby>をしていた？</label>
+            <textarea class="memo-textarea small" id="memoHanashi" placeholder="例：なぜ〜ときいていた／短くまとめていた"></textarea>
+            <label class="memo-label" for="memoTaisetsu">③ <ruby>仕事<rt>しごと</rt></ruby>・<ruby>活動<rt>かつどう</rt></ruby>で<ruby>大切<rt>たいせつ</rt></ruby>にしていること（2つ）</label>
+            <textarea class="memo-textarea small" id="memoTaisetsu" placeholder="１つ目：&#10;２つ目："></textarea>
+          </div>
+
+          <div class="memo-footer">
+            <span>※問題に答えるときも、このままメモを見ながら考えられます。</span>
+            <span id="memoSavedBadge">保存済み</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT PANE: Questions -->
+      <div class="pane-right" id="paneRight">
+        <div class="q-step-tabs" id="qStepTabs"></div>
+
+        <div class="card" id="quizCard">
+          <div id="quizBody"></div>
+
+          <div class="action-row" id="quizActions">
+            <button class="btn btn-accent" id="btnHint" type="button">ヒントを見る</button>
+            <button class="btn btn-primary" id="btnSubmit" type="button">こたえ合わせ</button>
+            <button class="btn btn-primary hidden" id="btnNextQ" type="button">つぎの問題へ ▶</button>
+          </div>
+
+          <div id="hintContainer" class="hidden"></div>
+          <div id="feedbackContainer" class="hidden"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW: RESULT ==================== -->
+  <section id="viewResult" class="hidden">
+    <div class="card">
+      <div class="result-hero">
+        <svg class="score-ring" viewBox="0 0 120 120" aria-label="スコア">
+          <circle cx="60" cy="60" r="50" fill="none" stroke="#e2ebee" stroke-width="12"/>
+          <circle id="scoreRingArc" cx="60" cy="60" r="50" fill="none" stroke="#1b5e73" stroke-width="12"
+            stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="314.16"
+            transform="rotate(-90 60 60)"/>
+          <text id="scoreRingText" x="60" y="64" text-anchor="middle" font-size="26" font-weight="800" fill="#1b5e73">0/3</text>
+          <text id="scoreRingSub" x="60" y="84" text-anchor="middle" font-size="12" fill="#52606d">0%</text>
+        </svg>
+        <div class="result-msg" id="resultMsg">おつかれさま！</div>
+        <div id="resultSubMsg" style="color:var(--muted); font-size:0.94rem;"></div>
+        <div class="action-row" style="justify-content:center; margin-top:14px;">
+          <button class="btn btn-primary" id="btnRetrySet" type="button">もういちど挑戦する</button>
+          <button class="btn btn-outline" id="btnGoOtherSet" type="button">べつのセットに挑戦</button>
+          <button class="btn btn-ghost" id="btnResultBack" type="button">セット選択にもどる</button>
+        </div>
+      </div>
+
+      <h3 style="margin:8px 0 8px; color:var(--primary); font-size:1.05rem;">3もんのふりかえり</h3>
+      <div class="review-list" id="reviewList"></div>
+
+      <h3 style="margin:18px 0 8px; color:var(--primary); font-size:1.05rem;">わたしがとったメモ</h3>
+      <div class="saved-memo-box" id="resultMemoView"></div>
+    </div>
+  </section>
+</main>
+
+<!-- TEACHER MEMO MODAL -->
+<div class="modal-backdrop" id="teacherModal" role="dialog" aria-modal="true" aria-labelledby="teacherModalTitle">
+  <div class="modal-panel">
+    <h2 id="teacherModalTitle">せんせい用メモ（b1.html）</h2>
+    <p style="font-size:0.87rem; color:var(--muted); margin-top:0;">
+      ※台本・人物・設問・選択肢はすべて完全オリジナルです。実際の調査問題や過去問の本文・固有名詞・題材は使用していません。
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:20%;">小問</th>
+          <th style="width:32%;">ねらう力・つまずき対策</th>
+          <th>指導のポイント</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>(1) 内容把握（4択）</strong></td>
+          <td>放送中のキーワードを流用して条件を逆転させる「すり替え誤答」を見抜く</td>
+          <td>単語の聞こえた有無だけで選ばず、「どうしているのか（述語・条件）」までメモさせる。</td>
+        </tr>
+        <tr>
+          <td><strong>(2) 話し方の工夫（4択）</strong></td>
+          <td>質問技術（理由の深掘り／要約確認／質問順予告／共感）の聞き分け</td>
+          <td>パターン暗記を防ぐため、<strong>セット1＝理由の深掘り</strong>、<strong>セット2＝要約して確認</strong>と別正解を配置。</td>
+        </tr>
+        <tr>
+          <td><strong>(3) 報告文穴埋め（記述）</strong></td>
+          <td>聞き取った2要素のうち後半を、文末「〜こと」に合わせて要約・整理する力</td>
+          <td>「一つ目は〜、もう一つは〜」のサインを聞き逃さない練習。「ヒント」や解説の根拠ハイライトで確認可能。</td>
+        </tr>
+      </tbody>
+    </table>
+    <p style="font-size:0.84rem; color:var(--muted);">
+      <strong>Chromebook音声運用メモ：</strong>Web Speech API の端末ローカル日本語音声（<code>localService: true</code>）を優先選択します。端末に日本語音声が乏しい場合やイヤホンがない場合は、「放送の文をひらく（支援用）」の折りたたみを活用してください。
+    </p>
+    <p style="font-size:0.84rem; color:var(--muted);">
+      <strong>統合前の注意：</strong>きろくは <code>localStorage</code>（<code>kokugo6_mock_b01_v1</code>）に保存され、外部通信はありません。共有端末ではセット選択画面またはブラウザ設定から適宜リセットしてください。
+    </p>
+    <div style="text-align:right; margin-top:12px;">
+      <button class="btn btn-primary" id="btnCloseModal" type="button">とじる</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =====================================================================
+     1. Constants & Storage (Exception-safe)
+  ===================================================================== */
+  const STORAGE_KEY = 'kokugo6_mock_b01_v1';
+
+  const esc = (s) => String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+  const defaultStore = () => ({
+    version: 1,
+    sets: {
+      b01_s1: { memoFree: '', memoStruct: { kufu: '', hanashi: '', taisetsu: '' }, bestScore: null, attempts: 0, lastResult: null },
+      b01_s2: { memoFree: '', memoStruct: { kufu: '', hanashi: '', taisetsu: '' }, bestScore: null, attempts: 0, lastResult: null }
+    },
+    prefs: { ruby: true, sfx: true, rate: 0.95, playMode: 'double' }
+  });
+
+  function loadStore() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaultStore();
+      const parsed = JSON.parse(raw);
+      const base = defaultStore();
+      return {
+        version: 1,
+        sets: {
+          b01_s1: Object.assign(base.sets.b01_s1, parsed.sets && parsed.sets.b01_s1 || {}),
+          b01_s2: Object.assign(base.sets.b01_s2, parsed.sets && parsed.sets.b01_s2 || {})
+        },
+        prefs: Object.assign(base.prefs, parsed.prefs || {})
+      };
+    } catch {
+      return defaultStore();
+    }
+  }
+
+  function saveStore() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  let store = loadStore();
+
+  /* Integration Hooks (Replace during final merge with Layer A & other mocks) */
+  function onNavigateHome() {
+    stopSpeech();
+    showView('select');
+    renderSelect();
+  }
+  function recordIntegratedScore(setId, score, total) {
+    // INTEGRATION_MOCK_HOOK: Merge into unified progress store (e.g., listening domain)
+    const entry = store.sets[setId];
+    entry.attempts += 1;
+    if (entry.bestScore === null || score > entry.bestScore) entry.bestScore = score;
+    entry.lastResult = { score, total, at: Date.now() };
+    saveStore();
+  }
+
+  /* =====================================================================
+     2. Original Listening Sets (Zero overlap with source PDF / Layer A)
+  ===================================================================== */
+  const SETS = [
+    {
+      id: 'b01_s1',
+      badge: 'セット 1',
+      title: '給食のこんだてのひみつ',
+      interviewLabel: '給食委員・宮本さん × 学校栄養士・斉藤さん',
+      schoolLabel: '若葉小学校',
+      focusNote: '聞き方ポイント：「なぜ？・どうして？」の理由深掘り',
+      durationHint: 'めやす：放送 約2分半＋回答 約5分',
+      speakerNames: {
+        narrator: 'ナレーター',
+        student: '宮本さん（給食委員）',
+        adult: '斉藤さん（栄養士）'
+      },
+      turns: [
+        {
+          id: 's1_t0', role: 'narrator',
+          html: 'これから、<ruby>小学<rt>しょうがく</rt></ruby>6<ruby>年生<rt>ねんせい</rt></ruby>、<ruby>国語<rt>こくご</rt></ruby>の<ruby>聞<rt>き</rt></ruby>き<ruby>取<rt>と</rt></ruby>り<ruby>問題<rt>もんだい</rt></ruby>を<ruby>行<rt>おこな</rt></ruby>います。お<ruby>話<rt>はなし</rt></ruby>をしっかり<ruby>聞<rt>き</rt></ruby>いて、<ruby>大事<rt>だいじ</rt></ruby>なことはメモを<ruby>取<rt>と</rt></ruby>りましょう。',
+          tts: 'これから、しょうがくろくねんせい、こくごのききとりもんだいをおこないます。おはなしをしっかりきいて、だいじなことはメモをとりましょう。'
+        },
+        {
+          id: 's1_t1', role: 'narrator',
+          html: '<ruby>給食委員<rt>きゅうしょくいいん</rt></ruby>の<ruby>宮本<rt>みやもと</rt></ruby>さんは、<ruby>学校栄養士<rt>がっこうえいようし</rt></ruby>の<ruby>斉藤<rt>さいとう</rt></ruby>さんにインタビューをしています。<ruby>話<rt>はなし</rt></ruby>の<ruby>内容<rt>ないよう</rt></ruby>や、<ruby>話<rt>はな</rt></ruby>し<ruby>方<rt>かた</rt></ruby>の<ruby>工夫<rt>くふう</rt></ruby>に<ruby>気<rt>き</rt></ruby>をつけて<ruby>聞<rt>き</rt></ruby>きましょう。',
+          tts: 'きゅうしょくいいんのみやもとさんは、がっこうえいようしのさいとうさんにインタビューをしています。はなしのないようや、はなしかたのくふうにきをつけてききましょう。'
+        },
+        {
+          id: 's1_t2', role: 'student',
+          html: '「<ruby>若葉小学校<rt>わかばしょうがっこう</rt></ruby>、<ruby>給食委員<rt>きゅうしょくいいん</rt></ruby>の<ruby>宮本<rt>みやもと</rt></ruby>です。<ruby>今日<rt>きょう</rt></ruby>はよろしくおねがいします。<ruby>斉藤<rt>さいとう</rt></ruby>さんは、<ruby>毎日<rt>まいにち</rt></ruby>わたしたちの<ruby>給食<rt>きゅうしょく</rt></ruby>のこんだてを<ruby>考<rt>かんが</rt></ruby>えてくださっていますが、<ruby>給食<rt>きゅうしょく</rt></ruby>をおいしく<ruby>食<rt>た</rt></ruby>べてもらうために<ruby>工夫<rt>くふう</rt></ruby>していることを<ruby>教<rt>おし</rt></ruby>えてください。」',
+          tts: 'わかばしょうがっこう、きゅうしょくいいんのみやもとです。きょうはよろしくおねがいします。さいとうさんは、まいにちわたしたちのきゅうしょくのこんだてをかんがえてくださっていますが、きゅうしょくをおいしくたべてもらうためにくふうしていることをおしえてください。'
+        },
+        {
+          id: 's1_t3', role: 'adult',
+          html: '「まず、<ruby>野菜<rt>やさい</rt></ruby>がかたくて<ruby>食<rt>た</rt></ruby>べにくいと<ruby>残<rt>のこ</rt></ruby>りが<ruby>増<rt>ふ</rt></ruby>えるので、にんじんやだいこんはうすめに<ruby>切<rt>き</rt></ruby>り、よく<ruby>火<rt>ひ</rt></ruby>を<ruby>通<rt>とお</rt></ruby>してやわらかくしています。もう<ruby>一<rt>ひと</rt></ruby>つ、しおをひかえてもおいしくなるよう、かつおぶしやこんぶでだしをしっかりとって、うす<ruby>味<rt>あじ</rt></ruby>でもうま<ruby>味<rt>み</rt></ruby>を<ruby>感<rt>かん</rt></ruby>じられるようにしています。」',
+          tts: 'まず、やさいがかたくてたべにくいとのこりがふえるので、にんじんやだいこんはうすめにきり、よくひをとおしてやわらかくしています。もうひとつ、しおをひかえてもおいしくなるよう、かつおぶしやこんぶでだしをしっかりとって、うすあじでもうまみをかんじられるようにしています。'
+        },
+        {
+          id: 's1_t4', role: 'student',
+          html: '「なぜ、しおをひかえてうす<ruby>味<rt>あじ</rt></ruby>にするのですか。」',
+          tts: 'なぜ、しおをひかえてうすあじにするのですか。'
+        },
+        {
+          id: 's1_t5', role: 'adult',
+          html: '「<ruby>子<rt>こ</rt></ruby>どものころからこい<ruby>味<rt>あじ</rt></ruby>に<ruby>慣<rt>な</rt></ruby>れてしまうと、<ruby>大<rt>おお</rt></ruby>きくなってから<ruby>体<rt>からだ</rt></ruby>の<ruby>調子<rt>ちょうし</rt></ruby>をくずしやすくなるからです。<ruby>素材<rt>そざい</rt></ruby>そのものの<ruby>味<rt>あじ</rt></ruby>を<ruby>好<rt>す</rt></ruby>きになってほしいという<ruby>思<rt>おも</rt></ruby>いもあります。」',
+          tts: 'こどものころからこいあじになれてしまうと、おおきくなってからからだのちょうしをくずしやすくなるからです。そざいそのもののあじをすきになってほしいというおもいもあります。'
+        },
+        {
+          id: 's1_t6', role: 'student',
+          html: '「なるほど。では、どうしてにんじんなどをうすめに<ruby>切<rt>き</rt></ruby>るだけでなく、<ruby>季節<rt>きせつ</rt></ruby>の<ruby>野菜<rt>やさい</rt></ruby>もよく<ruby>使<rt>つか</rt></ruby>っているのですか。」',
+          tts: 'なるほど。では、どうしてにんじんなどをうすめにきるだけでなく、きせつのやさいもよくつかっているのですか。'
+        },
+        {
+          id: 's1_t7', role: 'adult',
+          html: '「<ruby>季節<rt>きせつ</rt></ruby>の<ruby>野菜<rt>やさい</rt></ruby>は、<ruby>栄養<rt>えいよう</rt></ruby>がたくさんあり、みずみずしくて<ruby>甘<rt>あま</rt></ruby>みや<ruby>香<rt>かお</rt></ruby>りが<ruby>強<rt>つよ</rt></ruby>いからです。それに、<ruby>赤<rt>あか</rt></ruby>や<ruby>緑<rt>みどり</rt></ruby>、<ruby>黄色<rt>きいろ</rt></ruby>など<ruby>色<rt>いろ</rt></ruby>のバランスもそろえて、<ruby>見<rt>み</rt></ruby>た<ruby>目<rt>め</rt></ruby>が<ruby>明<rt>あか</rt></ruby>るくなるように<ruby>工夫<rt>くふう</rt></ruby>していますよ。」',
+          tts: 'きせつのやさいは、えいようがたくさんあり、みずみずしくてあまみやかおりがつよいからです。それに、あかやみどり、きいろなどいろのバランスもそろえて、みためがあかるくなるようにくふうしていますよ。'
+        },
+        {
+          id: 's1_t8', role: 'student',
+          html: '「よく<ruby>分<rt>わ</rt></ruby>かりました。<ruby>今度<rt>こんど</rt></ruby>、<ruby>給食<rt>きゅうしょく</rt></ruby>の<ruby>放送<rt>ほうそう</rt></ruby>でみんなにも<ruby>伝<rt>つた</rt></ruby>えたいです。<ruby>最後<rt>さいご</rt></ruby>に、<ruby>斉藤<rt>さいとう</rt></ruby>さんが<ruby>栄養士<rt>えいようし</rt></ruby>のお<ruby>仕事<rt>しごと</rt></ruby>で<ruby>大切<rt>たいせつ</rt></ruby>にしていることを<ruby>教<rt>おし</rt></ruby>えてください。」',
+          tts: 'よくわかりました。こんど、きゅうしょくのほうそうでみんなにもつたえたいです。さいごに、さいとうさんがえいようしのおしごとでたいせつにしていることをおしえてください。'
+        },
+        {
+          id: 's1_t9', role: 'adult',
+          html: '「<ruby>大切<rt>たいせつ</rt></ruby>なことは<ruby>二<rt>ふた</rt></ruby>つあります。<ruby>一<rt>ひと</rt></ruby>つ<ruby>目<rt>め</rt></ruby>は、<ruby>食<rt>た</rt></ruby>べる<ruby>人<rt>ひと</rt></ruby>の<ruby>健康<rt>けんこう</rt></ruby>を<ruby>考<rt>かんが</rt></ruby>えて、<ruby>栄養<rt>えいよう</rt></ruby>のバランスをとることです。もう<ruby>一<rt>ひと</rt></ruby>つは、みんなで<ruby>安全<rt>あんぜん</rt></ruby>に<ruby>食<rt>た</rt></ruby>べられるよう、せいけつに<ruby>気<rt>き</rt></ruby>をつけることです。これは、<ruby>給食当番<rt>きゅうしょくとうばん</rt></ruby>のときにもみなさんに<ruby>意識<rt>いしき</rt></ruby>してほしいことですね。」',
+          tts: 'たいせつなことはふたつあります。ひとつめは、たべるひとのけんこうをかんがえて、えいようのバランスをとることです。もうひとつは、みんなであんぜんにたべられるよう、せいけつにきをつけることです。これは、きゅうしょくとうばんのときにもみなさんにいしきしてほしいことですね。'
+        }
+      ],
+      questions: [
+        {
+          id: 'q1',
+          kind: 'mcq',
+          shortLabel: '問1 内容',
+          prompt: '<ruby>斉藤<rt>さいとう</rt></ruby>さんが、<ruby>給食<rt>きゅうしょく</rt></ruby>をおいしく<ruby>食<rt>た</rt></ruby>べてもらうための<ruby>工夫<rt>くふう</rt></ruby>として<ruby>話<rt>はな</rt></ruby>していたのは、どのようなことですか。最も適切なものを1つえらびましょう。',
+          choices: [
+            { id: 'c1', text: 'しおをひかえてもおいしくなるよう、だしをしっかりとり、うす味でもうま味を感じられるようにしている。' },
+            { id: 'c2', text: 'にんじんやだいこんは、食べごたえを出すために大きくあつめに切り、かたく仕上げている。' },
+            { id: 'c3', text: '季節の野菜は味がこすぎるので、なるべく使わずに同じ野菜ばかりえらんでいる。' },
+            { id: 'c4', text: '見た目にまどわされないよう、赤や緑を使わず、すべて同じ色になるようにしている。' }
+          ],
+          correctId: 'c1',
+          evidenceTurnIds: ['s1_t3', 's1_t7'],
+          hint: '「にんじんの切り方」「だしのとり方」「色のバランス」の3つのうち、放送どおりのことを言っている選択肢をさがそう。言葉がにているけど、ぎゃくのことを言っている罠に注意！',
+          exp: '放送では「<strong>だしをしっかりとって、うす味でもうま味を感じられるようにしている</strong>」と話していました。他の3つは「あつめに切る／かたく」「季節の野菜を使わない」「同じ色にする」と、内容が反対にすりかえられています。'
+        },
+        {
+          id: 'q2',
+          kind: 'mcq',
+          shortLabel: '問2 話し方',
+          prompt: 'インタビューの中で、<ruby>宮本<rt>みやもと</rt></ruby>さんがしていた<ruby>話<rt>はな</rt></ruby>し<ruby>方<rt>かた</rt></ruby>の<ruby>工夫<rt>くふう</rt></ruby>として、最も適切なものを1つえらびましょう。',
+          choices: [
+            { id: 'c1', text: '最初に質問の数を相手に知らせて、話の長さを調整していた。' },
+            { id: 'c2', text: '相手が話したことの理由をたずね、くわしい考えを引き出していた。' },
+            { id: 'c3', text: '聞いた話を自分の言葉で短くまとめて、まちがいがないか確認していた。' },
+            { id: 'c4', text: '自分の好きな給食の話をくわしく伝えて、場をなごませていた。' }
+          ],
+          correctId: 'c2',
+          evidenceTurnIds: ['s1_t4', 's1_t6'],
+          hint: '宮本さんが2回目と3回目にした質問の「はじめの言葉」を思い出してみよう。「なぜ〜」「どうして〜」と聞いていなかったかな？',
+          exp: '宮本さんは「<strong>なぜ</strong>、しおをひかえてうす味にするのですか」「<strong>どうして</strong>…季節の野菜もよく使っているのですか」と<strong>理由をたずねて、くわしい話を引き出していました</strong>。'
+        },
+        {
+          id: 'q3',
+          kind: 'report',
+          shortLabel: '問3 報告文',
+          prompt: 'インタビューのあとで、<ruby>宮本<rt>みやもと</rt></ruby>さんは<ruby>分<rt>わ</rt></ruby>かったことを<ruby>報告文<rt>ほうこくぶん</rt></ruby>にまとめました。［ ★ ］に<ruby>入<rt>はい</rt></ruby>る<ruby>言葉<rt>ことば</rt></ruby>を<ruby>書<rt>か</rt></ruby>きましょう。',
+          reportBefore: '斉藤さんのお話から、給食をおいしく食べてもらうための工夫がたくさんあると分かりました。また、栄養士のお仕事では、食べる人の健康を考えて栄養のバランスをとることと、',
+          reportAfter: 'の二つを大切にされていると知りました。給食当番のときにも意識していきたいと思いました。',
+          placeholder: 'さいごを「〜こと」で終わるように書いてみよう',
+          modelAnswer: 'みんなで安全に食べられるよう、せいけつに気をつけること',
+          evidenceTurnIds: ['s1_t9'],
+          hint: '放送のいちばん最後で、斉藤さんが「大切なことは二つあります。」と言ったあとの「もう一つは〜」を思い出そう。文末を「〜こと」で止めると報告文にぴったりつながるよ！',
+          exp: '「もう一つは、みんなで安全に食べられるよう、せいけつに気をつけることです。」の部分を、報告文の「〜ことと、［ ★ ］の二つ」に合わせて「<strong>〜こと</strong>」で終わる形に整えます。',
+          checks: [
+            { label: '「安全に食べられる（安全）」が入っている', pattern: /安全|あんぜん/ },
+            { label: '「せいけつ（清潔）」が入っている', pattern: /せいけつ|清潔/ },
+            { label: '文のさいごが「こと」で終わっている', pattern: /こと[。.]?$/ }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'b01_s2',
+      badge: 'セット 2',
+      title: 'まちの安全をまもるしくみ',
+      interviewLabel: '防災委員・相沢さん × 地域の防災リーダー・黒田さん',
+      schoolLabel: '朝日小学校',
+      focusNote: '聞き方ポイント：「つまり〜」でまとめて確認（要約）',
+      durationHint: 'めやす：放送 約2分半＋回答 約5分',
+      speakerNames: {
+        narrator: 'ナレーター',
+        student: '相沢さん（防災委員）',
+        adult: '黒田さん（防災リーダー）'
+      },
+      turns: [
+        {
+          id: 's2_t0', role: 'narrator',
+          html: 'これから、<ruby>小学<rt>しょうがく</rt></ruby>6<ruby>年生<rt>ねんせい</rt></ruby>、<ruby>国語<rt>こくご</rt></ruby>の<ruby>聞<rt>き</rt></ruby>き<ruby>取<rt>と</rt></ruby>り<ruby>問題<rt>もんだい</rt></ruby>を<ruby>行<rt>おこな</rt></ruby>います。お<ruby>話<rt>はなし</rt></ruby>をしっかり<ruby>聞<rt>き</rt></ruby>いて、<ruby>大事<rt>だいじ</rt></ruby>なことはメモを<ruby>取<rt>と</rt></ruby>りましょう。',
+          tts: 'これから、しょうがくろくねんせい、こくごのききとりもんだいをおこないます。おはなしをしっかりきいて、だいじなことはメモをとりましょう。'
+        },
+        {
+          id: 's2_t1', role: 'narrator',
+          html: '<ruby>防災委員<rt>ぼうさいいいん</rt></ruby>の<ruby>相沢<rt>あいざわ</rt></ruby>さんは、<ruby>地域<rt>ちいき</rt></ruby>の<ruby>防災<rt>ぼうさい</rt></ruby>リーダーの<ruby>黒田<rt>くろだ</rt></ruby>さんにインタビューをしています。<ruby>話<rt>はなし</rt></ruby>の<ruby>内容<rt>ないよう</rt></ruby>や、<ruby>話<rt>はな</rt></ruby>し<ruby>方<rt>かた</rt></ruby>の<ruby>工夫<rt>くふう</rt></ruby>に<ruby>気<rt>き</rt></ruby>をつけて<ruby>聞<rt>き</rt></ruby>きましょう。',
+          tts: 'ぼうさいいいんのあいざわさんは、ちいきのぼうさいリーダーのくろださんにインタビューをしています。はなしのないようや、はなしかたのくふうにきをつけてききましょう。'
+        },
+        {
+          id: 's2_t2', role: 'student',
+          html: '「<ruby>朝日小学校<rt>あさひしょうがっこう</rt></ruby>、<ruby>防災委員<rt>ぼうさいいいん</rt></ruby>の<ruby>相沢<rt>あいざわ</rt></ruby>です。<ruby>今日<rt>きょう</rt></ruby>はお<ruby>話<rt>はなし</rt></ruby>を<ruby>聞<rt>き</rt></ruby>かせていただきありがとうございます。<ruby>地震<rt>じしん</rt></ruby>などのさい<ruby>害<rt>がい</rt></ruby>にそなえて、<ruby>家<rt>いえ</rt></ruby>でできる<ruby>工夫<rt>くふう</rt></ruby>を<ruby>教<rt>おし</rt></ruby>えてください。」',
+          tts: 'あさひしょうがっこう、ぼうさいいいんのあいざわです。きょうはおはなしをきかせていただきありがとうございます。じしんなどのさいがいにそなえて、いえでできるくふうをおしえてください。'
+        },
+        {
+          id: 's2_t3', role: 'adult',
+          html: '「まず、たなや<ruby>本<rt>ほん</rt></ruby>だななどの<ruby>家具<rt>かぐ</rt></ruby>は、<ruby>高<rt>たか</rt></ruby>い<ruby>場所<rt>ばしょ</rt></ruby>に<ruby>重<rt>おも</rt></ruby>い<ruby>物<rt>もの</rt></ruby>を<ruby>置<rt>お</rt></ruby>かず、<ruby>倒<rt>たお</rt></ruby>れにくいよう、かべに<ruby>専用<rt>せんよう</rt></ruby>の<ruby>金具<rt>かなぐ</rt></ruby>でしっかり<ruby>止<rt>と</rt></ruby>めておきます。もう<ruby>一<rt>ひと</rt></ruby>つ、<ruby>非常用<rt>ひじょうよう</rt></ruby>の<ruby>水<rt>みず</rt></ruby>や<ruby>食<rt>た</rt></ruby>べ<ruby>物<rt>もの</rt></ruby>は、<ruby>特別<rt>とくべつ</rt></ruby>な<ruby>物<rt>もの</rt></ruby>ばかりをしまいこむのではなく、ふだん<ruby>食<rt>た</rt></ruby>べている<ruby>物<rt>もの</rt></ruby>を<ruby>少<rt>すこ</rt></ruby>し<ruby>多<rt>おお</rt></ruby>めに<ruby>買<rt>か</rt></ruby>って、<ruby>食<rt>た</rt></ruby>べた<ruby>分<rt>ぶん</rt></ruby>だけ<ruby>買<rt>か</rt></ruby>い<ruby>足<rt>た</rt></ruby>しておくのがおすすめです。」',
+          tts: 'まず、たなやほんだななどのかぐは、たかいばしょにおもいものをおかず、たおれにくいよう、かべにせんようのかなぐでしっかりとめておきます。もうひとつ、ひじょうようのみずやたべものは、とくべつなものばかりをしまいこむのではなく、ふだんたべているものをすこしおおめにかって、たべたぶんだけかいたしておくのがおすすめです。'
+        },
+        {
+          id: 's2_t4', role: 'student',
+          html: '「つまり、ふだん<ruby>食<rt>た</rt></ruby>べている<ruby>物<rt>もの</rt></ruby>を<ruby>少<rt>すこ</rt></ruby>し<ruby>多<rt>おお</rt></ruby>めに<ruby>用意<rt>ようい</rt></ruby>しておき、<ruby>使<rt>つか</rt></ruby>った<ruby>分<rt>ぶん</rt></ruby>だけ<ruby>新<rt>あたら</rt></ruby>しく<ruby>買<rt>か</rt></ruby>い<ruby>足<rt>た</rt></ruby>せばよい、ということですね。」',
+          tts: 'つまり、ふだんたべているものをすこしおおめによういしておき、つかったぶんだけあたらしくかいたせばよい、ということですね。'
+        },
+        {
+          id: 's2_t5', role: 'adult',
+          html: '「その<ruby>通<rt>とお</rt></ruby>りです。これなら、<ruby>食<rt>た</rt></ruby>べ<ruby>慣<rt>な</rt></ruby>れた<ruby>物<rt>もの</rt></ruby>なので<ruby>安心<rt>あんしん</rt></ruby>ですし、いつのまにか<ruby>期限<rt>きげん</rt></ruby>が<ruby>切<rt>き</rt></ruby>れていた、ということも<ruby>防<rt>ふせ</rt></ruby>げます。」',
+          tts: 'そのとおりです。これなら、たべなれたものなのであんしんですし、いつのまにかきげんがきれていた、ということもふせげます。'
+        },
+        {
+          id: 's2_t6', role: 'student',
+          html: '「わかりやすかったです。ほかに、<ruby>暗<rt>くら</rt></ruby>くなったときにそなえる<ruby>工夫<rt>くふう</rt></ruby>もありますか。」',
+          tts: 'わかりやすかったです。ほかに、くらくなったときにそなえるくふうもありますか。'
+        },
+        {
+          id: 's2_t7', role: 'adult',
+          html: '「はい。<ruby>夜<rt>よる</rt></ruby>に<ruby>電気<rt>でんき</rt></ruby>が<ruby>止<rt>と</rt></ruby>まることもあるので、かいちゅう<ruby>電灯<rt>でんとう</rt></ruby>は<ruby>一<rt>いっ</rt></ruby>か<ruby>所<rt>しょ</rt></ruby>にまとめず、ねる<ruby>部屋<rt>へや</rt></ruby>やげんかんの<ruby>近<rt>ちか</rt></ruby>くなど、すぐに<ruby>手<rt>て</rt></ruby>がとどく<ruby>場所<rt>ばしょ</rt></ruby>にいくつか<ruby>分<rt>わ</rt></ruby>けて<ruby>置<rt>お</rt></ruby>いておくと<ruby>安心<rt>あんしん</rt></ruby>ですよ。」',
+          tts: 'はい。よるにでんきがとまることもあるので、かいちゅうでんとうはいっかしょにまとめず、ねるへややげんかんのちかくなど、すぐにてがとどくばしょにいくつかわけておいておくとあんしんですよ。'
+        },
+        {
+          id: 's2_t8', role: 'student',
+          html: '「そうすると、あわてずにすぐ<ruby>使<rt>つか</rt></ruby>えるのですね。<ruby>確認<rt>かくにん</rt></ruby>できてよかったです。<ruby>最後<rt>さいご</rt></ruby>に、<ruby>黒田<rt>くろだ</rt></ruby>さんが<ruby>防災<rt>ぼうさい</rt></ruby>の<ruby>活動<rt>かつどう</rt></ruby>で<ruby>大切<rt>たいせつ</rt></ruby>にしていることを<ruby>教<rt>おし</rt></ruby>えてください。」',
+          tts: 'そうすると、あわてずにすぐつかえるのですね。かくにんできてよかったです。さいごに、くろださんがぼうさいのかつどうでたいせつにしていることをおしえてください。'
+        },
+        {
+          id: 's2_t9', role: 'adult',
+          html: '「<ruby>二<rt>ふた</rt></ruby>つあります。<ruby>一<rt>ひと</rt></ruby>つ<ruby>目<rt>め</rt></ruby>は、<ruby>日<rt>ひ</rt></ruby>ごろから<ruby>地域<rt>ちいき</rt></ruby>の<ruby>人<rt>ひと</rt></ruby>どうしで<ruby>声<rt>こえ</rt></ruby>をかけ<ruby>合<rt>あ</rt></ruby>っておくことです。もう<ruby>一<rt>ひと</rt></ruby>つは、あわてずにすむよう、<ruby>家族<rt>かぞく</rt></ruby>で<ruby>集合場所<rt>しゅうごうばしょ</rt></ruby>や<ruby>連絡方法<rt>れんらくほうほう</rt></ruby>を<ruby>話<rt>はな</rt></ruby>し<ruby>合<rt>あ</rt></ruby>っておくことです。みなさんもぜひ、おうちの<ruby>人<rt>ひと</rt></ruby>と<ruby>相談<rt>そうだん</rt></ruby>してみてください。」',
+          tts: 'ふたつあります。ひとつめは、ひごろからちいきのひとどうしでこえをかけあっておくことです。もうひとつは、あわてずにすむよう、かぞくでしゅうごうばしょやれんらくほうほうをはなしあっておくことです。みなさんもぜひ、おうちのひととそうだんしてみてください。'
+        }
+      ],
+      questions: [
+        {
+          id: 'q1',
+          kind: 'mcq',
+          shortLabel: '問1 内容',
+          prompt: '<ruby>黒田<rt>くろだ</rt></ruby>さんが、<ruby>家<rt>いえ</rt></ruby>でできる<ruby>防災<rt>ぼうさい</rt></ruby>の<ruby>工夫<rt>くふう</rt></ruby>として<ruby>話<rt>はな</rt></ruby>していたのは、どのようなことですか。最も適切なものを1つえらびましょう。',
+          choices: [
+            { id: 'c1', text: '家具が倒れないようにするため、重い物はなるべく高い場所にまとめてのせておく。' },
+            { id: 'c2', text: 'かいちゅう電灯はなくさないように、家族みんなの分を一つのかばんにまとめてしまっておく。' },
+            { id: 'c3', text: '非常用の水や食べ物は、ふだん食べている物を少し多めに買い、食べた分だけ買い足しておく。' },
+            { id: 'c4', text: '非常用の食べ物は特別な物ばかりを買い、ふだんは絶対に開けずにしまいこんでおく。' }
+          ],
+          correctId: 'c3',
+          evidenceTurnIds: ['s2_t3', 's2_t7'],
+          hint: '「高い場所に重い物」「一か所にまとめる」「特別な物ばかり」は、黒田さんの話とぎゃくになっていないか確かめてみよう。',
+          exp: '黒田さんは「<strong>ふだん食べている物を少し多めに買って、食べた分だけ買い足しておく</strong>」ことをすすめていました。家具・かいちゅう電灯・非常食の他の選択肢は、すべて話の内容が逆転しています。'
+        },
+        {
+          id: 'q2',
+          kind: 'mcq',
+          shortLabel: '問2 話し方',
+          prompt: 'インタビューの中で、<ruby>相沢<rt>あいざわ</rt></ruby>さんがしていた<ruby>話<rt>はな</rt></ruby>し<ruby>方<rt>かた</rt></ruby>の<ruby>工夫<rt>くふう</rt></ruby>として、最も適切なものを1つえらびましょう。',
+          choices: [
+            { id: 'c1', text: '質問する前に、あとで聞く予定の順番を番号をつけて相手に伝えていた。' },
+            { id: 'c2', text: '相手から聞いた話を短くまとめて言い直し、自分の理解が合っているか確認していた。' },
+            { id: 'c3', text: '相手の話したことに何度も理由を聞き返し、答えをせかしていた。' },
+            { id: 'c4', text: '自分が体験したこわい話をくわしく伝え、どちらの考えが正しいか決めていた。' }
+          ],
+          correctId: 'c2',
+          evidenceTurnIds: ['s2_t4', 's2_t8'],
+          hint: 'セット1と同じと決めつけないでね！相沢さんが「つまり〜ということですね。」と話していた場面を思い出そう。',
+          exp: '相沢さんは「<strong>つまり、ふだん食べている物を少し多めに用意しておき、使った分だけ新しく買い足せばよい、ということですね</strong>」と、<strong>話を短くまとめて自分の理解が合っているか確認していました</strong>。'
+        },
+        {
+          id: 'q3',
+          kind: 'report',
+          shortLabel: '問3 報告文',
+          prompt: 'インタビューのあとで、<ruby>相沢<rt>あいざわ</rt></ruby>さんは<ruby>分<rt>わ</rt></ruby>かったことを<ruby>報告文<rt>ほうこくぶん</rt></ruby>にまとめました。［ ★ ］に<ruby>入<rt>はい</rt></ruby>る<ruby>言葉<rt>ことば</rt></ruby>を<ruby>書<rt>か</rt></ruby>きましょう。',
+          reportBefore: '黒田さんのお話から、家の中でできるそなえの工夫がたくさんあると分かりました。また、防災の活動では、日ごろから地域の人どうしで声をかけ合っておくことと、',
+          reportAfter: 'の二つを大切にされていると知りました。わたしも家でおうちの人と相談してみたいと思いました。',
+          placeholder: 'さいごを「〜こと」で終わるように書いてみよう',
+          modelAnswer: 'あわてずにすむよう、家族で集合場所や連絡方法を話し合っておくこと',
+          evidenceTurnIds: ['s2_t9'],
+          hint: '黒田さんが「二つあります。」と話したあとの「もう一つは〜」に注目！「だれと・何を・どうする」の3つが入るように「〜こと」でまとめよう。',
+          exp: '「もう一つは、あわてずにすむよう、家族で集合場所や連絡方法を話し合っておくことです。」を報告文の文末に合わせて「<strong>〜こと</strong>」で整えます。',
+          checks: [
+            { label: '「家族（おうちの人）」が入っている', pattern: /家族|かぞく|おうちの|家の/ },
+            { label: '「集合場所（あつまる場所）」が入っている', pattern: /集合|しゅうごう|集まる|あつまる|場所|ばしょ/ },
+            { label: '「連絡方法（れんらく）」が入っている', pattern: /連絡|れんらく/ },
+            { label: '文のさいごが「こと」で終わっている', pattern: /こと[。.]?$/ }
+          ]
+        }
+      ]
+    }
+  ];
+
+  const getSetById = (id) => SETS.find(s => s.id === id);
+
+  /* =====================================================================
+     3. Web Audio SFX (Offline synthesis, independent from TTS)
+  ===================================================================== */
+  let audioCtx = null;
+  function unlockAudio() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch {}
+  }
+
+  function playTone(freq, startOffset, duration, type = 'sine', gainVal = 0.08) {
+    if (!store.prefs.sfx) return;
+    try {
+      unlockAudio();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime + startOffset;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    } catch {}
+  }
+
+  const sfx = {
+    chime: () => { playTone(523.25, 0, 0.22, 'triangle', 0.08); playTone(659.25, 0.16, 0.28, 'triangle', 0.08); },
+    round: () => { playTone(587.33, 0, 0.18, 'sine', 0.07); playTone(880, 0.16, 0.26, 'sine', 0.07); },
+    ok:    () => { playTone(587.33, 0, 0.12, 'triangle', 0.09); playTone(783.99, 0.11, 0.14, 'triangle', 0.09); playTone(1046.5, 0.22, 0.28, 'triangle', 0.09); },
+    partial: () => { playTone(523.25, 0, 0.16, 'sine', 0.08); playTone(659.25, 0.14, 0.22, 'sine', 0.08); },
+    ng:    () => { playTone(329.63, 0, 0.18, 'sine', 0.08); playTone(261.63, 0.16, 0.25, 'sine', 0.08); }
+  };
+
+  /* =====================================================================
+     4. Web Speech API Manager (Hardened per Chromebook Standards)
+  ===================================================================== */
+  const hasTTS = typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+  let selectedVoice = null;
+  let warmedUp = false;
+  let speakToken = 0;
+  let pauseTimer = null;
+
+  const VOICE_PREFS = ['Nanami', 'Kyoko', 'Haruka', 'Ayumi', 'O-Ren', 'Hattori', 'Ichiro', 'Google 日本語'];
+
+  function pickJapaneseVoice() {
+    if (!hasTTS) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    const jaVoices = voices.filter(v => /^ja\b/i.test(v.lang || ''));
+    if (jaVoices.length === 0) return null;
+
+    const scoreVoice = (v) => {
+      let s = 0;
+      if (v.localService === true) s += 100;
+      if (/^ja-JP$/i.test(v.lang)) s += 20;
+      const nameIdx = VOICE_PREFS.findIndex(k => (v.name || '').includes(k));
+      if (nameIdx !== -1) s += (50 - nameIdx);
+      return s;
+    };
+    jaVoices.sort((a, b) => scoreVoice(b) - scoreVoice(a));
+    selectedVoice = jaVoices[0];
+    updateVoiceInfoUI();
+    return selectedVoice;
+  }
+
+  function updateVoiceInfoUI() {
+    const elInfo = document.getElementById('voiceInfoText');
+    const elWarn = document.getElementById('ttsWarnBox');
+    if (!elInfo || !elWarn) return;
+    if (!hasTTS) {
+      elInfo.textContent = 'このブラウザは音声読み上げに非対応です。';
+      elWarn.classList.remove('hidden');
+      elWarn.textContent = '音声が再生できない端末です。「放送の文をひらく（支援用）」を使って問題に取り組めます。';
+      return;
+    }
+    if (selectedVoice) {
+      const localTag = selectedVoice.localService ? '端末内音声' : 'ネットワーク音声';
+      elInfo.textContent = `使用音声：${selectedVoice.name}（${localTag}）`;
+      elWarn.classList.add('hidden');
+    } else {
+      elInfo.textContent = '日本語音声を確認中（再生すると起動します）';
+      const all = window.speechSynthesis.getVoices() || [];
+      if (all.length > 0) {
+        elWarn.classList.remove('hidden');
+        elWarn.textContent = '日本語の音声が見つかりませんでした。音が出ない場合は「放送の文をひらく（支援用）」を使って取り組めます。';
+      }
+    }
+  }
+
+  function warmUpSpeech(triggerEvent) {
+    if (!hasTTS || warmedUp) return;
+    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) return;
+    if (triggerEvent && triggerEvent.target && triggerEvent.target.closest && triggerEvent.target.closest('[data-speech-control]')) {
+      return;
+    }
+    try {
+      const u = new SpeechSynthesisUtterance(' ');
+      u.lang = 'ja-JP';
+      u.volume = 0;
+      u.rate = 1;
+      if (selectedVoice) u.voice = selectedVoice;
+      window.speechSynthesis.speak(u);
+      warmedUp = true;
+    } catch {}
+  }
+
+  function sanitizeForTts(raw) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = String(raw || '');
+    tmp.querySelectorAll('rt, rp').forEach(n => n.remove());
+    return (tmp.textContent || '')
+      .replace(/[「」『』【】★※]/g, '')
+      .replace(/[\u{1F300}-\u{1FAFF}]/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  if (hasTTS) {
+    pickJapaneseVoice();
+    window.speechSynthesis.addEventListener('voiceschanged', () => {
+      pickJapaneseVoice();
+      warmUpSpeech(null);
+    });
+    // One-time gesture warmup (skip if user directly presses a speech control)
+    const onFirstGesture = (e) => {
+      unlockAudio();
+      warmUpSpeech(e);
+      window.removeEventListener('pointerdown', onFirstGesture, true);
+      window.removeEventListener('keydown', onFirstGesture, true);
+    };
+    window.addEventListener('pointerdown', onFirstGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', onFirstGesture, { capture: true, passive: true });
+  }
+
+  /* =====================================================================
+     5. App State & Playback Sequence
+  ===================================================================== */
+  let currentSet = null;
+  let currentQIdx = 0;
+  let answers = {}; // { q1: { chosen, status, text, checks, userSelf }, ... }
+  let activeMemoTab = 'free';
+
+  // Playback state machine: 'idle' | 'playing' | 'paused' | 'done'
+  let playState = 'idle';
+  let sequence = []; // [{ round, turnIdx, role, tts, isCue }]
+  let seqPos = 0;
+
+  function splitIntoTtsChunks(text) {
+    const clean = String(text || '').trim();
+    if (!clean) return [];
+    const parts = clean.match(/[^。！？]+[。！？]?/g) || [clean];
+    return parts.map(p => p.trim()).filter(Boolean);
+  }
+
+  function buildSequence(mode) {
+    const seq = [];
+    const pushTurnRange = (roundLabel, roundNum, startIdx, endIdx) => {
+      const stop = typeof endIdx === 'number' ? endIdx : currentSet.turns.length;
+      for (let idx = startIdx; idx < stop; idx++) {
+        const t = currentSet.turns[idx];
+        const baseTts = t.tts || sanitizeForTts(t.html);
+        const chunks = splitIntoTtsChunks(baseTts);
+        chunks.forEach((chunk, cIdx) => {
+          seq.push({
+            round: roundNum,
+            roundLabel,
+            turnIdx: idx,
+            role: t.role,
+            isCue: false,
+            isTurnEnd: cIdx === chunks.length - 1,
+            tts: chunk
+          });
+        });
+      }
+    };
+    const pushCue = (roundNum, roundLabel, ttsText) => {
+      seq.push({ round: roundNum, roundLabel, turnIdx: -1, role: 'narrator', isCue: true, isTurnEnd: true, tts: ttsText });
+    };
+
+    if (mode === 'only1') {
+      pushCue(1, '1回目', 'いっかいめです。');
+      pushTurnRange('1回目', 1, 0);
+    } else if (mode === 'only2') {
+      pushCue(2, '2回目', 'にかいめです。');
+      pushTurnRange('2回目', 2, 2);
+    } else if (mode === 'single') {
+      pushCue(1, '1回放送', 'はじまります。');
+      pushTurnRange('1回放送', 1, 0);
+    } else {
+      pushTurnRange('案内', 1, 0, 2);
+      pushCue(1, '1回目', 'いっかいめです。');
+      pushTurnRange('1回目', 1, 2);
+      pushCue(2, '2回目', 'にかいめです。');
+      pushTurnRange('2回目', 2, 2);
+    }
+    pushCue(0, '放送おわり', 'これで、ほうそうをおわります。もんだいにこたえましょう。');
+    return seq;
+  }
+
+  function clearSpeechQueue() {
+    speakToken += 1;
+    if (pauseTimer) {
+      clearTimeout(pauseTimer);
+      pauseTimer = null;
+    }
+    if (hasTTS) {
+      try { window.speechSynthesis.cancel(); } catch {}
+    }
+  }
+
+  function stopSpeech() {
+    clearSpeechQueue();
+    playState = 'idle';
+    seqPos = 0;
+    clearSpeakingHighlights();
+    updatePlayerUI();
+  }
+
+  function pauseSpeech() {
+    clearSpeechQueue();
+    if (playState === 'playing') {
+      playState = 'paused';
+      updatePlayerUI();
+    }
+  }
+
+  function startOrResumeSequence(forceMode = null, restart = false) {
+    if (!hasTTS) {
+      const details = document.getElementById('transcriptDetails');
+      details.open = true;
+      updateTranscriptLabel();
+      updateVoiceInfoUI();
+      return;
+    }
+    pickJapaneseVoice();
+    if (forceMode || restart || sequence.length === 0 || playState === 'done' || playState === 'idle') {
+      const modeToUse = forceMode || store.prefs.playMode;
+      sequence = buildSequence(modeToUse);
+      seqPos = 0;
+      sfx.chime();
+    }
+    playState = 'playing';
+    updatePlayerUI();
+
+    const needsWait = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+    clearSpeechQueue();
+    const myToken = speakToken;
+    const delay = needsWait ? 40 : (restart || seqPos === 0 ? 320 : 20);
+    pauseTimer = setTimeout(() => {
+      if (myToken !== speakToken || playState !== 'playing') return;
+      playStep(myToken);
+    }, delay);
+  }
+
+  function playStep(token) {
+    if (token !== speakToken || playState !== 'playing') return;
+    if (seqPos >= sequence.length) {
+      playState = 'done';
+      clearSpeakingHighlights();
+      updatePlayerUI();
+      return;
+    }
+
+    const item = sequence[seqPos];
+    updatePlayerUI(item);
+    highlightSpeakingTurn(item.turnIdx);
+
+    if (item.isCue && item.round === 2) {
+      sfx.round();
+    }
+
+    const utt = new SpeechSynthesisUtterance(item.tts);
+    utt.lang = 'ja-JP';
+    if (selectedVoice) utt.voice = selectedVoice;
+
+    const baseRate = Number(store.prefs.rate) || 0.95;
+    if (item.role === 'student') {
+      utt.pitch = 1.16;
+      utt.rate = Math.min(1.35, baseRate + 0.04);
+    } else if (item.role === 'adult') {
+      utt.pitch = 0.88;
+      utt.rate = Math.max(0.75, baseRate - 0.02);
+    } else {
+      utt.pitch = 1.0;
+      utt.rate = baseRate;
+    }
+
+    utt.onend = () => {
+      if (token !== speakToken || playState !== 'playing') return;
+      const gap = item.isCue ? (item.round === 2 ? 780 : 480) : (item.isTurnEnd ? 540 : 220);
+      seqPos += 1;
+      pauseTimer = setTimeout(() => playStep(token), gap);
+    };
+    utt.onerror = (ev) => {
+      if (token !== speakToken || playState !== 'playing') return;
+      // Ignore canceled errors triggered intentionally
+      if (ev && (ev.error === 'canceled' || ev.error === 'interrupted')) return;
+      seqPos += 1;
+      pauseTimer = setTimeout(() => playStep(token), 150);
+    };
+
+    try {
+      window.speechSynthesis.speak(utt);
+    } catch {
+      playState = 'idle';
+      updatePlayerUI();
+    }
+  }
+
+  function highlightSpeakingTurn(turnIdx) {
+    document.querySelectorAll('.turn-row').forEach(row => {
+      row.classList.toggle('is-speaking', Number(row.dataset.tidx) === turnIdx);
+    });
+  }
+  function clearSpeakingHighlights() {
+    document.querySelectorAll('.turn-row').forEach(row => row.classList.remove('is-speaking'));
+  }
+
+  function updatePlayerUI(activeItem = null) {
+    const pill = document.getElementById('audioStatusPill');
+    const statusTxt = document.getElementById('audioStatusText');
+    const btnMain = document.getElementById('btnPlayToggle');
+    const btnStop = document.getElementById('btnPlayStop');
+    const spk = document.getElementById('currentSpeakerBadge');
+    const rnd = document.getElementById('currentRoundLabel');
+    const cnt = document.getElementById('turnCounterLabel');
+    const fill = document.getElementById('audioProgressFill');
+
+    pill.className = 'status-pill';
+    btnMain.className = 'btn-play-main';
+
+    if (playState === 'playing') {
+      pill.classList.add('playing');
+      statusTxt.textContent = '放送中';
+      btnMain.textContent = '⏸ 一時停止';
+      btnMain.classList.add('is-playing');
+      btnStop.disabled = false;
+    } else if (playState === 'paused') {
+      pill.classList.add('paused');
+      statusTxt.textContent = '一時停止中';
+      btnMain.textContent = '▶ つづきから';
+      btnStop.disabled = false;
+    } else if (playState === 'done') {
+      pill.classList.add('done');
+      statusTxt.textContent = '放送おわり';
+      btnMain.textContent = '▶ もう1回きく';
+      btnStop.disabled = true;
+    } else {
+      statusTxt.textContent = '準備完了';
+      btnMain.textContent = '▶ 放送をきく';
+      btnStop.disabled = true;
+    }
+
+    const total = sequence.length || 0;
+    const item = activeItem || (total > 0 && seqPos < total ? sequence[seqPos] : null);
+    if (item && currentSet) {
+      spk.className = `speaker-chip ${item.role === 'student' ? 'student' : (item.role === 'adult' ? 'adult' : '')}`;
+      spk.textContent = item.isCue ? '案内' : currentSet.speakerNames[item.role];
+      rnd.textContent = item.roundLabel;
+      cnt.textContent = `${Math.min(seqPos + 1, total)} / ${total}`;
+      fill.style.width = `${Math.round((Math.min(seqPos + (playState === 'done' ? 1 : 0), total) / Math.max(1, total)) * 100)}%`;
+    } else {
+      spk.className = 'speaker-chip';
+      spk.textContent = playState === 'done' ? '完了' : '待機中';
+      rnd.textContent = playState === 'done' ? '問題に答えよう' : '「放送をきく」をおすと始まります';
+      cnt.textContent = playState === 'done' && total ? `${total} / ${total}` : '0 / 0';
+      fill.style.width = playState === 'done' ? '100%' : '0%';
+    }
+  }
+
+  /* =====================================================================
+     6. Views & UI Rendering
+  ===================================================================== */
+  const elSelect = document.getElementById('viewSelect');
+  const elWork = document.getElementById('viewWork');
+  const elResult = document.getElementById('viewResult');
+
+  function showView(view) {
+    elSelect.classList.toggle('hidden', view !== 'select');
+    elWork.classList.toggle('hidden', view !== 'work');
+    elResult.classList.toggle('hidden', view !== 'result');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function renderSelect() {
+    const grid = document.getElementById('setGrid');
+    grid.innerHTML = '';
+    SETS.forEach(s => {
+      const rec = store.sets[s.id];
+      const statusText = rec.bestScore !== null
+        ? `さいこう ${rec.bestScore} / ${s.questions.length}（${rec.attempts}回ちょうせん）`
+        : 'まだちょうせんしていません';
+      const card = document.createElement('div');
+      card.className = 'card set-card';
+      card.innerHTML = `
+        <div>
+          <div class="set-tag-row">
+            <span class="set-num">${esc(s.badge)}</span>
+            <span class="set-status ${rec.bestScore !== null ? 'done' : ''}">${esc(statusText)}</span>
+          </div>
+          <h2 class="set-title">${esc(s.title)}</h2>
+          <p class="set-meta">${esc(s.interviewLabel)}<br>${esc(s.durationHint)}</p>
+          <div class="set-focus"><strong>ねらい：</strong>${esc(s.focusNote)}</div>
+        </div>
+        <button class="btn-start" type="button" data-open-set="${esc(s.id)}">このセットをはじめる</button>
+      `;
+      grid.appendChild(card);
+    });
+    grid.querySelectorAll('[data-open-set]').forEach(btn => {
+      btn.addEventListener('click', () => openSet(btn.getAttribute('data-open-set')));
+    });
+  }
+
+  function openSet(setId) {
+    stopSpeech();
+    currentSet = getSetById(setId);
+    currentQIdx = 0;
+    answers = {};
+    sequence = [];
+    seqPos = 0;
+    playState = 'idle';
+
+    document.getElementById('workSetTitle').textContent = `${currentSet.badge}：${currentSet.title}`;
+    const details = document.getElementById('transcriptDetails');
+    details.open = false;
+    updateTranscriptLabel();
+    renderTranscript();
+    loadMemoIntoUI();
+    renderPlayerPrefs();
+    updateVoiceInfoUI();
+    updatePlayerUI();
+
+    setMobilePane('left');
+    showView('work');
+    renderQuestionPanel();
+  }
+
+  function renderTranscript(highlightIds = []) {
+    const body = document.getElementById('transcriptBody');
+    const hlSet = new Set(highlightIds);
+    body.innerHTML = '';
+    currentSet.turns.forEach((t, idx) => {
+      const row = document.createElement('div');
+      const isHl = hlSet.has(t.id);
+      row.className = `turn-row ${t.role} ${isHl ? 'hl-evidence' : ''}`;
+      row.dataset.tidx = String(idx);
+      row.dataset.turnid = t.id;
+      row.innerHTML = `
+        <div class="turn-speaker">
+          <span>${esc(currentSet.speakerNames[t.role])}</span>
+          ${isHl ? '<span class="ev-badge">ここが根拠！</span>' : ''}
+        </div>
+        <div>${t.html}</div>
+      `;
+      body.appendChild(row);
+    });
+    if (highlightIds.length > 0) {
+      const details = document.getElementById('transcriptDetails');
+      details.open = true;
+      updateTranscriptLabel();
+      const firstHl = body.querySelector('.hl-evidence');
+      if (firstHl) {
+        setTimeout(() => {
+          firstHl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 120);
+      }
+    }
+  }
+
+  function updateTranscriptLabel() {
+    const details = document.getElementById('transcriptDetails');
+    document.getElementById('transcriptToggleLabel').textContent = details.open ? 'とじる' : 'タップして表示';
+  }
+
+  /* Memo Load / Save */
+  function loadMemoIntoUI() {
+    const rec = store.sets[currentSet.id];
+    document.getElementById('memoFreeInput').value = rec.memoFree || '';
+    document.getElementById('memoKufu').value = (rec.memoStruct && rec.memoStruct.kufu) || '';
+    document.getElementById('memoHanashi').value = (rec.memoStruct && rec.memoStruct.hanashi) || '';
+    document.getElementById('memoTaisetsu').value = (rec.memoStruct && rec.memoStruct.taisetsu) || '';
+    document.getElementById('memoSavedBadge').textContent = '保存済み';
+  }
+
+  function persistMemo() {
+    if (!currentSet) return;
+    const rec = store.sets[currentSet.id];
+    rec.memoFree = document.getElementById('memoFreeInput').value;
+    rec.memoStruct = {
+      kufu: document.getElementById('memoKufu').value,
+      hanashi: document.getElementById('memoHanashi').value,
+      taisetsu: document.getElementById('memoTaisetsu').value
+    };
+    const ok = saveStore();
+    document.getElementById('memoSavedBadge').textContent = ok ? '自動保存しました' : '一時保存中';
+  }
+
+  /* Mobile Pane Switch */
+  function setMobilePane(side) {
+    const pLeft = document.getElementById('paneLeft');
+    const pRight = document.getElementById('paneRight');
+    const tLeft = document.getElementById('mTabLeft');
+    const tRight = document.getElementById('mTabRight');
+    pLeft.classList.toggle('m-hidden', side !== 'left');
+    pRight.classList.toggle('m-hidden', side !== 'right');
+    tLeft.classList.toggle('active', side === 'left');
+    tRight.classList.toggle('active', side === 'right');
+  }
+
+  /* Question Panel */
+  function renderQStepTabs() {
+    const wrap = document.getElementById('qStepTabs');
+    wrap.innerHTML = '';
+    currentSet.questions.forEach((q, idx) => {
+      const a = answers[q.id];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      let stCls = '';
+      let stLabel = '未回答';
+      if (a && a.status) {
+        stCls = a.status; // ok | partial | ng
+        stLabel = a.status === 'ok' ? '○ せいかい' : (a.status === 'partial' ? '△ おしい' : '× 要確認');
+      }
+      btn.className = `q-step-btn ${idx === currentQIdx ? 'active' : ''} ${stCls}`;
+      btn.innerHTML = `<span>${esc(q.shortLabel)}</span><span class="q-step-sub">${stLabel}</span>`;
+      btn.addEventListener('click', () => {
+        currentQIdx = idx;
+        renderQuestionPanel();
+      });
+      wrap.appendChild(btn);
+    });
+  }
+
+  function renderQuestionPanel() {
+    renderQStepTabs();
+    const q = currentSet.questions[currentQIdx];
+    const ans = answers[q.id] || {};
+    const body = document.getElementById('quizBody');
+    const btnHint = document.getElementById('btnHint');
+    const btnSubmit = document.getElementById('btnSubmit');
+    const btnNext = document.getElementById('btnNextQ');
+    const elHint = document.getElementById('hintContainer');
+    const elFb = document.getElementById('feedbackContainer');
+
+    elHint.className = 'hidden';
+    elHint.innerHTML = '';
+    elFb.className = 'hidden';
+    elFb.innerHTML = '';
+
+    // Highlight evidence only if already graded
+    if (ans.status) {
+      renderTranscript(q.evidenceTurnIds);
+    } else {
+      renderTranscript([]);
+    }
+
+    if (q.kind === 'mcq') {
+      body.innerHTML = `
+        <p class="q-prompt"><span class="q-num-badge">問${currentQIdx + 1}</span>${q.prompt}</p>
+        <div class="choice-list" id="choiceList"></div>
+      `;
+      const list = document.getElementById('choiceList');
+      q.choices.forEach((ch, idx) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'choice-btn';
+        if (ans.chosen === ch.id && !ans.status) b.classList.add('selected');
+        if (ans.status) {
+          b.disabled = true;
+          if (ch.id === q.correctId) b.classList.add('correct');
+          else if (ch.id === ans.chosen && ans.chosen !== q.correctId) b.classList.add('wrong');
+        }
+        b.innerHTML = `<span class="choice-num">${idx + 1}</span><span>${esc(ch.text)}</span>`;
+        b.addEventListener('click', () => {
+          if (ans.status) return;
+          answers[q.id] = { chosen: ch.id };
+          list.querySelectorAll('.choice-btn').forEach(x => x.classList.remove('selected'));
+          b.classList.add('selected');
+        });
+        list.appendChild(b);
+      });
+
+      if (ans.status) {
+        btnHint.classList.add('hidden');
+        btnSubmit.classList.add('hidden');
+        showNextOrResultBtn();
+        renderFeedbackMCQ(q, ans.status === 'ok');
+      } else {
+        btnHint.classList.remove('hidden');
+        btnSubmit.classList.remove('hidden');
+        btnSubmit.textContent = 'こたえ合わせ';
+        btnNext.classList.add('hidden');
+      }
+      return;
+    }
+
+    if (q.kind === 'report') {
+      const savedText = ans.text || '';
+      const charCount = savedText.replace(/\s/g, '').length;
+      body.innerHTML = `
+        <p class="q-prompt"><span class="q-num-badge">問${currentQIdx + 1}</span>${q.prompt}</p>
+        <div class="report-box">
+          ${esc(q.reportBefore)}<span class="report-blank-marker">★</span>${esc(q.reportAfter)}
+        </div>
+        <label for="reportInput" style="display:block; font-size:0.86rem; font-weight:700; color:var(--primary); margin-bottom:4px;">★ に入る言葉を入力しよう：</label>
+        <textarea class="report-input" id="reportInput" placeholder="${esc(q.placeholder)}" ${ans.status ? 'disabled' : ''}>${esc(savedText)}</textarea>
+        <div class="input-meta">
+          <span id="reportCharCount">いま ${charCount} もじ</span>
+          <span>さいごは「こと」で終わる形にしよう</span>
+        </div>
+        <div id="reportCheckArea"></div>
+      `;
+      const inp = document.getElementById('reportInput');
+      inp.addEventListener('input', () => {
+        const val = inp.value;
+        answers[q.id] = Object.assign({}, answers[q.id] || {}, { text: val });
+        document.getElementById('reportCharCount').textContent = `いま ${val.replace(/\s/g, '').length} もじ`;
+      });
+
+      if (ans.status) {
+        btnHint.classList.add('hidden');
+        btnSubmit.classList.add('hidden');
+        showNextOrResultBtn();
+        renderFeedbackReport(q, ans);
+      } else if (ans.checked) {
+        btnHint.classList.add('hidden');
+        btnSubmit.classList.add('hidden');
+        btnNext.classList.add('hidden');
+        renderReportSelfJudge(q, ans.text || '');
+      } else {
+        btnHint.classList.remove('hidden');
+        btnSubmit.classList.remove('hidden');
+        btnSubmit.textContent = 'チェック＆お手本を見る';
+        btnNext.classList.add('hidden');
+      }
+    }
+  }
+
+  function showNextOrResultBtn() {
+    const btnNext = document.getElementById('btnNextQ');
+    btnNext.classList.remove('hidden');
+    const allDone = currentSet.questions.every(qq => answers[qq.id] && answers[qq.id].status);
+    if (allDone) {
+      btnNext.textContent = 'けっかを見る ▶';
+    } else if (currentQIdx < currentSet.questions.length - 1) {
+      btnNext.textContent = 'つぎの問題へ ▶';
+    } else {
+      btnNext.textContent = '未回答の問題へ ▶';
+    }
+  }
+
+  function renderFeedbackMCQ(q, isOk) {
+    const elFb = document.getElementById('feedbackContainer');
+    elFb.className = `feedback-box ${isOk ? 'ok' : 'ng'}`;
+    elFb.innerHTML = `
+      <div class="fb-head">${isOk ? '○ せいかい！' : '× おしい！'}</div>
+      <div style="font-size:0.93rem;">${q.exp}</div>
+      <div style="margin-top:8px;">
+        <button class="btn-sub" type="button" id="btnJumpEv">← 左の「放送の文」で根拠を見る</button>
+      </div>
+    `;
+    document.getElementById('btnJumpEv').addEventListener('click', () => {
+      if (window.innerWidth < 900) setMobilePane('left');
+      renderTranscript(q.evidenceTurnIds);
+    });
+  }
+
+  function evaluateReportChecks(q, text) {
+    const cleaned = String(text || '').trim();
+    return q.checks.map(c => ({ label: c.label, ok: c.pattern.test(cleaned) }));
+  }
+
+  function renderReportSelfJudge(q, text) {
+    const checks = evaluateReportChecks(q, text);
+    const area = document.getElementById('reportCheckArea');
+    const itemsHtml = checks.map(c =>
+      `<div class="check-item ${c.ok ? 'ok' : 'ng'}">${c.ok ? '○' : '△'} ${esc(c.label)}</div>`
+    ).join('');
+    area.innerHTML = `
+      <div class="model-answer-box">
+        <div><strong>お手本のこたえ：</strong>${esc(q.modelAnswer)}</div>
+        <div style="font-size:0.86rem; color:var(--muted); margin-top:4px;">${q.exp}</div>
+      </div>
+      <div style="font-weight:700; font-size:0.86rem; color:var(--primary); margin-top:8px;">自動チェック（さんこう）：</div>
+      <div class="check-grid">${itemsHtml}</div>
+      <div style="font-weight:700; font-size:0.9rem; margin-top:10px;">お手本と見くらべて、じぶんで判定をえらぼう：</div>
+      <div class="action-row">
+        <button class="btn btn-ok" type="button" id="btnJudgeOk">○ ばっちり書けた！</button>
+        <button class="btn btn-warn" type="button" id="btnJudgePartial">△ おしい（あと少し）</button>
+        <button class="btn btn-ng" type="button" id="btnJudgeNg">× まちがえた</button>
+      </div>
+      <div style="margin-top:8px;">
+        <button class="btn-sub" type="button" id="btnRewriteReport">← 書きなおす</button>
+      </div>
+    `;
+    renderTranscript(q.evidenceTurnIds);
+
+    const commit = (status) => {
+      answers[q.id] = { text, checked: true, status, checks };
+      if (status === 'ok') sfx.ok();
+      else if (status === 'partial') sfx.partial();
+      else sfx.ng();
+      renderQuestionPanel();
+    };
+    document.getElementById('btnJudgeOk').addEventListener('click', () => commit('ok'));
+    document.getElementById('btnJudgePartial').addEventListener('click', () => commit('partial'));
+    document.getElementById('btnJudgeNg').addEventListener('click', () => commit('ng'));
+    document.getElementById('btnRewriteReport').addEventListener('click', () => {
+      answers[q.id] = { text };
+      renderQuestionPanel();
+    });
+  }
+
+  function renderFeedbackReport(q, ans) {
+    const elFb = document.getElementById('feedbackContainer');
+    const cls = ans.status;
+    const head = cls === 'ok' ? '○ よく書けました！' : (cls === 'partial' ? '△ おしい！いい線いってるよ' : '× つぎはここをおさえよう');
+    elFb.className = `feedback-box ${cls}`;
+    elFb.innerHTML = `
+      <div class="fb-head">${head}</div>
+      <div style="font-size:0.93rem;"><strong>お手本：</strong>${esc(q.modelAnswer)}</div>
+      <div style="font-size:0.9rem; margin-top:4px;">${q.exp}</div>
+      <div style="margin-top:8px;">
+        <button class="btn-sub" type="button" id="btnJumpEvR">← 左の「放送の文」で根拠を見る</button>
+      </div>
+    `;
+    document.getElementById('btnJumpEvR').addEventListener('click', () => {
+      if (window.innerWidth < 900) setMobilePane('left');
+      renderTranscript(q.evidenceTurnIds);
+    });
+  }
+
+  function handleHint() {
+    const q = currentSet.questions[currentQIdx];
+    const elHint = document.getElementById('hintContainer');
+    elHint.className = 'hint-box';
+    elHint.innerHTML = `<strong>ヒント：</strong>${esc(q.hint)}`;
+  }
+
+  function handleSubmit() {
+    const q = currentSet.questions[currentQIdx];
+    const ans = answers[q.id] || {};
+
+    if (q.kind === 'mcq') {
+      if (!ans.chosen) {
+        const elHint = document.getElementById('hintContainer');
+        elHint.className = 'hint-box';
+        elHint.innerHTML = '<strong>こたえを1つえらんでね！</strong>選択肢をタップしてから「こたえ合わせ」をおそう。';
+        return;
+      }
+      const isOk = ans.chosen === q.correctId;
+      answers[q.id] = { chosen: ans.chosen, status: isOk ? 'ok' : 'ng' };
+      if (isOk) sfx.ok(); else sfx.ng();
+      renderQuestionPanel();
+      return;
+    }
+
+    if (q.kind === 'report') {
+      const inp = document.getElementById('reportInput');
+      const val = (inp ? inp.value : '').trim();
+      if (!val) {
+        const elHint = document.getElementById('hintContainer');
+        elHint.className = 'hint-box';
+        elHint.innerHTML = '<strong>まずは短くてもいいから書いてみよう！</strong>ヒントを見ながら「大切なこと」の2つ目を入れよう。';
+        if (inp && window.innerWidth >= 900) inp.focus();
+        return;
+      }
+      answers[q.id] = { text: val, checked: true };
+      renderQuestionPanel();
+    }
+  }
+
+  function handleNextQ() {
+    const allDone = currentSet.questions.every(qq => answers[qq.id] && answers[qq.id].status);
+    if (allDone) {
+      stopSpeech();
+      renderResult();
+      showView('result');
+      return;
+    }
+    const nextUnanswered = currentSet.questions.findIndex((qq, idx) => idx > currentQIdx && !(answers[qq.id] && answers[qq.id].status));
+    if (nextUnanswered !== -1) {
+      currentQIdx = nextUnanswered;
+    } else {
+      const firstUnanswered = currentSet.questions.findIndex(qq => !(answers[qq.id] && answers[qq.id].status));
+      if (firstUnanswered !== -1) currentQIdx = firstUnanswered;
+    }
+    renderQuestionPanel();
+  }
+
+  /* =====================================================================
+     7. Result View
+  ===================================================================== */
+  function renderResult() {
+    const total = currentSet.questions.length;
+    const okCount = currentSet.questions.filter(q => answers[q.id] && answers[q.id].status === 'ok').length;
+    const partialCount = currentSet.questions.filter(q => answers[q.id] && answers[q.id].status === 'partial').length;
+    const pct = Math.round((okCount / total) * 100);
+
+    recordIntegratedScore(currentSet.id, okCount, total);
+
+    const circ = 314.16;
+    const arc = document.getElementById('scoreRingArc');
+    arc.setAttribute('stroke-dashoffset', String(circ * (1 - pct / 100)));
+    arc.setAttribute('stroke', okCount === total ? '#157347' : (okCount >= 2 ? '#c96f00' : '#b42318'));
+    document.getElementById('scoreRingText').textContent = `${okCount}/${total}`;
+    document.getElementById('scoreRingSub').textContent = partialCount > 0 ? `△ ${partialCount}` : `${pct}%`;
+
+    const msg = document.getElementById('resultMsg');
+    const sub = document.getElementById('resultSubMsg');
+    if (okCount === total) {
+      msg.textContent = 'パーフェクト！かんぺきに聞き取れたね！';
+      sub.textContent = '話の内容も、話し方の工夫も、報告文もバッチリです。';
+    } else if (okCount >= 2 || (okCount + partialCount) === total) {
+      msg.textContent = 'よくがんばりました！メモの力がのびているよ。';
+      sub.textContent = 'おしかった問題の「放送の文」を見直すと、さらに強くなれるよ。';
+    } else {
+      msg.textContent = 'おつかれさま！次はメモの3つのわくを使ってみよう。';
+      sub.textContent = '「ゆっくり」の速さで2回聞きながら、①②③に分けてメモすると解きやすいよ。';
+    }
+
+    const list = document.getElementById('reviewList');
+    list.innerHTML = '';
+    currentSet.questions.forEach((q, idx) => {
+      const a = answers[q.id] || {};
+      const mark = a.status === 'ok' ? '○ せいかい' : (a.status === 'partial' ? '△ おしい' : '× 要確認');
+      let detail = '';
+      if (q.kind === 'mcq') {
+        const chosenText = (q.choices.find(c => c.id === a.chosen) || {}).text || '';
+        const okText = (q.choices.find(c => c.id === q.correctId) || {}).text || '';
+        detail = `<div>あなた：${esc(chosenText)}</div><div>せいかい：<strong>${esc(okText)}</strong></div>`;
+      } else {
+        detail = `<div>あなた：${esc(a.text || '')}</div><div>お手本：<strong>${esc(q.modelAnswer)}</strong></div>`;
+      }
+      const div = document.createElement('div');
+      div.className = `review-item ${a.status === 'ok' ? '' : (a.status === 'partial' ? 'partial' : 'ng')}`;
+      div.innerHTML = `<div><strong>問${idx + 1}（${esc(q.shortLabel)}）　${mark}</strong></div>${detail}`;
+      list.appendChild(div);
+    });
+
+    const rec = store.sets[currentSet.id];
+    const memoParts = [];
+    if (rec.memoFree && rec.memoFree.trim()) memoParts.push(`【自由メモ】\n${rec.memoFree.trim()}`);
+    if (rec.memoStruct) {
+      const ms = rec.memoStruct;
+      if (ms.kufu || ms.hanashi || ms.taisetsu) {
+        memoParts.push(`【せいりメモ】\n①工夫：${ms.kufu || '（未記入）'}\n②話し方：${ms.hanashi || '（未記入）'}\n③大切なこと：${ms.taisetsu || '（未記入）'}`);
+      }
+    }
+    document.getElementById('resultMemoView').textContent = memoParts.length > 0 ? memoParts.join('\n\n') : '（メモは記入されていませんでした）';
+  }
+
+  /* =====================================================================
+     8. Prefs & Event Bindings
+  ===================================================================== */
+  function applyRubyPref() {
+    document.body.classList.toggle('hide-ruby', !store.prefs.ruby);
+    const btn = document.getElementById('btnRubyToggle');
+    btn.textContent = store.prefs.ruby ? 'ふりがな ON' : 'ふりがな OFF';
+    btn.classList.toggle('active', store.prefs.ruby);
+    btn.setAttribute('aria-pressed', String(store.prefs.ruby));
+  }
+  function applySfxPref() {
+    const btn = document.getElementById('btnSfxToggle');
+    btn.textContent = store.prefs.sfx ? '効果音 ON' : '効果音 OFF';
+    btn.classList.toggle('active', store.prefs.sfx);
+    btn.setAttribute('aria-pressed', String(store.prefs.sfx));
+  }
+  function renderPlayerPrefs() {
+    document.querySelectorAll('[data-playmode]').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-playmode') === store.prefs.playMode);
+    });
+    document.querySelectorAll('[data-rate]').forEach(b => {
+      b.classList.toggle('active', Math.abs(Number(b.getAttribute('data-rate')) - Number(store.prefs.rate)) < 0.01);
+    });
+  }
+
+  // Header
+  document.getElementById('btnHomeBrand').addEventListener('click', onNavigateHome);
+  document.getElementById('btnHomeNav').addEventListener('click', onNavigateHome);
+  document.getElementById('btnBackToSelect').addEventListener('click', onNavigateHome);
+
+  document.getElementById('btnRubyToggle').addEventListener('click', () => {
+    store.prefs.ruby = !store.prefs.ruby;
+    saveStore();
+    applyRubyPref();
+  });
+  document.getElementById('btnSfxToggle').addEventListener('click', () => {
+    store.prefs.sfx = !store.prefs.sfx;
+    saveStore();
+    applySfxPref();
+    if (store.prefs.sfx) sfx.partial();
+  });
+
+  // Teacher Modal
+  const modal = document.getElementById('teacherModal');
+  document.getElementById('btnTeacherMemo').addEventListener('click', () => modal.classList.add('open'));
+  document.getElementById('btnCloseModal').addEventListener('click', () => modal.classList.remove('open'));
+  modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open'); });
+
+  // Mobile Tabs
+  document.getElementById('mTabLeft').addEventListener('click', () => setMobilePane('left'));
+  document.getElementById('mTabRight').addEventListener('click', () => setMobilePane('right'));
+
+  // Audio Controls
+  document.getElementById('btnPlayToggle').addEventListener('click', () => {
+    if (playState === 'playing') pauseSpeech();
+    else startOrResumeSequence();
+  });
+  document.getElementById('btnPlayOnce1').addEventListener('click', () => startOrResumeSequence('only1', true));
+  document.getElementById('btnPlayOnce2').addEventListener('click', () => startOrResumeSequence('only2', true));
+  document.getElementById('btnPlayRestart').addEventListener('click', () => startOrResumeSequence(store.prefs.playMode, true));
+  document.getElementById('btnPlayStop').addEventListener('click', stopSpeech);
+
+  document.querySelectorAll('[data-playmode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      store.prefs.playMode = btn.getAttribute('data-playmode');
+      saveStore();
+      renderPlayerPrefs();
+      if (playState === 'playing' || playState === 'paused') stopSpeech();
+    });
+  });
+  document.querySelectorAll('[data-rate]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      store.prefs.rate = Number(btn.getAttribute('data-rate'));
+      saveStore();
+      renderPlayerPrefs();
+    });
+  });
+
+  document.getElementById('transcriptDetails').addEventListener('toggle', updateTranscriptLabel);
+
+  // Memo Controls
+  const switchMemoTab = (tab) => {
+    activeMemoTab = tab;
+    document.getElementById('memoTabFree').classList.toggle('active', tab === 'free');
+    document.getElementById('memoTabStruct').classList.toggle('active', tab === 'struct');
+    document.getElementById('memoFreeWrap').classList.toggle('hidden', tab !== 'free');
+    document.getElementById('memoStructWrap').classList.toggle('hidden', tab !== 'struct');
+  };
+  document.getElementById('memoTabFree').addEventListener('click', () => switchMemoTab('free'));
+  document.getElementById('memoTabStruct').addEventListener('click', () => switchMemoTab('struct'));
+
+  let memoTimer = null;
+  ['memoFreeInput', 'memoKufu', 'memoHanashi', 'memoTaisetsu'].forEach(id => {
+    document.getElementById(id).addEventListener('input', () => {
+      document.getElementById('memoSavedBadge').textContent = '入力中…';
+      clearTimeout(memoTimer);
+      memoTimer = setTimeout(persistMemo, 260);
+    });
+  });
+
+  document.getElementById('btnClearMemo').addEventListener('click', () => {
+    if (!currentSet) return;
+    if (confirm('このセットのメモをすべて消しますか？')) {
+      store.sets[currentSet.id].memoFree = '';
+      store.sets[currentSet.id].memoStruct = { kufu: '', hanashi: '', taisetsu: '' };
+      saveStore();
+      loadMemoIntoUI();
+    }
+  });
+
+  // Quiz Buttons
+  document.getElementById('btnHint').addEventListener('click', handleHint);
+  document.getElementById('btnSubmit').addEventListener('click', handleSubmit);
+  document.getElementById('btnNextQ').addEventListener('click', handleNextQ);
+
+  // Result Buttons
+  document.getElementById('btnRetrySet').addEventListener('click', () => openSet(currentSet.id));
+  document.getElementById('btnGoOtherSet').addEventListener('click', () => {
+    const other = SETS.find(s => s.id !== currentSet.id);
+    if (other) openSet(other.id);
+  });
+  document.getElementById('btnResultBack').addEventListener('click', onNavigateHome);
+
+  // Keyboard Guard (Escape closes modal; do not interfere with INPUT/TEXTAREA)
+  document.addEventListener('keydown', (e) => {
+    const tag = (document.activeElement && document.activeElement.tagName) || '';
+    if (e.key === 'Escape' && modal.classList.contains('open')) {
+      modal.classList.remove('open');
+      return;
+    }
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.key === ' ' && !elWork.classList.contains('hidden') && document.activeElement === document.body) {
+      e.preventDefault();
+      if (playState === 'playing') pauseSpeech();
+      else startOrResumeSequence();
+    }
+  });
+
+  // Stop speech cleanly when tab is closed
+  window.addEventListener('beforeunload', clearSpeechQueue);
+
+  // Init
+  applyRubyPref();
+  applySfxPref();
+  renderPlayerPrefs();
+  renderSelect();
+})();
+</script>
+</body>
+</html>

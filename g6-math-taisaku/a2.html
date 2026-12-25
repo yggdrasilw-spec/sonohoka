@@ -1,0 +1,2406 @@
+<!DOCTYPE html>
+<!--
+=============================================================================
+【統合用仕様コメントブロック】
+推奨ファイル名: mock_02_part2_ratio_func.html
+担当機能      : パート2（U5 比 / U6 文字と式 / U7 比例と反比例）の
+                類問ジェネレータ・動的SVG・定着度ダッシュボード・せんせい用メモ
+
+共通CSS変数一覧:
+  --bg, --surface, --surface-alt, --primary, --primary-dark,
+  --accent, --ok, --ng, --hint, --text, --muted,
+  --border, --radius, --shadow
+
+主要ID/クラス名プレフィックス:
+  .dojo- （ルート・ヘッダー・カード・ボタン・モーダル等すべてに付与）
+
+共通データ構造と localStorage キー:
+  キー名: "g6_math_dojo_v1"
+  スキーマ:
+  {
+    version: 1,
+    settings: { furigana: true, sound: true },
+    units: {
+      U1..U13: { answered: number, correct: number, weakTags: { [tag]: number } }
+    },
+    history: [ { at, unitId, correct, trapTag, mode } ],
+    updatedAt: ISOString
+  }
+
+他モックとの連携ポイント:
+  1) window.DOJO_PART2 = {
+       unitIds: ['U5', 'U6', 'U7'],
+       unitsMeta: { U5: {...}, U6: {...}, U7: {...} },
+       generateQuestion(unitId, options), // options: { onlyTrap: boolean }
+       renderResultSummary(sessionData, containerEl)
+     }
+  2) 統合時に差し替える箇所:
+     - id="dojoMockBar"（モック検証バー：「← ホーム（仮）」「サンプルせいせき」「ぜんぶリセット」）
+     - id="btnBackHome" のクリックイベント（統合時はルーターでホームへ遷移）
+     - 画面最下部の「モック版：パート2のみ」表記
+=============================================================================
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小6算数 パワーアップ道場｜パート2（比・文字と式・比例と反比例）</title>
+<style>
+:root {
+  --bg: #f7f5ef;
+  --surface: #ffffff;
+  --surface-alt: #efece3;
+  --primary: #1d6f7a;
+  --primary-dark: #145058;
+  --accent: #d97706;
+  --ok: #1f8a5b;
+  --ng: #c84646;
+  --hint: #3b6db3;
+  --text: #1f2a33;
+  --muted: #5a6a75;
+  --border: #d9d5c8;
+  --radius: 14px;
+  --shadow: 0 4px 14px rgba(31, 42, 51, 0.08);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Noto Sans JP", sans-serif;
+  line-height: 1.55;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.no-ruby rt { display: none; }
+ruby rt { font-size: 0.56em; color: var(--muted); font-weight: 500; }
+
+button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.dojo-hidden { display: none !important; }
+
+/* ---------- 分数表記 ---------- */
+.dojo-math {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.22em;
+  vertical-align: middle;
+  font-weight: 800;
+}
+.dojo-math.lg { font-size: 1.48rem; gap: 0.3em; }
+.dojo-math.md { font-size: 1.15rem; gap: 0.24em; }
+
+.frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  line-height: 1.05;
+  padding: 0 0.1em;
+}
+.frac .num { padding: 0 0.2em 0.08em; border-bottom: 2px solid currentColor; min-width: 1.15em; text-align: center; }
+.frac .den { padding: 0.1em 0.2em 0; min-width: 1.15em; text-align: center; }
+
+/* ---------- ヘッダー ---------- */
+.dojo-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 2px 10px rgba(20, 80, 88, 0.2);
+}
+.dojo-header-inner {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dojo-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 1.05rem;
+  color: #fff;
+}
+.dojo-brand-badge {
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 900;
+  padding: 3px 8px;
+  border-radius: 8px;
+}
+.dojo-hdr-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.dojo-hdr-btn {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #fff;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.dojo-hdr-btn:hover { background: rgba(255, 255, 255, 0.25); }
+.dojo-hdr-btn.off { background: rgba(0, 0, 0, 0.2); opacity: 0.78; }
+
+/* ---------- モック検証バー（統合時削除可能） ---------- */
+.dojo-mock-bar {
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.78rem;
+}
+.dojo-mock-bar-inner {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 6px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dojo-mock-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.dojo-mock-btn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.dojo-mock-btn:hover { border-color: var(--primary); color: var(--primary); }
+
+/* ---------- コンテナ ---------- */
+.dojo-main {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 16px 14px 28px;
+}
+
+/* ---------- 共通ボタン ---------- */
+.dojo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 15px;
+  border-radius: 10px;
+  font-weight: 800;
+  font-size: 0.92rem;
+  transition: transform 0.08s, background 0.15s;
+}
+.dojo-btn:active { transform: translateY(1px); }
+.dojo-btn-primary { background: var(--primary); color: #fff; box-shadow: 0 3px 0 var(--primary-dark); }
+.dojo-btn-primary:hover { background: #227f8b; }
+.dojo-btn-accent { background: var(--accent); color: #fff; box-shadow: 0 3px 0 #a85b05; }
+.dojo-btn-accent:hover { background: #e88412; }
+.dojo-btn-outline { background: var(--surface); color: var(--primary); border: 2px solid var(--primary); }
+.dojo-btn-outline:hover { background: #eaf4f5; }
+.dojo-btn-ghost { background: var(--surface-alt); color: var(--text); }
+.dojo-btn-ghost:hover { background: #e5e0d4; }
+.dojo-btn-danger { background: var(--ng); color: #fff; }
+.dojo-btn-sm { padding: 7px 11px; font-size: 0.82rem; }
+
+/* ---------- トップビュー ---------- */
+.dojo-hero {
+  background: linear-gradient(135deg, #1d6f7a 0%, #248591 100%);
+  color: #fff;
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  box-shadow: var(--shadow);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.dojo-hero h1 { margin: 0; font-size: 1.25rem; font-weight: 800; }
+.dojo-hero p { margin: 4px 0 0; font-size: 0.88rem; opacity: 0.93; }
+.dojo-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.dojo-unit-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.dojo-unit-card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: var(--shadow);
+  border: 2px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dojo-unit-card.rec { border-color: var(--accent); }
+.dojo-unit-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.dojo-unit-code {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--primary-dark);
+  background: #e4f1f3;
+  padding: 3px 9px;
+  border-radius: 6px;
+}
+.dojo-rec-pill {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #8f4e04;
+  background: #fdeed9;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.dojo-unit-title { margin: 8px 0 4px; font-size: 1.1rem; font-weight: 800; }
+.dojo-unit-desc { margin: 0; font-size: 0.84rem; color: var(--muted); }
+
+.dojo-prog-bar {
+  width: 100%;
+  height: 9px;
+  background: #e7e3d8;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.dojo-prog-fill {
+  height: 100%;
+  background: var(--ok);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+.dojo-prog-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  color: var(--muted);
+  font-weight: 700;
+  margin-top: 4px;
+}
+
+.dojo-mode-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.dojo-filter-pill {
+  display: inline-flex;
+  background: var(--surface-alt);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+  width: 100%;
+}
+.dojo-filter-btn {
+  flex: 1;
+  padding: 5px 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.dojo-filter-btn.active {
+  background: var(--surface);
+  color: var(--primary-dark);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+/* ---------- ダッシュボード ---------- */
+.dojo-dash {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 18px;
+}
+.dojo-dash h2 { margin: 0 0 10px; font-size: 1rem; font-weight: 800; }
+.dojo-dash-row {
+  display: grid;
+  grid-template-columns: 110px 1fr 78px;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.dojo-weak-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fdf6ec;
+  border: 1px solid #f2d9b6;
+  margin-bottom: 7px;
+  font-size: 0.83rem;
+}
+
+/* ---------- 学習画面（2ペイン） ---------- */
+.dojo-quiz-bar {
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 10px 14px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.dojo-quiz-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dojo-badge-unit {
+  background: #e4f1f3;
+  color: var(--primary-dark);
+  font-size: 0.8rem;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.dojo-badge-trap {
+  background: #fdeed9;
+  color: #8f4e04;
+  font-size: 0.78rem;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.dojo-quiz-prog {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 160px;
+  flex: 1;
+  max-width: 280px;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.dojo-quiz-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 14px;
+  align-items: start;
+}
+.dojo-pane {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 18px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+}
+.dojo-prompt {
+  font-size: 1.06rem;
+  font-weight: 700;
+  line-height: 1.65;
+  margin: 0 0 12px;
+}
+.dojo-visual {
+  background: #faf9f5;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 170px;
+  overflow-x: auto;
+}
+.dojo-visual svg { max-width: 100%; height: auto; display: block; }
+
+/* テーブル表示（U7用） */
+.dojo-data-table {
+  border-collapse: collapse;
+  background: #fff;
+  font-size: 0.96rem;
+  font-weight: 700;
+  margin: 4px auto;
+}
+.dojo-data-table th, .dojo-data-table td {
+  border: 2px solid #9ab0b8;
+  padding: 7px 13px;
+  text-align: center;
+  min-width: 54px;
+}
+.dojo-data-table th { background: #e6f2f4; color: var(--primary-dark); }
+.dojo-data-table td.blank { background: #fdf1dc; color: #9a5807; font-size: 1.05rem; }
+
+/* ヒントボックス */
+.dojo-hint-wrap { margin-top: 12px; }
+.dojo-hint-box {
+  margin-top: 8px;
+  padding: 11px 13px;
+  background: #edf3fb;
+  border-left: 5px solid var(--hint);
+  border-radius: 10px;
+  font-size: 0.9rem;
+}
+
+/* 選択肢 */
+.dojo-step-label {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--primary-dark);
+  background: #e4f1f3;
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+.dojo-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.dojo-choices.cols-1 { grid-template-columns: 1fr; }
+.dojo-choices.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.dojo-choice-btn {
+  background: #fff;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  padding: 11px 12px;
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  box-shadow: 0 2px 0 #e5e1d5;
+  transition: border-color 0.14s, background 0.14s;
+}
+.dojo-choice-btn:hover:not(:disabled) { border-color: var(--primary); background: #f2f8f9; }
+.dojo-choice-btn:disabled { cursor: default; }
+.dojo-choice-num {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--surface-alt);
+  color: var(--primary-dark);
+  font-weight: 800;
+  font-size: 0.84rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.dojo-choice-body { flex: 1; font-size: 0.94rem; font-weight: 700; line-height: 1.4; }
+.dojo-choice-mark { font-size: 1.25rem; font-weight: 900; flex-shrink: 0; }
+.dojo-choice-btn.correct { border-color: var(--ok); background: #e6f6ee; box-shadow: 0 2px 0 #b8e1cc; }
+.dojo-choice-btn.correct .dojo-choice-num { background: var(--ok); color: #fff; }
+.dojo-choice-btn.wrong { border-color: var(--ng); background: #fbeaea; box-shadow: 0 2px 0 #e9bebe; }
+.dojo-choice-btn.wrong .dojo-choice-num { background: var(--ng); color: #fff; }
+.dojo-choice-btn.dim { opacity: 0.56; }
+
+/* 解説ボックス */
+.dojo-explain {
+  margin-top: 10px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+.dojo-explain.ok { background: #e6f6ee; border-left: 5px solid var(--ok); }
+.dojo-explain.ng { background: #fbeaea; border-left: 5px solid var(--ng); }
+.dojo-explain-head { font-weight: 800; font-size: 1rem; margin-bottom: 5px; }
+.dojo-explain.ok .dojo-explain-head { color: var(--ok); }
+.dojo-explain.ng .dojo-explain-head { color: var(--ng); }
+.dojo-trap-card {
+  margin-top: 8px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.85rem;
+}
+
+/* ---------- 結果画面 ---------- */
+.dojo-result {
+  max-width: 820px;
+  margin: 0 auto;
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 22px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  text-align: center;
+}
+.dojo-res-score { font-size: 2.2rem; font-weight: 900; color: var(--primary); margin: 4px 0; }
+.dojo-res-units {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.dojo-res-unit-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+.dojo-miss-list {
+  text-align: left;
+  background: #faf9f5;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  margin: 14px 0;
+}
+.dojo-miss-item {
+  border-bottom: 1px solid var(--border);
+  padding: 8px 4px;
+}
+.dojo-miss-item:last-child { border-bottom: none; }
+.dojo-miss-toggle {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+.dojo-miss-detail {
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: #fff;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  color: var(--text);
+}
+
+/* ---------- モーダル ---------- */
+.dojo-modal-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(20, 32, 42, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+.dojo-modal {
+  background: var(--surface);
+  border-radius: 16px;
+  width: 100%;
+  max-width: 740px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.24);
+}
+.dojo-modal.sm { max-width: 440px; }
+.dojo-modal-head {
+  padding: 13px 16px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.dojo-modal-head h3 { margin: 0; font-size: 1.04rem; font-weight: 800; }
+.dojo-modal-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid var(--border);
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+.dojo-modal-body { padding: 16px; overflow-y: auto; font-size: 0.88rem; }
+.dojo-modal-foot {
+  padding: 11px 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.dojo-teacher-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-top: 8px; }
+.dojo-teacher-table th, .dojo-teacher-table td { border: 1px solid var(--border); padding: 7px 9px; text-align: left; vertical-align: top; }
+.dojo-teacher-table th { background: var(--surface-alt); }
+
+/* ---------- トースト・フッター ---------- */
+.dojo-toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1f2a33;
+  color: #fff;
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  z-index: 120;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.dojo-toast.show { opacity: 1; }
+
+.dojo-footer {
+  text-align: center;
+  font-size: 0.76rem;
+  color: var(--muted);
+  padding: 12px 14px 20px;
+}
+
+@media (max-width: 960px) {
+  .dojo-unit-grid { grid-template-columns: 1fr; }
+  .dojo-dash { grid-template-columns: 1fr; }
+  .dojo-quiz-grid { grid-template-columns: 1fr; }
+  .dojo-res-units { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .dojo-choices { grid-template-columns: 1fr; }
+  .dojo-choices.cols-3 { grid-template-columns: 1fr; }
+  .dojo-dash-row { grid-template-columns: 95px 1fr 68px; }
+}
+</style>
+</head>
+<body>
+
+<header class="dojo-header">
+  <div class="dojo-header-inner">
+    <div class="dojo-brand">
+      <span class="dojo-brand-badge">パート2</span>
+      <span><ruby>小<rt>しょう</rt></ruby>6<ruby>算数<rt>さんすう</rt></ruby> パワーアップ<ruby>道場<rt>どうじょう</rt></ruby></span>
+    </div>
+    <div class="dojo-hdr-actions">
+      <button class="dojo-hdr-btn" id="btnFurigana" type="button">ふりがな ON</button>
+      <button class="dojo-hdr-btn" id="btnSound" type="button">こうかおん ON</button>
+      <button class="dojo-hdr-btn" id="btnTeacher" type="button">せんせい<ruby>用<rt>よう</rt></ruby>メモ</button>
+    </div>
+  </div>
+</header>
+
+<!-- モック検証バー（統合時削除可能） -->
+<div class="dojo-mock-bar" id="dojoMockBar">
+  <div class="dojo-mock-bar-inner">
+    <div class="dojo-mock-btns">
+      <button class="dojo-mock-btn" id="btnBackHome" type="button">← 目次へ</button>
+      <button class="dojo-mock-btn" id="btnSampleStats" type="button" hidden aria-hidden="true" tabindex="-1"></button>
+      <button class="dojo-mock-btn" id="btnResetAll" type="button">ぜんぶリセット</button>
+    </div>
+    <span style="color:var(--muted);">パート2：比・文字と式・比例と反比例</span>
+  </div>
+</div>
+
+<main class="dojo-main">
+  <!-- ===== パート2 トップビュー ===== -->
+  <section id="viewTop">
+    <div class="dojo-hero">
+      <div>
+        <h1>パート2：<ruby>比<rt>ひ</rt></ruby>・<ruby>文字<rt>もじ</rt></ruby>と<ruby>式<rt>しき</rt></ruby>・<ruby>比例<rt>ひれい</rt></ruby>と<ruby>反比例<rt>はんぴれい</rt></ruby></h1>
+        <p><ruby>図<rt>ず</rt></ruby>・<ruby>表<rt>ひょう</rt></ruby>・グラフをよく<ruby>見<rt>み</rt></ruby>て、ひっかけのワナをみぬく<ruby>力<rt>ちから</rt></ruby>をきたえよう！</p>
+      </div>
+      <div class="dojo-hero-actions">
+        <button class="dojo-btn dojo-btn-accent" id="btnMix6" type="button">★ ミックス（6<ruby>問<rt>もん</rt></ruby>）</button>
+        <button class="dojo-btn dojo-btn-ghost" id="btnMix10" type="button" style="background:#fff;color:var(--primary-dark);">ミックス（10<ruby>問<rt>もん</rt></ruby>）</button>
+        <button class="dojo-btn dojo-btn-ghost" id="btnMix15" type="button" style="background:#fff;color:var(--primary-dark);">ミックス（15<ruby>問<rt>もん</rt></ruby>）</button>
+        <button class="dojo-btn dojo-btn-outline" id="btnWeakFocus" type="button" style="border-color:#fff;background:rgba(255,255,255,0.14);color:#fff;">にがて<ruby>集中<rt>しゅうちゅう</rt></ruby>モード</button>
+      </div>
+    </div>
+
+    <div class="dojo-unit-grid" id="unitCardsGrid"></div>
+
+    <div class="dojo-dash">
+      <div>
+        <h2>📊 パート2の<ruby>定着度<rt>ていちゃくど</rt></ruby></h2>
+        <div id="dashUnits"></div>
+      </div>
+      <div>
+        <h2>⚠️ よくひっかかるポイント（<ruby>上位<rt>じょうい</rt></ruby>3つ）</h2>
+        <div id="dashWeak"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 学習ビュー（2ペイン） ===== -->
+  <section id="viewQuiz" class="dojo-hidden">
+    <div class="dojo-quiz-bar">
+      <div class="dojo-quiz-badges">
+        <button class="dojo-btn dojo-btn-ghost dojo-btn-sm" id="btnQuitQuiz" type="button">← やめる</button>
+        <span class="dojo-badge-unit" id="quizUnitBadge">U5</span>
+        <span class="dojo-badge-trap" id="quizTrapBadge">⭐⭐ ちゅうい</span>
+      </div>
+      <div class="dojo-quiz-prog">
+        <div class="dojo-prog-bar" style="flex:1;"><div class="dojo-prog-fill" id="quizProgFill" style="width:0%;background:var(--accent);"></div></div>
+        <span id="quizProgText">1 / 5</span>
+      </div>
+    </div>
+
+    <div class="dojo-quiz-grid">
+      <div class="dojo-pane">
+        <div class="dojo-prompt" id="quizPrompt"></div>
+        <div class="dojo-visual" id="quizVisual"></div>
+        <div class="dojo-hint-wrap">
+          <button class="dojo-btn dojo-btn-outline dojo-btn-sm" id="btnHintToggle" type="button">💡 ヒント（<ruby>見<rt>み</rt></ruby>るポイント）</button>
+          <div class="dojo-hint-box dojo-hidden" id="quizHintBox"></div>
+        </div>
+      </div>
+
+      <div class="dojo-pane">
+        <div id="quizStepLabel" class="dojo-step-label dojo-hidden"></div>
+        <div class="dojo-choices" id="quizChoices"></div>
+        <div class="dojo-explain dojo-hidden" id="quizExplain"></div>
+        <div style="margin-top:12px;display:flex;justify-content:flex-end;">
+          <button class="dojo-btn dojo-btn-primary dojo-hidden" id="btnNextQ" type="button">つぎの<ruby>問題<rt>もんだい</rt></ruby>へ (Enter) →</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 結果サマリービュー ===== -->
+  <section id="viewResult" class="dojo-hidden">
+    <div id="resultContainer"></div>
+  </section>
+</main>
+
+<footer class="dojo-footer">
+  ※このアプリの問題・数値・図表はすべてオリジナルで作成しています
+</footer>
+
+<!-- せんせい用メモモーダル -->
+<div class="dojo-modal-bg dojo-hidden" id="modalTeacher">
+  <div class="dojo-modal">
+    <div class="dojo-modal-head">
+      <h3>せんせい用メモ・統合設計情報</h3>
+      <button class="dojo-modal-close" data-close="modalTeacher" type="button">×</button>
+    </div>
+    <div class="dojo-modal-body">
+      <p style="margin-top:0;"><strong>東京書籍『新編 新しい算数 6年』対応状況</strong><br>
+      U5「比」（8時間）・U6「文字と式」（5時間）に加え、<strong>U7「比例と反比例」（16時間）</strong>は学力調査で未出題になりやすい大型補強単元として、表・式・1本グラフ・2本グラフ比較・双曲線・関係判定まで網羅しています。</p>
+      <table class="dojo-teacher-table">
+        <thead>
+          <tr><th>ユニット</th><th>搭載ジェネレータ種別</th><th>主なひっかけ設計</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>U5 比</strong></td><td>①比を簡単にする（分数/小数/整数）②比の値 ③片方→他方・全体 ④等しい比の□ ⑤比例配分（通常・長方形周半分）</td><td>途中止め約分、逆順、`a/(a+b)`混同、差一定のワナ、周の長さ`L`のまま分ける誤り</td></tr>
+          <tr><td><strong>U6 文字と式</strong></td><td>①式から生活場面（5択）②単位・まとまり立式 ③2文字の関係式→代入＋説明（2ステップ）④式のパーツの意味</td><td>`k÷x`と`x÷k`逆転、袋と個の単位混同、答えだけで説明不足</td></tr>
+          <tr><td><strong>U7 比例と反比例</strong></td><td>①表の穴埋め（飛び値あり）②表から式 ③比例グラフ（目盛りとび）④2本グラフ比較 ⑤反比例双曲線 ⑥関係判定・誤意見指摘・3枚グラフ選択</td><td>等間隔でない表での差足し、目盛り1マス誤読、「増えると増える＝比例」誤解、原点を通らない直線</td></tr>
+        </tbody>
+      </table>
+      <p style="margin-bottom:0;margin-top:12px;"><strong>保存データ：</strong><code>localStorage["g6_math_dojo_v1"]</code> を共通使用し、<code>window.DOJO_PART2</code> から <code>generateQuestion(unitId, options)</code>・<code>renderResultSummary()</code> を呼び出せます。</p>
+    </div>
+    <div class="dojo-modal-foot">
+      <button class="dojo-btn dojo-btn-ghost dojo-btn-sm" data-close="modalTeacher" type="button">とじる</button>
+    </div>
+  </div>
+</div>
+
+<!-- リセット確認モーダル -->
+<div class="dojo-modal-bg dojo-hidden" id="modalConfirmReset">
+  <div class="dojo-modal sm">
+    <div class="dojo-modal-head">
+      <h3>ぜんぶリセットしますか？</h3>
+      <button class="dojo-modal-close" data-close="modalConfirmReset" type="button">×</button>
+    </div>
+    <div class="dojo-modal-body">
+      <p style="margin:0;">これまでのせいせきと、よくひっかかるポイントの<ruby>記録<rt>きろく</rt></ruby>をすべて0にもどします。</p>
+    </div>
+    <div class="dojo-modal-foot">
+      <button class="dojo-btn dojo-btn-ghost dojo-btn-sm" data-close="modalConfirmReset" type="button">やめる</button>
+      <button class="dojo-btn dojo-btn-danger dojo-btn-sm" id="btnDoReset" type="button">リセットする</button>
+    </div>
+  </div>
+</div>
+
+<div class="dojo-toast" id="dojoToast"></div>
+
+<script>
+"use strict";
+
+/* =====================================================================
+ * 1. 共通ヘルパー（数学・安全性・SVG ID管理）
+ * ===================================================================== */
+let svgIdCounter = 0;
+function nextSvgId(prefix = "p2") {
+  svgIdCounter += 1;
+  return `${prefix}_${svgIdCounter}`;
+}
+
+function randInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+function pick(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function gcd(a, b) {
+  a = Math.abs(Math.round(a));
+  b = Math.abs(Math.round(b));
+  while (b !== 0) {
+    const t = a % b;
+    a = b;
+    b = t;
+  }
+  return a || 1;
+}
+function lcm(a, b) {
+  if (!a || !b) return 1;
+  return Math.abs(a * b) / gcd(a, b);
+}
+function simplifyFrac(n, d) {
+  if (!d) return { n: 0, d: 1 };
+  const s = d < 0 ? -1 : 1;
+  const g = gcd(n, d);
+  return { n: (n * s) / g, d: (d * s) / g };
+}
+function roundClean(v) {
+  return Math.round(v * 10000) / 10000;
+}
+function fmtFracHTML(n, d, keepRaw = false) {
+  const f = keepRaw ? { n, d } : simplifyFrac(n, d);
+  if (f.d === 1) return `<span>${f.n}</span>`;
+  return `<span class="frac"><span class="num">${f.n}</span><span class="den">${f.d}</span></span>`;
+}
+function uniqueChoices(correct, distractors, fallbackFn, targetCount = 4) {
+  const used = new Set([String(correct.key)]);
+  const out = [Object.assign({ isCorrect: true }, correct)];
+  for (const d of distractors) {
+    if (out.length >= targetCount) break;
+    if (!d || d.key === undefined || d.key === null) continue;
+    const k = String(d.key);
+    if (used.has(k)) continue;
+    used.add(k);
+    out.push(Object.assign({ isCorrect: false }, d));
+  }
+  let guard = 0;
+  while (out.length < targetCount && guard < 30 && fallbackFn) {
+    guard += 1;
+    const fb = fallbackFn(guard);
+    if (fb && !used.has(String(fb.key))) {
+      used.add(String(fb.key));
+      out.push(Object.assign({ isCorrect: false }, fb));
+    }
+  }
+  return shuffle(out);
+}
+
+/* =====================================================================
+ * 2. Web Audio API オフライン効果音
+ * ===================================================================== */
+const Sound = {
+  ctx: null,
+  enabled: true,
+  ensure() {
+    if (!this.enabled) return null;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!this.ctx) this.ctx = new AC();
+      if (this.ctx.state === "suspended") this.ctx.resume();
+      return this.ctx;
+    } catch (_) {
+      return null;
+    }
+  },
+  tone(freq, start, dur, type = "triangle", vol = 0.08) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, ctx.currentTime + start);
+    g.gain.setValueAtTime(0.001, ctx.currentTime + start);
+    g.gain.exponentialRampToValueAtTime(vol, ctx.currentTime + start + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur);
+    o.connect(g);
+    g.connect(ctx.destination);
+    o.start(ctx.currentTime + start);
+    o.stop(ctx.currentTime + start + dur + 0.02);
+  },
+  click() { this.tone(540, 0, 0.05, "triangle", 0.045); },
+  hint() { this.tone(660, 0, 0.09, "sine", 0.06); this.tone(880, 0.07, 0.1, "sine", 0.05); },
+  correct() {
+    this.tone(523.25, 0, 0.11, "triangle", 0.09);
+    this.tone(659.25, 0.09, 0.13, "triangle", 0.09);
+    this.tone(783.99, 0.18, 0.2, "triangle", 0.1);
+  },
+  wrong() {
+    this.tone(280, 0, 0.14, "sine", 0.075);
+    this.tone(220, 0.12, 0.2, "sine", 0.07);
+  },
+  finish() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone(f, i * 0.09, 0.24, "triangle", 0.09));
+  }
+};
+
+/* =====================================================================
+ * 3. localStorage 保存管理（g6_math_dojo_v1）
+ * ===================================================================== */
+const STORAGE_KEY = "g6_math_dojo_v1";
+const ALL_UNIT_IDS = ["U1","U2","U3","U4","U5","U6","U7","U8","U9","U10","U11","U12","U13"];
+
+function createDefaultStore() {
+  const units = {};
+  ALL_UNIT_IDS.forEach(id => { units[id] = { answered: 0, correct: 0, weakTags: {} }; });
+  return {
+    version: 1,
+    settings: { furigana: true, sound: true },
+    units,
+    history: [],
+    updatedAt: new Date().toISOString()
+  };
+}
+
+const Store = {
+  data: createDefaultStore(),
+  load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const def = createDefaultStore();
+        this.data = Object.assign(def, parsed);
+        this.data.settings = Object.assign({ furigana: true, sound: true }, parsed.settings || {});
+        this.data.units = Object.assign(def.units, parsed.units || {});
+        ALL_UNIT_IDS.forEach(id => {
+          if (!this.data.units[id]) this.data.units[id] = { answered: 0, correct: 0, weakTags: {} };
+          if (!this.data.units[id].weakTags) this.data.units[id].weakTags = {};
+        });
+        if (!Array.isArray(this.data.history)) this.data.history = [];
+      }
+    } catch (_) {
+      this.data = createDefaultStore();
+    }
+    return this.data;
+  },
+  save() {
+    try {
+      this.data.updatedAt = new Date().toISOString();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+    } catch (_) {}
+  },
+  record(unitId, isCorrect, trapTag, mode) {
+    const u = this.data.units[unitId];
+    if (!u) return;
+    u.answered += 1;
+    if (isCorrect) {
+      u.correct += 1;
+    } else if (trapTag) {
+      u.weakTags[trapTag] = (u.weakTags[trapTag] || 0) + 1;
+    }
+    this.data.history.push({ at: new Date().toISOString(), unitId, correct: isCorrect, trapTag, mode });
+    if (this.data.history.length > 120) this.data.history.shift();
+    this.save();
+  },
+  injectSample() {
+    this.data.units.U5 = { answered: 10, correct: 6, weakTags: { "途中止め約分": 2, "周を半分にしない": 2 } };
+    this.data.units.U6 = { answered: 8, correct: 6, weakTags: { "ふくろと個の混同": 1, "÷の逆転": 1 } };
+    this.data.units.U7 = { answered: 12, correct: 7, weakTags: { "目盛り1マス誤読": 2, "増えると増える＝比例の誤解": 3 } };
+    this.save();
+  },
+  resetAll() {
+    const keep = Object.assign({}, this.data.settings);
+    this.data = createDefaultStore();
+    this.data.settings = keep;
+    this.save();
+  },
+  getUnitRate(unitId) {
+    const u = this.data.units[unitId] || { answered: 0, correct: 0 };
+    if (!u.answered) return null;
+    return Math.round((u.correct / u.answered) * 100);
+  }
+};
+
+/* =====================================================================
+ * 4. ユニットメタ情報
+ * ===================================================================== */
+const UNITS_META = {
+  U5: {
+    id: "U5", code: "U5",
+    name: "<ruby>比<rt>ひ</rt></ruby>",
+    desc: "<ruby>簡単<rt>かんたん</rt></ruby>な<ruby>比<rt>ひ</rt></ruby>・<ruby>比<rt>ひ</rt></ruby>の<ruby>値<rt>あたい</rt></ruby>・<ruby>等<rt>ひと</rt></ruby>しい<ruby>比<rt>ひ</rt></ruby>・<ruby>全体<rt>ぜんたい</rt></ruby>わけ"
+  },
+  U6: {
+    id: "U6", code: "U6",
+    name: "<ruby>文字<rt>もじ</rt></ruby>と<ruby>式<rt>しき</rt></ruby>",
+    desc: "<ruby>式<rt>しき</rt></ruby>から<ruby>場面<rt>ばめん</rt></ruby>・<ruby>単位<rt>たんい</rt></ruby>ひっかけ・2<ruby>文字<rt>もじ</rt></ruby>の<ruby>説明<rt>せつめい</rt></ruby>"
+  },
+  U7: {
+    id: "U7", code: "U7",
+    name: "<ruby>比例<rt>ひれい</rt></ruby>と<ruby>反比例<rt>はんぴれい</rt></ruby>",
+    desc: "<ruby>表<rt>ひょう</rt></ruby>・<ruby>式<rt>しき</rt></ruby>・1<ruby>本<rt>ぽん</rt></ruby>/2<ruby>本<rt>ほん</rt></ruby>グラフ・<ruby>双曲線<rt>そうきょくせん</rt></ruby>・<ruby>関係判定<rt>かんけいはんてい</rt></ruby>"
+  }
+};
+
+/* =====================================================================
+ * 5. SVG 描画ヘルパー（すべて動的・ID連番管理）
+ * ===================================================================== */
+const SVG = {
+  // 2本比較バー（U5 比を簡単にする・比の値）
+  ratioBars(labelA, valA, labelB, valB, showUnitOne = false) {
+    const maxV = Math.max(valA, valB, 1);
+    const maxW = 280;
+    const wA = Math.max(24, (valA / maxV) * maxW);
+    const wB = Math.max(24, (valB / maxV) * maxW);
+    return `
+      <svg viewBox="0 0 460 132" role="img" aria-label="比のテープ図">
+        <rect x="4" y="4" width="452" height="124" rx="12" fill="#fff" stroke="#d9d5c8"/>
+        <text x="18" y="44" font-size="14" font-weight="800" fill="#145058">${labelA}</text>
+        <rect x="112" y="24" width="${wA}" height="28" rx="6" fill="#1d6f7a"/>
+        <text x="${112 + wA + 10}" y="44" font-size="14" font-weight="800" fill="#1f2a33">${valA}</text>
+        <text x="18" y="92" font-size="14" font-weight="800" fill="#8f4e04">${labelB}</text>
+        <rect x="112" y="72" width="${wB}" height="28" rx="6" fill="#d97706"/>
+        <text x="${112 + wB + 10}" y="92" font-size="14" font-weight="800" fill="#1f2a33">${valB}${showUnitOne ? " (もと:1)" : ""}</text>
+        ${showUnitOne ? `<line x1="${112 + wB}" y1="18" x2="${112 + wB}" y2="108" stroke="#8f4e04" stroke-dasharray="4 3" stroke-width="1.5"/>` : ""}
+      </svg>
+    `;
+  },
+
+  // 2色テープ図（U5 片方から他方/全体）
+  mixTape(labelA, p, labelB, q, valAText, valBText, totalText = "") {
+    const sum = p + q;
+    const totalW = 330;
+    const wA = (p / sum) * totalW;
+    const wB = (q / sum) * totalW;
+    const x0 = 65;
+    return `
+      <svg viewBox="0 0 460 148" role="img" aria-label="2色の割合テープ">
+        <rect x="4" y="4" width="452" height="140" rx="12" fill="#fff" stroke="#d9d5c8"/>
+        ${totalText ? `<path d="M ${x0} 34 L ${x0} 26 L ${x0 + totalW} 26 L ${x0 + totalW} 34" fill="none" stroke="#1f2a33" stroke-width="2"/><text x="${x0 + totalW / 2}" y="22" text-anchor="middle" font-size="13" font-weight="800" fill="#1f2a33">ぜんたい：${totalText}</text>` : ""}
+        <rect x="${x0}" y="48" width="${wA}" height="42" rx="4" fill="#1d6f7a" stroke="#145058" stroke-width="1.5"/>
+        <rect x="${x0 + wA}" y="48" width="${wB}" height="42" rx="4" fill="#e59a38" stroke="#a85b05" stroke-width="1.5"/>
+        <text x="${x0 + wA / 2}" y="74" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">${labelA} (${p})</text>
+        <text x="${x0 + wA + wB / 2}" y="74" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">${labelB} (${q})</text>
+        <text x="${x0 + wA / 2}" y="114" text-anchor="middle" font-size="14" font-weight="800" fill="#145058">${valAText}</text>
+        <text x="${x0 + wA + wB / 2}" y="114" text-anchor="middle" font-size="14" font-weight="800" fill="#8f4e04">${valBText}</text>
+      </svg>
+    `;
+  },
+
+  // 等しい比の矢印図（U5）
+  equalRatioCard(leftA, leftB, rightA, rightB) {
+    return `
+      <svg viewBox="0 0 460 130" role="img" aria-label="等しい比の図">
+        <rect x="4" y="4" width="452" height="122" rx="12" fill="#fff" stroke="#d9d5c8"/>
+        <rect x="30" y="34" width="142" height="58" rx="12" fill="#eaf4f5" stroke="#1d6f7a" stroke-width="2"/>
+        <text x="101" y="71" text-anchor="middle" font-size="24" font-weight="800" fill="#145058">${leftA} : ${leftB}</text>
+        <text x="230" y="71" text-anchor="middle" font-size="26" font-weight="900" fill="#1f2a33">＝</text>
+        <rect x="288" y="34" width="142" height="58" rx="12" fill="#fdf3e3" stroke="#d97706" stroke-width="2"/>
+        <text x="359" y="71" text-anchor="middle" font-size="24" font-weight="800" fill="#8f4e04">${rightA} : ${rightB}</text>
+        <text x="230" y="112" text-anchor="middle" font-size="12" font-weight="700" fill="#5a6a75">同じ数でわる・かける → 等しい比</text>
+      </svg>
+    `;
+  },
+
+  // 長方形比例配分（U5）
+  rectPerimeter(p, q, perimeter, askSide) {
+    const scale = 190 / Math.max(p, q);
+    const w = Math.max(60, q * scale);
+    const h = Math.max(46, p * scale);
+    const x = (440 - w) / 2;
+    const y = (166 - h) / 2 + 8;
+    const markId = nextSvgId("rect");
+    return `
+      <svg viewBox="0 0 440 190" role="img" aria-label="長方形の図">
+        <defs><pattern id="${markId}" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M0 12 L12 0" stroke="#e4eef0" stroke-width="1"/></pattern></defs>
+        <rect x="4" y="4" width="432" height="182" rx="12" fill="#fff" stroke="#d9d5c8"/>
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${markId})" stroke="#1d6f7a" stroke-width="3"/>
+        <text x="${x - 10}" y="${y + h / 2 + 5}" text-anchor="end" font-size="14" font-weight="800" fill="${askSide === "たて" ? "#c84646" : "#145058"}">たて(${p})${askSide === "たて" ? "＝？" : ""}</text>
+        <text x="${x + w / 2}" y="${y + h + 22}" text-anchor="middle" font-size="14" font-weight="800" fill="${askSide === "よこ" ? "#c84646" : "#145058"}">よこ(${q})${askSide === "よこ" ? "＝？" : ""}</text>
+        <text x="220" y="26" text-anchor="middle" font-size="14" font-weight="800" fill="#8f4e04">まわりの長さ（ぜんぶで）${perimeter} cm</text>
+      </svg>
+    `;
+  },
+
+  // 式カード（U6）
+  exprCard(exprText, subText = "") {
+    return `
+      <svg viewBox="0 0 440 116" role="img" aria-label="式のカード">
+        <rect x="6" y="6" width="428" height="104" rx="14" fill="#fff" stroke="#1d6f7a" stroke-width="2.5"/>
+        <text x="220" y="${subText ? 60 : 66}" text-anchor="middle" font-size="30" font-weight="900" fill="#145058">${exprText}</text>
+        ${subText ? `<text x="220" y="90" text-anchor="middle" font-size="13" font-weight="700" fill="#5a6a75">${subText}</text>` : ""}
+      </svg>
+    `;
+  },
+
+  // 袋とまとまりSVG（U6 単位ひっかけ）
+  bagsDiagram(nPerBag, bagLabel, actionText) {
+    const drawBag = (cx, lbl) => `
+      <g>
+        <rect x="${cx}" y="38" width="66" height="62" rx="12" fill="#eaf4f5" stroke="#1d6f7a" stroke-width="2"/>
+        <path d="M ${cx + 18} 38 L ${cx + 26} 24 L ${cx + 40} 24 L ${cx + 48} 38" fill="#1d6f7a"/>
+        <text x="${cx + 33}" y="74" text-anchor="middle" font-size="14" font-weight="800" fill="#145058">${lbl}</text>
+      </g>
+    `;
+    return `
+      <svg viewBox="0 0 460 144" role="img" aria-label="袋のまとまり図">
+        <rect x="4" y="4" width="452" height="136" rx="12" fill="#fff" stroke="#d9d5c8"/>
+        ${drawBag(38, nPerBag + "こ")}
+        ${drawBag(118, nPerBag + "こ")}
+        <text x="210" y="75" font-size="22" font-weight="900" fill="#5a6a75">…</text>
+        ${drawBag(246, nPerBag + "こ")}
+        <rect x="330" y="44" width="110" height="50" rx="10" fill="#fdf3e3" stroke="#d97706" stroke-width="2"/>
+        <text x="385" y="74" text-anchor="middle" font-size="14" font-weight="800" fill="#8f4e04">${actionText}</text>
+        <text x="175" y="124" text-anchor="middle" font-size="13" font-weight="800" fill="#1f2a33">ぜんぶで ${bagLabel}</text>
+      </svg>
+    `;
+  },
+
+  // 関係マシンSVG（U6 2ステップ）
+  ruleMachine(xLabel, ruleLabel, yLabel) {
+    return `
+      <svg viewBox="0 0 460 120" role="img" aria-label="計算ルールマシン">
+        <rect x="4" y="4" width="452" height="112" rx="12" fill="#fff" stroke="#d9d5c8"/>
+        <rect x="24" y="34" width="96" height="52" rx="10" fill="#eaf4f5" stroke="#1d6f7a" stroke-width="2"/>
+        <text x="72" y="65" text-anchor="middle" font-size="15" font-weight="800" fill="#145058">${xLabel}</text>
+        <text x="138" y="66" text-anchor="middle" font-size="22" font-weight="900" fill="#5a6a75">→</text>
+        <rect x="156" y="28" width="148" height="64" rx="12" fill="#fdf3e3" stroke="#d97706" stroke-width="2.5"/>
+        <text x="230" y="66" text-anchor="middle" font-size="18" font-weight="900" fill="#8f4e04">${ruleLabel}</text>
+        <text x="322" y="66" text-anchor="middle" font-size="22" font-weight="900" fill="#5a6a75">→</text>
+        <rect x="340" y="34" width="96" height="52" rx="10" fill="#e6f6ee" stroke="#1f8a5b" stroke-width="2"/>
+        <text x="388" y="65" text-anchor="middle" font-size="15" font-weight="800" fill="#1f8a5b">${yLabel}</text>
+      </svg>
+    `;
+  },
+
+  // 式のパーツ色分けブロックSVG（U6）
+  exprBlocks(part1, part2, op = "＋", hlIndex = 1) {
+    return `
+      <svg viewBox="0 0 460 120" role="img" aria-label="式のブロック図">
+        <rect x="4" y="4" width="452" height="112" rx="12" fill="#fff" stroke="#d9d5c8"/>
+        <rect x="36" y="28" width="170" height="60" rx="12" fill="${hlIndex === 0 ? "#fdeed9" : "#eaf4f5"}" stroke="${hlIndex === 0 ? "#d97706" : "#1d6f7a"}" stroke-width="${hlIndex === 0 ? 3 : 2}"/>
+        <text x="121" y="66" text-anchor="middle" font-size="24" font-weight="900" fill="#1f2a33">${part1}</text>
+        <text x="230" y="67" text-anchor="middle" font-size="26" font-weight="900" fill="#5a6a75">${op}</text>
+        <rect x="254" y="28" width="170" height="60" rx="12" fill="${hlIndex === 1 ? "#fdeed9" : "#eaf4f5"}" stroke="${hlIndex === 1 ? "#d97706" : "#1d6f7a"}" stroke-width="${hlIndex === 1 ? 3 : 2}"/>
+        <text x="339" y="66" text-anchor="middle" font-size="24" font-weight="900" fill="#1f2a33">${part2}</text>
+      </svg>
+    `;
+  },
+
+  // 座標グラフSVG（U7 比例1本・2本比較・反比例双曲線）
+  coordGraph({ maxX, maxY, stepX, stepY, xUnit, yUnit, lines = [], curve = null, points = [] }) {
+    const padL = 56, padR = 26, padT = 24, padB = 42;
+    const W = 440, H = 260;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const toX = x => padL + (x / maxX) * plotW;
+    const toY = y => padT + plotH - (y / maxY) * plotH;
+
+    let grid = "";
+    for (let x = 0; x <= maxX; x += stepX) {
+      const px = toX(x);
+      grid += `<line x1="${px}" y1="${padT}" x2="${px}" y2="${padT + plotH}" stroke="${x === 0 ? "#1f2a33" : "#d9e2e5"}" stroke-width="${x === 0 ? 2 : 1}"/>`;
+      grid += `<text x="${px}" y="${padT + plotH + 17}" text-anchor="middle" font-size="11" font-weight="700" fill="#5a6a75">${x}</text>`;
+    }
+    for (let y = 0; y <= maxY; y += stepY) {
+      const py = toY(y);
+      grid += `<line x1="${padL}" y1="${py}" x2="${padL + plotW}" y2="${py}" stroke="${y === 0 ? "#1f2a33" : "#d9e2e5"}" stroke-width="${y === 0 ? 2 : 1}"/>`;
+      if (y > 0) grid += `<text x="${padL - 8}" y="${py + 4}" text-anchor="end" font-size="11" font-weight="700" fill="#5a6a75">${y}</text>`;
+    }
+
+    let lineSvg = "";
+    lines.forEach(ln => {
+      const x2 = Math.min(maxX, maxY / ln.k);
+      const y2 = ln.k * x2;
+      lineSvg += `<line x1="${toX(0)}" y1="${toY(0)}" x2="${toX(x2)}" y2="${toY(y2)}" stroke="${ln.color}" stroke-width="3" stroke-linecap="round"/>`;
+      if (ln.label) {
+        lineSvg += `<text x="${toX(x2) - 4}" y="${Math.max(padT + 14, toY(y2) - 6)}" text-anchor="end" font-size="12" font-weight="800" fill="${ln.color}">${ln.label}</text>`;
+      }
+    });
+
+    let curveSvg = "";
+    if (curve) {
+      const A = curve.A;
+      let d = "";
+      let started = false;
+      for (let i = 1; i <= 80; i++) {
+        const xv = (maxX * i) / 80;
+        const yv = A / xv;
+        if (yv > maxY) continue;
+        const px = toX(xv), py = toY(yv);
+        d += started ? ` L ${px.toFixed(1)} ${py.toFixed(1)}` : `M ${px.toFixed(1)} ${py.toFixed(1)}`;
+        started = true;
+      }
+      curveSvg = `<path d="${d}" fill="none" stroke="${curve.color || "#1d6f7a"}" stroke-width="3"/>`;
+    }
+
+    let ptSvg = "";
+    points.forEach(pt => {
+      if (pt.x > maxX || pt.y > maxY) return;
+      ptSvg += `<circle cx="${toX(pt.x)}" cy="${toY(pt.y)}" r="5" fill="${pt.color || "#d97706"}" stroke="#fff" stroke-width="2"/>`;
+    });
+
+    return `
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="グラフ">
+        <rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="12" fill="#fff" stroke="#d9d5c8"/>
+        ${grid}
+        ${lineSvg}
+        ${curveSvg}
+        ${ptSvg}
+        <text x="${padL + plotW}" y="${H - 6}" text-anchor="end" font-size="11" font-weight="800" fill="#1f2a33">${xUnit}</text>
+        <text x="12" y="${padT + 4}" font-size="11" font-weight="800" fill="#1f2a33">${yUnit}</text>
+      </svg>
+    `;
+  },
+
+  // 3枚ミニグラフ（U7 比例はどれか）
+  miniGraphSVG(kind) {
+    let shape = "";
+    if (kind === "prop") {
+      shape = `<line x1="18" y1="68" x2="88" y2="16" stroke="#1d6f7a" stroke-width="3"/>`;
+    } else if (kind === "offset") {
+      shape = `<line x1="18" y1="48" x2="88" y2="14" stroke="#1d6f7a" stroke-width="3"/>`;
+    } else if (kind === "curve") {
+      shape = `<path d="M 24 14 Q 36 52 88 62" fill="none" stroke="#1d6f7a" stroke-width="3"/>`;
+    } else {
+      shape = `<polyline points="18,68 42,46 62,54 88,20" fill="none" stroke="#1d6f7a" stroke-width="3"/>`;
+    }
+    return `
+      <svg viewBox="0 0 100 80" width="96" height="76" aria-hidden="true">
+        <rect x="2" y="2" width="96" height="76" rx="8" fill="#faf9f5" stroke="#d9d5c8"/>
+        <line x1="18" y1="10" x2="18" y2="68" stroke="#5a6a75" stroke-width="1.8"/>
+        <line x1="18" y1="68" x2="90" y2="68" stroke="#5a6a75" stroke-width="1.8"/>
+        <text x="11" y="73" font-size="9" font-weight="700" fill="#5a6a75">0</text>
+        ${shape}
+      </svg>
+    `;
+  }
+};
+
+/* =====================================================================
+ * 6. U5・U6・U7 類問ジェネレータ
+ * ===================================================================== */
+
+// ---------- U5: 比（5パターン） ----------
+function genU5(opts = {}) {
+  const pool = opts.onlyTrap ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4];
+  const pat = pick(pool);
+
+  // パターン1: 比を簡単にする
+  if (pat === 0) {
+    const mode = pick(["invFrac", "decimal", "int"]);
+    if (mode === "invFrac") {
+      const pairs = [[6,9],[6,10],[8,12],[9,12],[10,15],[6,8],[4,6],[12,16],[12,18]];
+      const [a, b] = pick(pairs);
+      const s = simplifyFrac(b, a);
+      const ans = `${s.n} : ${s.d}`;
+      const choices = uniqueChoices(
+        { key: ans, html: ans },
+        [
+          { key: `${b}:${a}`, html: `${b} : ${a}` }, // 途中止め
+          { key: `${s.d}:${s.n}`, html: `${s.d} : ${s.n}` }, // 逆順
+          { key: `${a}:${b}`, html: `${a} : ${b}` } // そのまま
+        ],
+        i => ({ key: `${s.n + i}:${s.d}`, html: `${s.n + i} : ${s.d}` })
+      );
+      return {
+        unitId: "U5", trapLevel: 2, trapTag: "途中止め約分",
+        prompt: `<ruby>次<rt>つぎ</rt></ruby>の<ruby>比<rt>ひ</rt></ruby>を、いちばん<ruby>簡単<rt>かんたん</rt></ruby>な<ruby>整数<rt>せいすう</rt></ruby>の<ruby>比<rt>ひ</rt></ruby>にしましょう。<br><span class="dojo-math lg">${fmtFracHTML(1, a)} : ${fmtFracHTML(1, b)}</span>`,
+        visualHTML: SVG.ratioBars(`1/${a}`, a, `1/${b}`, b, false),
+        choices, cols: 2,
+        hint: `まず分母の<ruby>最小公倍数<rt>さいしょうこうばいすう</rt></ruby>（${lcm(a, b)}）を両方にかけて、そのあと<strong>同じ数でわれるか</strong>たしかめよう！`,
+        explain: `両方に ${lcm(a, b)} をかけると ${b} : ${a} のように整数になり、さらに ${gcd(b, a)} でわって <strong>${ans}</strong> になります。`,
+        trapNote: `「${b} : ${a}」のように、まだわれるのに途中で止めてしまうのがよくあるワナだよ！`
+      };
+    }
+    if (mode === "decimal") {
+      const pairs = [[6,9],[8,12],[12,18],[4,10],[15,25],[6,15],[8,20]];
+      const [a10, b10] = pick(pairs);
+      const da = (a10 / 10).toFixed(1), db = (b10 / 10).toFixed(1);
+      const s = simplifyFrac(a10, b10);
+      const ans = `${s.n} : ${s.d}`;
+      const choices = uniqueChoices(
+        { key: ans, html: ans },
+        [
+          { key: `${a10}:${b10}`, html: `${a10} : ${b10}` },
+          { key: `${s.d}:${s.n}`, html: `${s.d} : ${s.n}` },
+          { key: `${a10}:${b10 * 10}`, html: `${a10} : ${b10 * 10}` }
+        ],
+        i => ({ key: `${s.n}:${s.d + i}`, html: `${s.n} : ${s.d + i}` })
+      );
+      return {
+        unitId: "U5", trapLevel: 2, trapTag: "途中止め約分",
+        prompt: `<ruby>次<rt>つぎ</rt></ruby>の<ruby>比<rt>ひ</rt></ruby>を、いちばん<ruby>簡単<rt>かんたん</rt></ruby>な<ruby>整数<rt>せいすう</rt></ruby>の<ruby>比<rt>ひ</rt></ruby>にしましょう。<br><span class="dojo-math lg">${da} : ${db}</span>`,
+        visualHTML: SVG.ratioBars("前", a10, "後", b10, false),
+        choices, cols: 2,
+        hint: `両方に <strong>10</strong> をかけて ${a10} : ${b10} にしてから、${gcd(a10, b10)} でわろう！`,
+        explain: `10倍して ${a10} : ${b10} にし、さらに両方を ${gcd(a10, b10)} でわると <strong>${ans}</strong> になります。`,
+        trapNote: `整数にしたあと「もう終わった！」と ${a10} : ${b10} のままにしないように注意！`
+      };
+    }
+    const pairs = [[18,24],[24,36],[21,35],[16,28],[12,18],[20,30]];
+    const [a, b] = pick(pairs);
+    const s = simplifyFrac(a, b);
+    const ans = `${s.n} : ${s.d}`;
+    const g = gcd(a, b);
+    const choices = uniqueChoices(
+      { key: ans, html: ans },
+      [
+        { key: `${a / 2}:${b / 2}`, html: `${a % 2 === 0 && b % 2 === 0 ? `${a / 2} : ${b / 2}` : `${s.n * 2} : ${s.d * 2}`}` },
+        { key: `${s.d}:${s.n}`, html: `${s.d} : ${s.n}` },
+        { key: `${a - g}:${b - g}`, html: `${a - g} : ${b - g}` }
+      ],
+      i => ({ key: `${s.n + i}:${s.d + 1}`, html: `${s.n + i} : ${s.d + 1}` })
+    );
+    return {
+      unitId: "U5", trapLevel: 1, trapTag: "途中止め約分",
+      prompt: `<ruby>次<rt>つぎ</rt></ruby>の<ruby>比<rt>ひ</rt></ruby>を、いちばん<ruby>簡単<rt>かんたん</rt></ruby>な<ruby>整数<rt>せいすう</rt></ruby>の<ruby>比<rt>ひ</rt></ruby>にしましょう。<br><span class="dojo-math lg">${a} : ${b}</span>`,
+      visualHTML: SVG.ratioBars("前", a, "後", b, false),
+      choices, cols: 2,
+      hint: `<strong>最大公約数</strong>の ${g} で、両方をわろう。`,
+      explain: `両方を ${g} でわると、<strong>${ans}</strong> になります。`,
+      trapNote: `2で1回わっただけで止めず、もうわれないか最後にもう一度見よう！`
+    };
+  }
+
+  // パターン2: 比の値
+  if (pat === 1) {
+    const pairs = [[4,6],[6,10],[9,12],[6,4],[10,6],[5,8],[7,9]];
+    const [a, b] = pick(pairs);
+    const s = simplifyFrac(a, b);
+    const ansKey = `${s.n}/${s.d}`;
+    const choices = uniqueChoices(
+      { key: ansKey, html: `<span class="dojo-math md">${fmtFracHTML(s.n, s.d)}</span>` },
+      [
+        { key: `${b}/${a}`, html: `<span class="dojo-math md">${fmtFracHTML(b, a)}</span>` }, // 逆数
+        { key: `${a}/${a + b}`, html: `<span class="dojo-math md">${fmtFracHTML(a, a + b)}</span>` }, // 全体との割合
+        { key: `raw_${a}/${b}`, html: `<span class="dojo-math md">${fmtFracHTML(a, b, true)}</span>` } // 約分忘れ
+      ],
+      i => ({ key: `${s.n}/${s.d + i}`, html: `<span class="dojo-math md">${fmtFracHTML(s.n, s.d + i)}</span>` })
+    );
+    return {
+      unitId: "U5", trapLevel: 2, trapTag: "比の値（逆数・全体混同）",
+      prompt: `<strong>${a} : ${b}</strong> の<ruby>比<rt>ひ</rt></ruby>の<ruby>値<rt>あたい</rt></ruby>はどれですか？`,
+      visualHTML: SVG.ratioBars("まえ", a, "うしろ", b, true),
+      choices, cols: 2,
+      hint: `「<ruby>比<rt>ひ</rt></ruby>の<ruby>値<rt>あたい</rt></ruby>」＝ <strong>まえ ÷ うしろ</strong>（うしろを 1 と見たときのまえの<ruby>数<rt>かず</rt></ruby>）だよ！`,
+      explain: `${a} ÷ ${b} ＝ ${fmtFracHTML(a, b, true)}。約分して <strong>${fmtFracHTML(s.n, s.d)}</strong> です。`,
+      trapNote: `「${fmtFracHTML(a, a + b)}」（全体に対する割合）や、逆数にしないように注意しよう！`
+    };
+  }
+
+  // パターン3: 片方からもう一方・全体を逆算
+  if (pat === 2) {
+    const themes = [
+      { a: "青えのぐ", b: "黄えのぐ", u: "mL" },
+      { a: "麦茶", b: "牛乳", u: "mL" },
+      { a: "小麦粉", b: "バター", u: "g" },
+      { a: "りんご果汁", b: "炭酸水", u: "mL" }
+    ];
+    const th = pick(themes);
+    const p = pick([2, 3, 4, 5]);
+    const q = pick([2, 3, 5, 7].filter(x => x !== p && gcd(x, p) === 1));
+    const unit = pick([20, 30, 40, 50, 100]);
+    const askTotal = Math.random() < 0.45;
+    if (askTotal) {
+      const m = p * unit;
+      const bVal = q * unit;
+      const ans = m + bVal;
+      const choices = uniqueChoices(
+        { key: String(ans), html: `${ans} ${th.u}` },
+        [
+          { key: String(bVal), html: `${bVal} ${th.u}` }, // 合計の見落とし
+          { key: String(p * q * unit), html: `${p * q * unit} ${th.u}` },
+          { key: String(m + q), html: `${m + q} ${th.u}` }
+        ],
+        i => ({ key: String(ans + i * 50), html: `${ans + i * 50} ${th.u}` })
+      );
+      return {
+        unitId: "U5", trapLevel: 3, trapTag: "合計の見落とし",
+        prompt: `${th.a}と${th.b}を <strong>${p} : ${q}</strong> の<ruby>比<rt>ひ</rt></ruby>でまぜます。${th.a}を <strong>${m}${th.u}</strong> つかうとき、<strong>できたぜんたい</strong>は何${th.u}ですか？`,
+        visualHTML: SVG.mixTape(th.a, p, th.b, q, `${m}${th.u}`, "？", "？"),
+        choices, cols: 2,
+        hint: `まず ${th.b} の<ruby>量<rt>りょう</rt></ruby>を<ruby>出<rt>だ</rt></ruby>してから、最後に<strong>2つをたす</strong>よ！`,
+        explain: `1あたりは ${m} ÷ ${p} ＝ ${unit}${th.u}。${th.b}は ${q}×${unit}＝${bVal}${th.u} なので、全体は ${m}＋${bVal}＝<strong>${ans}${th.u}</strong> です。`,
+        trapNote: `「できた全体」を聞かれているのに、${th.b}（${bVal}${th.u}）を答えてしまうのがワナ！`
+      };
+    } else {
+      const m = q * unit;
+      const ans = p * unit;
+      const wrongMul = Math.round((m * q) / p);
+      const choices = uniqueChoices(
+        { key: String(ans), html: `${ans} ${th.u}` },
+        [
+          { key: String(wrongMul), html: `${wrongMul} ${th.u}` }, // 左右逆転
+          { key: String(ans + m), html: `${ans + m} ${th.u}` },
+          { key: String(m), html: `${m} ${th.u}` }
+        ],
+        i => ({ key: String(ans + i * 20), html: `${ans + i * 20} ${th.u}` })
+      );
+      return {
+        unitId: "U5", trapLevel: 2, trapTag: "左右の逆転",
+        prompt: `${th.a}と${th.b}を <strong>${p} : ${q}</strong> の<ruby>比<rt>ひ</rt></ruby>でまぜます。<strong>${th.b}</strong>を <strong>${m}${th.u}</strong> つかうとき、<strong>${th.a}</strong>は何${th.u}いりますか？`,
+        visualHTML: SVG.mixTape(th.a, p, th.b, q, "？", `${m}${th.u}`),
+        choices, cols: 2,
+        hint: `${m}${th.u} は<ruby>比<rt>ひ</rt></ruby>の <strong>「${q}」</strong> にあたるよ！1あたりは ${m} ÷ ${q} だね。`,
+        explain: `比の ${q} が ${m}${th.u} なので、1あたりは ${unit}${th.u}。${th.a}は ${p}×${unit} ＝ <strong>${ans}${th.u}</strong> です。`,
+        trapNote: `どちらの量が与えられているか（左か右か）をよく確認しよう！`
+      };
+    }
+  }
+
+  // パターン4: 等しい比の空欄（□）
+  if (pat === 3) {
+    const sets = [
+      { p: 6, q: 9, k: 5, askLeft: true },   // 6:9 = □:15 -> 10
+      { p: 8, q: 12, k: 5, askLeft: false }, // 8:12 = 10:□ -> 15
+      { p: 10, q: 15, k: 4, askLeft: true }, // 10:15 = □:12 -> 8
+      { p: 4, q: 6, k: 7, askLeft: true },   // 4:6 = □:21 -> 14
+      { p: 6, q: 10, k: 4, askLeft: false }  // 6:10 = 12:□ -> 20
+    ];
+    const st = pick(sets);
+    const s = simplifyFrac(st.p, st.q);
+    const rLeft = s.n * st.k;
+    const rRight = s.d * st.k;
+    const ans = st.askLeft ? rLeft : rRight;
+    const knownR = st.askLeft ? rRight : rLeft;
+    const diffTrap = st.askLeft ? st.p + (knownR - st.q) : st.q + (knownR - st.p);
+
+    const choices = uniqueChoices(
+      { key: String(ans), html: String(ans) },
+      [
+        { key: String(diffTrap), html: String(diffTrap) }, // 差一定ワナ
+        { key: String(ans + 2), html: String(ans + 2) },
+        { key: String(Math.max(1, ans - 2)), html: String(Math.max(1, ans - 2)) }
+      ],
+      i => ({ key: String(ans + i + 3), html: String(ans + i + 3) })
+    );
+    return {
+      unitId: "U5", trapLevel: 2, trapTag: "差が一定のワナ",
+      prompt: `<ruby>等<rt>ひと</rt></ruby>しい<ruby>比<rt>ひ</rt></ruby>になるように、<strong>□</strong> にあてはまる<ruby>数<rt>かず</rt></ruby>をえらびましょう。`,
+      visualHTML: SVG.equalRatioCard(st.p, st.q, st.askLeft ? "□" : rLeft, st.askLeft ? rRight : "□"),
+      choices, cols: 2,
+      hint: `まず <strong>${st.p} : ${st.q}</strong> を<ruby>簡単<rt>かんたん</rt></ruby>な<ruby>比<rt>ひ</rt></ruby>（<strong>${s.n} : ${s.d}</strong>）になおしてから、何倍か考えよう！`,
+      explain: `${st.p} : ${st.q} ＝ ${s.n} : ${s.d}。${st.k}倍すると ${rLeft} : ${rRight} なので、□ ＝ <strong>${ans}</strong> です。`,
+      trapNote: `「同じ数をたしても比は等しい」と勘違いする <strong>差一定のワナ（${diffTrap}）</strong> に注意！`
+    };
+  }
+
+  // パターン5: 比例配分（通常 / 長方形の周半分）
+  const isRect = Math.random() < 0.5;
+  if (isRect) {
+    const p = pick([2, 3, 4]);
+    const q = pick([3, 5, 7].filter(x => x !== p && gcd(x, p) === 1));
+    const unit = pick([3, 4, 5, 6]);
+    const half = (p + q) * unit;
+    const perim = half * 2;
+    const askSide = pick(["たて", "よこ"]);
+    const ans = (askSide === "たて" ? p : q) * unit;
+    const trapNoHalf = ans * 2;
+    const trapOther = (askSide === "たて" ? q : p) * unit;
+    const choices = uniqueChoices(
+      { key: String(ans), html: `${ans} cm` },
+      [
+        { key: String(trapNoHalf), html: `${trapNoHalf} cm` }, // 周Lのまま配分
+        { key: String(trapOther), html: `${trapOther} cm` },   // 逆の辺
+        { key: String(Math.round(perim / (p + q))), html: `${Math.round(perim / (p + q))} cm` }
+      ],
+      i => ({ key: String(ans + i * 3), html: `${ans + i * 3} cm` })
+    );
+    return {
+      unitId: "U5", trapLevel: 3, trapTag: "周を半分にしない",
+      prompt: `長さ <strong>${perim}cm</strong> のひもをすべてつかって、<strong>たて : よこ ＝ ${p} : ${q}</strong> の長方形を作ります。<strong>${askSide}</strong> の長さは何cmですか？`,
+      visualHTML: SVG.rectPerimeter(p, q, perim, askSide),
+      choices, cols: 2,
+      hint: `まわりの長さは「たて＋よこ」の <strong>2つ分</strong>！まず半分（${half}cm）にしてから分けよう。`,
+      explain: `たて＋よこ ＝ ${perim} ÷ 2 ＝ ${half}cm。これを ${p} : ${q} に分けるので、${half} × ${fmtFracHTML(askSide === "たて" ? p : q, p + q)} ＝ <strong>${ans}cm</strong> です。`,
+      trapNote: `まわりの ${perim}cm をそのまま分けてしまう（${trapNoHalf}cm）のが最大のワナ！`
+    };
+  } else {
+    const p = pick([2, 3, 4]);
+    const q = pick([3, 5, 7].filter(x => x !== p && gcd(x, p) === 1));
+    const unit = pick([10, 20, 30, 40, 50]);
+    const total = (p + q) * unit;
+    const bigVal = Math.max(p, q) * unit;
+    const smallVal = Math.min(p, q) * unit;
+    const ask = pick(["big", "small", "diff"]);
+    const ans = ask === "big" ? bigVal : ask === "small" ? smallVal : (bigVal - smallVal);
+    const askTxt = ask === "big" ? "大きいほう" : ask === "small" ? "小さいほう" : "2つの量のちがい";
+    const choices = uniqueChoices(
+      { key: String(ans), html: `${ans} mL` },
+      [
+        { key: String(ask === "big" ? smallVal : bigVal), html: `${ask === "big" ? smallVal : bigVal} mL` },
+        { key: String(unit), html: `${unit} mL` },
+        { key: String(Math.round(total / 2)), html: `${Math.round(total / 2)} mL` }
+      ],
+      i => ({ key: String(ans + i * 20), html: `${ans + i * 20} mL` })
+    );
+    return {
+      unitId: "U5", trapLevel: 2, trapTag: "比例配分の読みちがい",
+      prompt: `<strong>${total}mL</strong> のジュースを、<strong>${p} : ${q}</strong> に分けます。<strong>${askTxt}</strong>は何mLですか？`,
+      visualHTML: SVG.mixTape("A", p, "B", q, "？", "？", `${total}mL`),
+      choices, cols: 2,
+      hint: `全体 ${total}mL を <strong>${p}＋${q}＝${p + q}</strong> でわって、まず「1あたり」を出そう！`,
+      explain: `1あたりは ${total} ÷ ${p + q} ＝ ${unit}mL。A=${p * unit}mL、B=${q * unit}mL なので、${askTxt}は <strong>${ans}mL</strong> です。`,
+      trapNote: `「大きいほう／小さいほう／ちがい」のどれを聞かれているか、最後に指さして確認しよう！`
+    };
+  }
+}
+
+// ---------- U6: 文字と式（4パターン） ----------
+function genU6() {
+  const pat = pick([0, 1, 2, 3]);
+
+  // パターン1: 式から生活場面を選ぶ（5択）
+  if (pat === 0) {
+    const k = pick([18, 24, 36, 40, 48]);
+    const op = pick(["divKX", "divXK", "subKX", "mulKX"]);
+    const scenes = [
+      { key: "divKX", expr: `${k} ÷ x ＝ y`, text: `${k}こあるミニトマトを、1ふくろに xこずつ入れると、ちょうど yふくろできました。` },
+      { key: "divXK", expr: `x ÷ ${k} ＝ y`, text: `xまいの折り紙を、${k}人に同じ数ずつくばると、1人分は yまいになりました。` },
+      { key: "subKX", expr: `${k} − x ＝ y`, text: `ぜんぶで ${k}ページある本を xページ読んだので、残りは yページです。` },
+      { key: "subXK", expr: `x − ${k} ＝ y`, text: `x円もっていて ${k}円のえんぴつを買うと、残りは y円です。` },
+      { key: "mulKX", expr: `${k} × x ＝ y`, text: `1日 ${k}円ずつ貯金します。x日つづけると、y円たまります。` }
+    ];
+    const target = scenes.find(s => s.key === op);
+    const choices = shuffle(scenes.map(s => ({ key: s.key, html: s.text, isCorrect: s.key === op })));
+    return {
+      unitId: "U6", trapLevel: 2, trapTag: "÷の逆転",
+      prompt: `つぎの<ruby>式<rt>しき</rt></ruby>にあらわされる<ruby>場面<rt>ばめん</rt></ruby>はどれですか？`,
+      visualHTML: SVG.exprCard(target.expr, "x と y のならび方に注目しよう"),
+      choices, cols: 1,
+      hint: `x に <strong>${k === 24 ? 6 : 4}</strong> などの<ruby>簡単<rt>かんたん</rt></ruby>な<ruby>数<rt>かず</rt></ruby>を入れて、話が合うかためしてみよう！`,
+      explain: `<strong>${target.expr}</strong> になる場面は「${target.text}」です。`,
+      trapNote: `「${k} ÷ x」と「x ÷ ${k}」のように、まえと後ろが逆の選択肢に要注意！`
+    };
+  }
+
+  // パターン2: 単位・まとまりひっかけの立式
+  if (pat === 1) {
+    const n = pick([12, 16, 18, 20, 24]);
+    const b = pick([3, 4, 5]);
+    const item = pick(["お菓子", "色紙", "ビー玉", "シール"]);
+    const unit = pick(["ふくろ", "箱", "たば"]);
+    const kind = pick(["subBag", "subOne", "addBag", "subPerBag"]);
+    const textMap = {
+      subBag: `ちょうど <strong>${b}${unit}</strong> くばりました。残りの<strong>こ数</strong>はいくつですか？`,
+      subOne: `<strong>${b}こ</strong> だけくばりました。残りの<strong>こ数</strong>はいくつですか？`,
+      addBag: `新しく <strong>${b}${unit}</strong> 買い足しました。全部の<strong>こ数</strong>はいくつですか？`,
+      subPerBag: `1${unit}の数を <strong>${b}こ</strong> へらして a${unit}つくりました。全部の<strong>こ数</strong>はいくつですか？`
+    };
+    const choices = shuffle([
+      { key: "subBag", html: `${n} × (a − ${b})`, isCorrect: kind === "subBag" },
+      { key: "subOne", html: `${n} × a − ${b}`, isCorrect: kind === "subOne" },
+      { key: "addBag", html: `${n} × (a ＋ ${b})`, isCorrect: kind === "addBag" },
+      { key: "subPerBag", html: `(${n} − ${b}) × a`, isCorrect: kind === "subPerBag" }
+    ]);
+    return {
+      unitId: "U6", trapLevel: 3, trapTag: "ふくろと個の混同",
+      prompt: `1${unit}に <strong>${n}こ</strong> 入った${item}が <strong>a${unit}</strong> あります。${textMap[kind]}`,
+      visualHTML: SVG.bagsDiagram(n, `a${unit}`, kind === "subBag" ? `${b}${unit}へる` : kind === "subOne" ? `${b}こへる` : kind === "addBag" ? `${b}${unit}ふえる` : `1${unit}${b}こ減`),
+      choices, cols: 2,
+      hint: `数字のうしろの<ruby>単位<rt>たんい</rt></ruby>が <strong>「${unit}」</strong> なのか <strong>「こ」</strong> なのかに丸をつけよう！`,
+      explain: `1${unit}に ${n}こ なので、${kind === "subBag" ? `残りの${unit}数は (a − ${b}) となり ${n} × (a − ${b})` : kind === "subOne" ? `全体の ${n} × a こから ${b}こ 引いて ${n} × a − ${b}` : kind === "addBag" ? `全体の${unit}数は (a ＋ ${b}) となり ${n} × (a ＋ ${b})` : `1${unit}あたり (${n} − ${b}) こで a${unit}分なので (${n} − ${b}) × a`} です。`,
+      trapNote: `「${b}${unit}」と「${b}こ」のちがいでカッコの場所がまったくかわるよ！`
+    };
+  }
+
+  // パターン3: 2ステップ（関係式 → 代入＋説明）
+  if (pat === 2) {
+    const p = pick([120, 150, 180, 200]);
+    const q = pick([80, 100, 120]);
+    const m = pick([4, 5, 6, 8]);
+    const ansVal = p * m + q;
+    const isPlus = true;
+    const step1Choices = uniqueChoices(
+      { key: "ok", html: `y ＝ ${p} × x ＋ ${q}` },
+      [
+        { key: "w1", html: `y ＝ (${p} ＋ ${q}) × x` },
+        { key: "w2", html: `y ＝ ${q} × x ＋ ${p}` },
+        { key: "w3", html: `y ＝ ${p} × x` }
+      ]
+    );
+    const step2Choices = uniqueChoices(
+      { key: "ok2", html: `${ansVal}円（本が x＝${m} 冊なので ${p}×${m}＋${q}＝${ansVal} で求めた）` },
+      [
+        { key: "noexp", html: `${ansVal}円（計算したから）` },
+        { key: "swap", html: `${q * m + p}円（${q}×${m}＋${p} で求めた）` },
+        { key: "paren", html: `${(p + q) * m}円（(${p}＋${q})×${m} で求めた）` }
+      ]
+    );
+    return {
+      unitId: "U6", trapLevel: 3, trapTag: "説明不足・カッコの誤り",
+      isTwoStep: true,
+      prompt: `1冊 <strong>${p}円</strong> の本を <strong>x冊</strong> 買い、<strong>${q}円</strong> のギフト箱に入れてもらいます。代金ぜんぶを <strong>y円</strong> とします。`,
+      visualHTML: SVG.ruleMachine("x冊の本", `×${p} ＋ ${q}`, "代金 y円"),
+      step1: {
+        label: "ステップ1：x と y の関係式をえらぼう",
+        choices: step1Choices, cols: 2
+      },
+      step2: {
+        label: `ステップ2：x＝${m} のときの「答えと説明」をえらぼう`,
+        choices: step2Choices, cols: 1
+      },
+      choices: step1Choices, cols: 2,
+      hint: `本は冊数（x）で変わるけど、<strong>ギフト箱は1つだけ（${q}円）</strong>だよ！`,
+      explain: `関係式は <strong>y ＝ ${p} × x ＋ ${q}</strong>。x＝${m} を代入すると ${p}×${m}＋${q}＝<strong>${ansVal}円</strong>。説明では「何をあてはめたか」と「式」をセットで書こう！`,
+      trapNote: `「箱の ${q}円」にも x をかけてしまうワナや、「答えだけ・説明なし」に注意しよう！`
+    };
+  }
+
+  // パターン4: 式のパーツの意味を問う
+  const a = pick([400, 500, 600]);
+  const c = pick([300, 500, 800]);
+  const choices = shuffle([
+    { key: "ok", html: `入場券は <strong>x人分</strong> ふえるけど、駐車代は <strong>1回だけ</strong> はらうから。`, isCorrect: true },
+    { key: "w1", html: `駐車代は人数よりいつも安いから。`, isCorrect: false },
+    { key: "w2", html: `たし算よりかけ算を先に計算したいから。`, isCorrect: false },
+    { key: "w3", html: `x は駐車代の金額をあらわしているから。`, isCorrect: false }
+  ]);
+  return {
+    unitId: "U6", trapLevel: 3, trapTag: "式の意味の理解",
+    prompt: `1人 <strong>${a}円</strong> の入場券を <strong>x人分</strong> 買い、駐車場代 <strong>${c}円</strong> をまとめて払うときの代金は <strong>${a} × x ＋ ${c}</strong> です。<strong>なぜ ${c} には x をかけない</strong>のですか？`,
+    visualHTML: SVG.exprBlocks(`${a} × x`, `${c}`, "＋", 1),
+    choices, cols: 1,
+    hint: `車1台で行くとき、人数が2人→3人になっても<strong>駐車場代はかわるかな？</strong>`,
+    explain: `入場券代は人数 x によって変わりますが、駐車場代 ${c}円 はまとめて1回払うだけなので、x はかけません。`,
+    trapNote: `「式の中のそれぞれの数が、現実の何をあらわしているか」をいつでも確認しよう！`
+  };
+}
+
+// ---------- U7: 比例と反比例（6パターン） ----------
+function genU7() {
+  const pat = pick([0, 1, 2, 3, 4, 5]);
+
+  // パターン1: 比例・反比例の表の穴埋め（飛び値あり）
+  if (pat === 0) {
+    const isProp = Math.random() < 0.6;
+    if (isProp) {
+      const k = pick([3, 4, 5, 6, 7]);
+      const xs = [1, 2, 3, 5, 8];
+      const askX = 8;
+      const ans = k * askX;
+      const diffTrap = k * 5 + (k * 5 - k * 3); // 同じ差をたしてしまうワナ
+      const choices = uniqueChoices(
+        { key: String(ans), html: String(ans) },
+        [
+          { key: String(diffTrap), html: String(diffTrap) },
+          { key: String(k * 6), html: String(k * 6) },
+          { key: String(k * 7), html: String(k * 7) }
+        ],
+        i => ({ key: String(ans + i * 2), html: String(ans + i * 2) })
+      );
+      const tbl = `
+        <table class="dojo-data-table">
+          <tr><th>x</th>${xs.map(x => `<td>${x}</td>`).join("")}</tr>
+          <tr><th>y</th>${xs.map(x => x === askX ? `<td class="blank">□</td>` : `<td>${k * x}</td>`).join("")}</tr>
+        </table>
+      `;
+      return {
+        unitId: "U7", trapLevel: 2, trapTag: "飛び値表の差足し",
+        prompt: `y は x に <strong><ruby>比例<rt>ひれい</rt></ruby></strong> しています。表の <strong>□</strong> に入る<ruby>数<rt>かず</rt></ruby>はいくつですか？`,
+        visualHTML: tbl,
+        choices, cols: 2,
+        hint: `x のならびが <strong>3 → 5 → 8</strong> と「とびとび」になっているよ！<strong>決まった数（y÷x）</strong>を使おう。`,
+        explain: `決まった数は ${k} ÷ 1 ＝ <strong>${k}</strong>。x＝8 のときは ${k} × 8 ＝ <strong>${ans}</strong> です。`,
+        trapNote: `「さっきと同じだけ増えるはず」と差をたしてしまう（${diffTrap}）のが飛び値表のワナ！`
+      };
+    } else {
+      const A = pick([24, 36, 48, 60]);
+      const xs = A === 24 ? [1,2,3,4,6] : A === 36 ? [1,2,3,4,6] : A === 48 ? [2,3,4,6,8] : [2,3,4,5,6];
+      const askX = xs[4];
+      const ans = A / askX;
+      const choices = uniqueChoices(
+        { key: String(ans), html: String(ans) },
+        [
+          { key: String(A - askX), html: String(A - askX) },
+          { key: String(Math.round(A / xs[3])), html: String(Math.round(A / xs[3])) },
+          { key: String(ans + 2), html: String(ans + 2) }
+        ],
+        i => ({ key: String(ans + i + 3), html: String(ans + i + 3) })
+      );
+      const tbl = `
+        <table class="dojo-data-table">
+          <tr><th>x</th>${xs.map(x => `<td>${x}</td>`).join("")}</tr>
+          <tr><th>y</th>${xs.map(x => x === askX ? `<td class="blank">□</td>` : `<td>${A / x}</td>`).join("")}</tr>
+        </table>
+      `;
+      return {
+        unitId: "U7", trapLevel: 2, trapTag: "反比例の計算ミス",
+        prompt: `y は x に <strong><ruby>反比例<rt>はんぴれい</rt></ruby></strong> しています。表の <strong>□</strong> に入る<ruby>数<rt>かず</rt></ruby>はいくつですか？`,
+        visualHTML: tbl,
+        choices, cols: 2,
+        hint: `<ruby>反比例<rt>はんぴれい</rt></ruby>は、<strong>x × y がいつでも同じ数</strong>（${A}）になるよ！`,
+        explain: `x × y ＝ <strong>${A}</strong> なので、${askX} × □ ＝ ${A} → □ ＝ <strong>${ans}</strong> です。`,
+        trapNote: `比例とまちがえてわったり、引き算で求めたりしないように注意しよう！`
+      };
+    }
+  }
+
+  // パターン2: 表から式を選ぶ
+  if (pat === 1) {
+    const isProp = Math.random() < 0.5;
+    if (isProp) {
+      const k = pick([4, 6, 7, 8]);
+      const xs = [1, 2, 3, 4];
+      const tbl = `<table class="dojo-data-table"><tr><th>x</th>${xs.map(x => `<td>${x}</td>`).join("")}</tr><tr><th>y</th>${xs.map(x => `<td>${k * x}</td>`).join("")}</tr></table>`;
+      const choices = shuffle([
+        { key: "ok", html: `y ＝ ${k} × x`, isCorrect: true },
+        { key: "inv", html: `y ＝ ${k} ÷ x`, isCorrect: false },
+        { key: "add", html: `y ＝ x ＋ ${k - 1}`, isCorrect: false },
+        { key: "mul", html: `x × y ＝ ${k}`, isCorrect: false }
+      ]);
+      return {
+        unitId: "U7", trapLevel: 2, trapTag: "比例と反比例の式混同",
+        prompt: `つぎの<ruby>表<rt>ひょう</rt></ruby>の x と y の<ruby>関係<rt>かんけい</rt></ruby>をあらわす<ruby>式<rt>しき</rt></ruby>はどれですか？`,
+        visualHTML: tbl,
+        choices, cols: 2,
+        hint: `x＝1, 2, 3 のとき、<strong>y ÷ x</strong> はいつもいくつになるかな？`,
+        explain: `y ÷ x ＝ ${k} で一定なので、<strong>比例</strong>の式 <strong>y ＝ ${k} × x</strong> になります。`,
+        trapNote: `x＝1のときだけ合う「y ＝ x ＋ ${k - 1}」のワナに気をつけよう！`
+      };
+    } else {
+      const A = pick([24, 30, 36, 48]);
+      const xs = [1, 2, 3, 6];
+      const tbl = `<table class="dojo-data-table"><tr><th>x</th>${xs.map(x => `<td>${x}</td>`).join("")}</tr><tr><th>y</th>${xs.map(x => `<td>${A / x}</td>`).join("")}</tr></table>`;
+      const choices = shuffle([
+        { key: "ok", html: `y ＝ ${A} ÷ x`, isCorrect: true },
+        { key: "prop", html: `y ＝ ${A} × x`, isCorrect: false },
+        { key: "sub", html: `y ＝ ${A + 1} − x`, isCorrect: false },
+        { key: "rev", html: `y ＝ x ÷ ${A}`, isCorrect: false }
+      ]);
+      return {
+        unitId: "U7", trapLevel: 2, trapTag: "比例と反比例の式混同",
+        prompt: `つぎの<ruby>表<rt>ひょう</rt></ruby>の x と y の<ruby>関係<rt>かんけい</rt></ruby>をあらわす<ruby>式<rt>しき</rt></ruby>はどれですか？`,
+        visualHTML: tbl,
+        choices, cols: 2,
+        hint: `x と y を<strong>かける</strong>と、いつでもいくつになるかな？`,
+        explain: `x × y ＝ ${A} で一定なので、<strong>反比例</strong>の式 <strong>y ＝ ${A} ÷ x</strong> になります。`,
+        trapNote: `「y ＝ x ÷ ${A}」のように、わる数とわられる数が逆の式に注意！`
+      };
+    }
+  }
+
+  // パターン3: 比例グラフのSVG読み取り（目盛りひっかけ・外挿）
+  if (pat === 2) {
+    const stepY = pick([2, 5, 10]);
+    const k = stepY * pick([1, 2]);
+    const targetX = pick([8, 10]);
+    const ans = k * targetX;
+    const masuTrap = (k / stepY) * targetX;
+    const choices = uniqueChoices(
+      { key: String(ans), html: `${ans}` },
+      [
+        { key: String(masuTrap), html: `${masuTrap}` }, // 1マス=1と誤読
+        { key: String(k * 5), html: `${k * 5}` },
+        { key: String(ans + stepY * 2), html: `${ans + stepY * 2}` }
+      ],
+      i => ({ key: String(ans + i * stepY), html: String(ans + i * stepY) })
+    );
+    const maxY = stepY * 6;
+    const pts = [{ x: 1, y: k }, { x: 2, y: k * 2 }].filter(p => p.y <= maxY);
+    return {
+      unitId: "U7", trapLevel: 3, trapTag: "目盛り1マス誤読",
+      prompt: `下の<ruby>比例<rt>ひれい</rt></ruby>のグラフを見て、<strong>x＝${targetX}</strong> のときの y の<ruby>値<rt>あたい</rt></ruby>を<ruby>予想<rt>よそう</rt></ruby>しましょう。`,
+      visualHTML: SVG.coordGraph({ maxX: 6, maxY, stepX: 1, stepY, xUnit: "時間(分)", yUnit: "量(L)", lines: [{ k, color: "#1d6f7a", label: "" }], points: pts }),
+      choices, cols: 2,
+      hint: `たての<ruby>目盛<rt>めも</rt></ruby>りは <strong>1マス ＝ ${stepY}</strong> だよ！まず x＝1 のときの y を読もう。`,
+      explain: `x＝1 のとき y＝<strong>${k}</strong> なので、x＝${targetX} では ${k} × ${targetX} ＝ <strong>${ans}</strong> になります。`,
+      trapNote: `たての1マスを「1」と思いこんで数えてしまう（${masuTrap}）のが超よく出るワナ！`
+    };
+  }
+
+  // パターン4: 2本の比例グラフ比較
+  if (pat === 3) {
+    const kA = pick([20, 30, 40]);
+    const kB = kA - pick([10, 15]);
+    const askDiff1 = Math.random() < 0.5;
+    const ans = askDiff1 ? (kA - kB) : (kA - kB) * 3;
+    const t = askDiff1 ? 1 : 3;
+    const choices = uniqueChoices(
+      { key: String(ans), html: `Aのほうが ${ans}L 多い` },
+      [
+        { key: `B${ans}`, html: `Bのほうが ${ans}L 多い` },
+        { key: `kA`, html: `Aのほうが ${kA * t}L 多い` },
+        { key: `swap`, html: `Aのほうが ${(kA - kB) * (askDiff1 ? 3 : 1)}L 多い` }
+      ]
+    );
+    return {
+      unitId: "U7", trapLevel: 3, trapTag: "2本グラフ比較の読みちがい",
+      prompt: `2つの給水パイプ A と B の水そうに入る水の量を表したグラフです。<strong>${t}分間</strong>に入れた水の量の<strong>ちがい</strong>はどれですか？`,
+      visualHTML: SVG.coordGraph({ maxX: 5, maxY: Math.max(200, kA * 5), stepX: 1, stepY: 50, xUnit: "時間(分)", yUnit: "水量(L)", lines: [{ k: kA, color: "#1d6f7a", label: "A" }, { k: kB, color: "#d97706", label: "B" }] }),
+      choices, cols: 2,
+      hint: `<strong>A</strong> の線と <strong>B</strong> の線をくらべて、かたむきが急なほうがたくさん水が入るよ！`,
+      explain: `1分あたり A=${kA}L、B=${kB}L。ちがいは ${kA - kB}L/分 なので、${t}分では <strong>${ans}L</strong> です。`,
+      trapNote: `「1分あたり」なのか「3分間」なのか、聞かれている時間に注意しよう！`
+    };
+  }
+
+  // パターン5: 反比例グラフ（双曲線）
+  if (pat === 4) {
+    const A = pick([24, 36]);
+    const askX = A === 24 ? 6 : 6;
+    const ans = A / askX;
+    const pts = A === 24 ? [{ x: 2, y: 12 }, { x: 4, y: 6 }, { x: 6, y: 4 }] : [{ x: 2, y: 18 }, { x: 4, y: 9 }, { x: 6, y: 6 }];
+    const choices = uniqueChoices(
+      { key: String(ans), html: `${ans}` },
+      [
+        { key: String(A - askX), html: `${A - askX}` },
+        { key: String(askX * 2), html: `${askX * 2}` },
+        { key: String(ans + 2), html: `${ans + 2}` }
+      ]
+    );
+    return {
+      unitId: "U7", trapLevel: 2, trapTag: "反比例グラフの読みちがい",
+      prompt: `面積がいつも同じ長方形の、横の長さ x とたての長さ y のグラフです。<strong>x＝${askX}</strong> のときの y の値はいくつですか？`,
+      visualHTML: SVG.coordGraph({ maxX: 8, maxY: A === 24 ? 14 : 20, stepX: 1, stepY: A === 24 ? 2 : 5, xUnit: "横(cm)", yUnit: "たて(cm)", curve: { A, color: "#1d6f7a" }, points: pts }),
+      choices, cols: 2,
+      hint: `グラフの上の1つの点（x＝4 など）を読んで、<strong>x × y</strong> を計算してみよう！`,
+      explain: `x × y ＝ <strong>${A}</strong>（面積）なので、x＝${askX} のとき y ＝ ${A} ÷ ${askX} ＝ <strong>${ans}</strong> です。`,
+      trapNote: `比例だと思って「${A} − ${askX}」のように引き算しないように注意しよう！`
+    };
+  }
+
+  // パターン6: 関係判定ひっかけ / 3枚ミニグラフ / 誤った意見の指摘
+  const sub = pick(["judge", "miniGraph", "badOpinion"]);
+  if (sub === "miniGraph") {
+    const choices = shuffle([
+      { key: "prop", html: `${SVG.miniGraphSVG("prop")}<div><strong>ア</strong></div>`, isCorrect: true },
+      { key: "offset", html: `${SVG.miniGraphSVG("offset")}<div><strong>イ</strong></div>`, isCorrect: false },
+      { key: "curve", html: `${SVG.miniGraphSVG("curve")}<div><strong>ウ</strong></div>`, isCorrect: false }
+    ]);
+    return {
+      unitId: "U7", trapLevel: 2, trapTag: "原点を通らない直線",
+      prompt: `つぎの3つのグラフのうち、<strong>y が x に<ruby>比例<rt>ひれい</rt></ruby>している</strong>グラフはどれですか？`,
+      visualHTML: `<div style="font-size:0.9rem;font-weight:700;color:var(--muted);">右の <strong>ア・イ・ウ</strong> からえらぼう！</div>`,
+      choices, cols: 3,
+      hint: `比例のグラフは、<strong>①まっすぐな直線</strong> で、<strong>② 0（原点）を通る</strong> のが2つの条件だよ！`,
+      explain: `原点 0 を通る直線は <strong>ア</strong> だけです。イは0を通らないので比例ではありません。`,
+      trapNote: `直線なら何でも比例だと思いこむのがよくあるワナ！`
+    };
+  }
+
+  if (sub === "badOpinion") {
+    const choices = shuffle([
+      { key: "ok", html: `x が 2倍になっても、y が <strong>2倍になっていない</strong>から比例ではない。`, isCorrect: true },
+      { key: "w1", html: `y が 2ずつふえているから比例である。`, isCorrect: false },
+      { key: "w2", html: `x と y がどちらもふえているから比例である。`, isCorrect: false },
+      { key: "w3", html: `x＝0 のときのことは考えなくてよい。`, isCorrect: false }
+    ]);
+    return {
+      unitId: "U7", trapLevel: 3, trapTag: "増えると増える＝比例の誤解",
+      prompt: `ある表を見て、友だちが「x がふえると y もふえるから比例だ！」と言いました。<strong>この意見のまちがいを正しく指摘している</strong>のはどれですか？`,
+      visualHTML: `<table class="dojo-data-table"><tr><th>x</th><td>1</td><td>2</td><td>3</td><td>4</td></tr><tr><th>y</th><td>4</td><td>6</td><td>8</td><td>10</td></tr></table>`,
+      choices, cols: 1,
+      hint: `x＝1 → 2（2倍）のとき、y は <strong>4 → 6</strong> になっているよ！何倍かな？`,
+      explain: `比例は「xが2倍になると <strong>yも2倍</strong>」になる関係です。4から6は2倍ではないので、比例ではありません（y ＝ 2×x＋2）。`,
+      trapNote: `「ふえるとふえる＝比例」という思いこみを、いつでも表の<strong>倍数</strong>でチェックしよう！`
+    };
+  }
+
+  // judge: 15問以上のオリジナル判定バンク
+  const bank = [
+    { t: "正方形の1辺の長さと、まわりの長さ", a: "prop", why: "1辺が x のとき、まわりは 4×x です。" },
+    { t: "一定の速さで歩く時間と、進んだ道のり", a: "prop", why: "速さが一定なら「道のり＝速さ×時間」です。" },
+    { t: "1mの重さが同じ針金の長さと、全体の重さ", a: "prop", why: "長さが2倍なら重さも2倍になります。" },
+    { t: "1冊同じ値段の本の冊数と、代金", a: "prop", why: "代金＝値段×冊数 で比例します。" },
+    { t: "同じ形の写真の、たてと横の拡大倍率", a: "prop", why: "たてを2倍にすれば横も2倍になります。" },
+    { t: "面積が24cm²の平行四辺形の底辺と、高さ", a: "inv", why: "底辺×高さ＝24 で一定なので反比例です。" },
+    { t: "同じ道のりを走る速さと、かかる時間", a: "inv", why: "速さ×時間＝道のり で一定なので反比例です。" },
+    { t: "60まいのカードを同じ数ずつ分ける人数と、1人分", a: "inv", why: "人数×1人分＝60 で反比例です。" },
+    { t: "一定の水そうを満たす、1分あたりの水量と時間", a: "inv", why: "水量×時間＝水そうの量 で反比例です。" },
+    { t: "正方形の1辺の長さと、面積", a: "none", why: "1辺が2倍になると面積は4倍になるので比例しません。" },
+    { t: "円の半径と、面積", a: "none", why: "半径が2倍になると面積は4倍になります。" },
+    { t: "ろうそくの燃えた時間と、残りの長さ", a: "none", why: "和が一定の関係は、比例でも反比例でもありません。" },
+    { t: "人の年れいと、体重", a: "none", why: "決まった倍数関係にはなりません。" },
+    { t: "ひもの長さが20cmの長方形の、たてと横", a: "none", why: "たて＋よこ＝10（和が一定）なのでどちらでもありません。" },
+    { t: "100gのかごに入れたりんごの数と、全体の重さ", a: "none", why: "0このとき100gになり、原点を通らないので比例しません。" }
+  ];
+  const item = pick(bank);
+  const choices = [
+    { key: "prop", html: "比例（ひれい）する", isCorrect: item.a === "prop" },
+    { key: "inv", html: "反比例（はんぴれい）する", isCorrect: item.a === "inv" },
+    { key: "none", html: "どちらでもない", isCorrect: item.a === "none" }
+  ];
+  return {
+    unitId: "U7", trapLevel: 2, trapTag: "増えると増える＝比例の誤解",
+    prompt: `つぎの2つの<ruby>量<rt>りょう</rt></ruby>の<ruby>関係<rt>かんけい</rt></ruby>はどれですか？<br><span style="font-size:1.12rem;color:var(--primary-dark);">「${item.t}」</span>`,
+    visualHTML: SVG.exprCard("x＝1 → 2 倍にしたら？", "y が「2倍」「1/2倍」「それ以外」のどれか考えよう"),
+    choices, cols: 1,
+    hint: `「x を 2倍にしたとき、y も 2倍なら比例、1/2倍なら反比例」でたしかめよう！`,
+    explain: `<strong>${item.a === "prop" ? "比例します" : item.a === "inv" ? "反比例します" : "どちらでもありません"}</strong>。${item.why}`,
+    trapNote: `「ふえるから比例」「へるから反比例」だけで決めず、必ず倍数を確認しよう！`
+  };
+}
+
+function generateQuestion(unitId, options = {}) {
+  if (unitId === "U5") return genU5(options);
+  if (unitId === "U6") return genU6(options);
+  return genU7(options);
+}
+
+/* =====================================================================
+ * 7. UIコントローラー・結果サマリー描画
+ * ===================================================================== */
+const App = {
+  unitFilters: { U5: false, U6: false, U7: false },
+  session: null,
+  toastTimer: null,
+
+  init() {
+    Store.load();
+    this.applySettings();
+    this.bindEvents();
+    this.renderTop();
+  },
+
+  applySettings() {
+    document.body.classList.toggle("no-ruby", !Store.data.settings.furigana);
+    Sound.enabled = !!Store.data.settings.sound;
+    const bf = document.getElementById("btnFurigana");
+    bf.textContent = `ふりがな ${Store.data.settings.furigana ? "ON" : "OFF"}`;
+    bf.classList.toggle("off", !Store.data.settings.furigana);
+    const bs = document.getElementById("btnSound");
+    bs.textContent = `こうかおん ${Store.data.settings.sound ? "ON" : "OFF"}`;
+    bs.classList.toggle("off", !Store.data.settings.sound);
+  },
+
+  toast(msg) {
+    const el = document.getElementById("dojoToast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+  },
+
+  showView(id) {
+    ["viewTop", "viewQuiz", "viewResult"].forEach(v => {
+      document.getElementById(v).classList.toggle("dojo-hidden", v !== id);
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  },
+
+  renderTop() {
+    const grid = document.getElementById("unitCardsGrid");
+    grid.innerHTML = ["U5", "U6", "U7"].map(uid => {
+      const m = UNITS_META[uid];
+      const u = Store.data.units[uid];
+      const rate = Store.getUnitRate(uid);
+      const hasWeak = Object.keys(u.weakTags || {}).length > 0;
+      const isRec = (rate !== null && rate < 70) || hasWeak;
+      const onlyTrap = !!this.unitFilters[uid];
+      return `
+        <div class="dojo-unit-card ${isRec ? "rec" : ""}">
+          <div>
+            <div class="dojo-unit-top">
+              <span class="dojo-unit-code">${m.code}</span>
+              ${isRec ? `<span class="dojo-rec-pill">★ おすすめ</span>` : ""}
+            </div>
+            <h3 class="dojo-unit-title">${m.name}</h3>
+            <p class="dojo-unit-desc">${m.desc}</p>
+          </div>
+          <div>
+            <div class="dojo-prog-bar"><div class="dojo-prog-fill" style="width:${rate || 0}%;"></div></div>
+            <div class="dojo-prog-meta">
+              <span>${rate === null ? "--%" : rate + "%"}</span>
+              <span>${u.correct}/${u.answered}問</span>
+            </div>
+          </div>
+          <div class="dojo-filter-pill">
+            <button class="dojo-filter-btn ${!onlyTrap ? "active" : ""}" data-filter="${uid}:all" type="button">すべて</button>
+            <button class="dojo-filter-btn ${onlyTrap ? "active" : ""}" data-filter="${uid}:trap" type="button">ひっかけ重視</button>
+          </div>
+          <div class="dojo-mode-row">
+            <button class="dojo-btn dojo-btn-primary dojo-btn-sm" data-start="${uid}:5" type="button" style="flex:1;">5問</button>
+            <button class="dojo-btn dojo-btn-outline dojo-btn-sm" data-start="${uid}:10" type="button" style="flex:1;">10問</button>
+            <button class="dojo-btn dojo-btn-ghost dojo-btn-sm" data-start="${uid}:0" type="button" style="flex:1;">エンドレス</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    grid.querySelectorAll("[data-filter]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const [uid, mode] = btn.dataset.filter.split(":");
+        this.unitFilters[uid] = (mode === "trap");
+        Sound.click();
+        this.renderTop();
+      });
+    });
+    grid.querySelectorAll("[data-start]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const [uid, cnt] = btn.dataset.start.split(":");
+        Sound.click();
+        this.startSession("unit", uid, Number(cnt), this.unitFilters[uid]);
+      });
+    });
+
+    // 定着度ダッシュボード
+    document.getElementById("dashUnits").innerHTML = ["U5", "U6", "U7"].map(uid => {
+      const m = UNITS_META[uid];
+      const rate = Store.getUnitRate(uid);
+      return `
+        <div class="dojo-dash-row">
+          <div>${m.code} ${m.name}</div>
+          <div class="dojo-prog-bar"><div class="dojo-prog-fill" style="width:${rate || 0}%;"></div></div>
+          <div style="text-align:right;">${rate === null ? "--%" : rate + "%"}</div>
+        </div>
+      `;
+    }).join("");
+
+    const weakList = [];
+    ["U5", "U6", "U7"].forEach(uid => {
+      const wt = Store.data.units[uid].weakTags || {};
+      Object.entries(wt).forEach(([tag, cnt]) => {
+        if (cnt > 0) weakList.push({ uid, tag, cnt });
+      });
+    });
+    weakList.sort((a, b) => b.cnt - a.cnt);
+    const dashWeak = document.getElementById("dashWeak");
+    if (weakList.length === 0) {
+      dashWeak.innerHTML = `<p style="margin:0;color:var(--muted);font-size:0.86rem;">まだ記録はありません。問題にとりくむと、よくひっかかるポイントがここに出るよ！</p>`;
+    } else {
+      dashWeak.innerHTML = weakList.slice(0, 3).map(w => `
+        <div class="dojo-weak-item">
+          <span><strong>[${w.uid}]</strong> ${w.tag} <small style="color:var(--muted);">(${w.cnt}回)</small></span>
+          <button class="dojo-btn dojo-btn-accent dojo-btn-sm" data-retry-unit="${w.uid}" type="button" style="padding:4px 9px;font-size:0.75rem;">再挑戦</button>
+        </div>
+      `).join("");
+      dashWeak.querySelectorAll("[data-retry-unit]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          Sound.click();
+          this.startSession("unit", btn.dataset.retryUnit, 5, true);
+        });
+      });
+    }
+  },
+
+  startSession(mode, unitId, total, onlyTrap = false) {
+    this.session = {
+      mode, unitId, total, onlyTrap,
+      index: 0, correct: 0,
+      unitBreakdown: { U5: { a: 0, c: 0 }, U6: { a: 0, c: 0 }, U7: { a: 0, c: 0 } },
+      misses: [],
+      currentQ: null,
+      step: 1,
+      answered: false
+    };
+    this.showView("viewQuiz");
+    this.loadNextQuestion();
+  },
+
+  pickSessionUnit() {
+    const s = this.session;
+    if (s.mode === "unit") return s.unitId;
+    if (s.mode === "weak") {
+      const candidates = ["U5", "U6", "U7"].filter(id => Object.keys(Store.data.units[id].weakTags || {}).length > 0);
+      return candidates.length ? pick(candidates) : ["U5", "U6", "U7"][s.index % 3];
+    }
+    return ["U5", "U6", "U7"][s.index % 3];
+  },
+
+  loadNextQuestion() {
+    const s = this.session;
+    if (s.total > 0 && s.index >= s.total) {
+      Sound.finish();
+      this.showView("viewResult");
+      renderResultSummary(s, document.getElementById("resultContainer"));
+      return;
+    }
+    const uid = this.pickSessionUnit();
+    const q = generateQuestion(uid, { onlyTrap: s.onlyTrap });
+    s.currentQ = q;
+    s.step = 1;
+    s.answered = false;
+
+    const m = UNITS_META[q.unitId];
+    document.getElementById("quizUnitBadge").innerHTML = `${m.code} ${m.name}`;
+    const starTxt = q.trapLevel === 1 ? "⭐ 基礎" : q.trapLevel === 2 ? "⭐⭐ ちゅうい" : "⭐⭐⭐ 思考力";
+    document.getElementById("quizTrapBadge").textContent = starTxt;
+    document.getElementById("quizProgText").textContent = s.total > 0 ? `${s.index + 1} / ${s.total}` : `${s.index + 1} 問目`;
+    document.getElementById("quizProgFill").style.width = s.total > 0 ? `${Math.round((s.index / s.total) * 100)}%` : "100%";
+
+    document.getElementById("quizPrompt").innerHTML = q.prompt;
+    document.getElementById("quizVisual").innerHTML = q.visualHTML;
+    document.getElementById("quizHintBox").classList.add("dojo-hidden");
+    document.getElementById("quizExplain").classList.add("dojo-hidden");
+    document.getElementById("btnNextQ").classList.add("dojo-hidden");
+
+    this.renderCurrentChoices();
+  },
+
+  renderCurrentChoices() {
+    const s = this.session;
+    const q = s.currentQ;
+    const stepEl = document.getElementById("quizStepLabel");
+    let choices = q.choices;
+    let cols = q.cols || 2;
+    if (q.isTwoStep) {
+      const st = s.step === 1 ? q.step1 : q.step2;
+      choices = st.choices;
+      cols = st.cols;
+      stepEl.textContent = st.label;
+      stepEl.classList.remove("dojo-hidden");
+    } else {
+      stepEl.classList.add("dojo-hidden");
+    }
+
+    const wrap = document.getElementById("quizChoices");
+    wrap.className = `dojo-choices ${cols === 1 ? "cols-1" : cols === 3 ? "cols-3" : ""}`;
+    wrap.innerHTML = choices.map((c, i) => `
+      <button class="dojo-choice-btn" type="button" data-idx="${i}">
+        <span class="dojo-choice-num">${i + 1}</span>
+        <span class="dojo-choice-body">${c.html}</span>
+        <span class="dojo-choice-mark"></span>
+      </button>
+    `).join("");
+    wrap.querySelectorAll(".dojo-choice-btn").forEach(btn => {
+      btn.addEventListener("click", () => this.answer(Number(btn.dataset.idx)));
+    });
+  },
+
+  answer(idx) {
+    const s = this.session;
+    const q = s.currentQ;
+    if (!s || !q || s.answered) return;
+    const choices = q.isTwoStep ? (s.step === 1 ? q.step1.choices : q.step2.choices) : q.choices;
+    const picked = choices[idx];
+    if (!picked) return;
+    const isOk = !!picked.isCorrect;
+
+    // 2ステップ問題のステップ1通過時
+    if (q.isTwoStep && s.step === 1 && isOk) {
+      Sound.correct();
+      s.step = 2;
+      this.toast("ステップ1せいかい！つぎはステップ2！");
+      this.renderCurrentChoices();
+      return;
+    }
+
+    s.answered = true;
+    s.unitBreakdown[q.unitId].a += 1;
+    Store.record(q.unitId, isOk, q.trapTag, s.mode);
+    if (isOk) {
+      s.correct += 1;
+      s.unitBreakdown[q.unitId].c += 1;
+      Sound.correct();
+    } else {
+      Sound.wrong();
+      s.misses.push({
+        unitId: q.unitId,
+        trapTag: q.trapTag,
+        prompt: q.prompt,
+        explain: q.explain,
+        trapNote: q.trapNote
+      });
+    }
+
+    document.querySelectorAll("#quizChoices .dojo-choice-btn").forEach((btn, i) => {
+      btn.disabled = true;
+      const c = choices[i];
+      const mk = btn.querySelector(".dojo-choice-mark");
+      if (c.isCorrect) {
+        btn.classList.add("correct");
+        mk.textContent = "○";
+        mk.style.color = "var(--ok)";
+      } else if (i === idx) {
+        btn.classList.add("wrong");
+        mk.textContent = "×";
+        mk.style.color = "var(--ng)";
+      } else {
+        btn.classList.add("dim");
+      }
+    });
+
+    const ex = document.getElementById("quizExplain");
+    ex.className = `dojo-explain ${isOk ? "ok" : "ng"}`;
+    ex.innerHTML = `
+      <div class="dojo-explain-head">${isOk ? "せいかい！" : "おしい！ここをチェック"}</div>
+      <div>${q.explain}</div>
+      <div class="dojo-trap-card"><strong>⚠️ ひっかけ注意：</strong>${q.trapNote}</div>
+    `;
+    ex.classList.remove("dojo-hidden");
+    document.getElementById("btnNextQ").classList.remove("dojo-hidden");
+    s.index += 1;
+  },
+
+  bindEvents() {
+    document.getElementById("btnFurigana").addEventListener("click", () => {
+      Store.data.settings.furigana = !Store.data.settings.furigana;
+      Store.save();
+      this.applySettings();
+    });
+    document.getElementById("btnSound").addEventListener("click", () => {
+      Store.data.settings.sound = !Store.data.settings.sound;
+      Store.save();
+      this.applySettings();
+      if (Store.data.settings.sound) Sound.click();
+    });
+    document.getElementById("btnTeacher").addEventListener("click", () => {
+      Sound.click();
+      document.getElementById("modalTeacher").classList.remove("dojo-hidden");
+    });
+
+    // モック検証バー（統合時差し替え）
+    document.getElementById("btnBackHome").addEventListener("click", () => {
+      Sound.click();
+      location.href='index.html';
+      this.showView("viewTop");
+      this.toast("統合時はホーム画面へもどります");
+    });
+    document.getElementById("btnSampleStats").addEventListener("click", () => {
+      Store.injectSample();
+      this.renderTop();
+      this.toast("サンプルせいせきを入れました");
+    });
+    document.getElementById("btnResetAll").addEventListener("click", () => {
+      document.getElementById("modalConfirmReset").classList.remove("dojo-hidden");
+    });
+    document.getElementById("btnDoReset").addEventListener("click", () => {
+      Store.resetAll();
+      document.getElementById("modalConfirmReset").classList.add("dojo-hidden");
+      this.renderTop();
+      this.toast("記録をリセットしました");
+    });
+
+    document.getElementById("btnMix6").addEventListener("click", () => { Sound.click(); this.startSession("mix", null, 6); });
+    document.getElementById("btnMix10").addEventListener("click", () => { Sound.click(); this.startSession("mix", null, 10); });
+    document.getElementById("btnMix15").addEventListener("click", () => { Sound.click(); this.startSession("mix", null, 15); });
+    document.getElementById("btnWeakFocus").addEventListener("click", () => { Sound.click(); this.startSession("weak", null, 6, true); });
+
+    document.getElementById("btnQuitQuiz").addEventListener("click", () => {
+      Sound.click();
+      this.renderTop();
+      this.showView("viewTop");
+    });
+    document.getElementById("btnHintToggle").addEventListener("click", () => {
+      if (!this.session || !this.session.currentQ) return;
+      const hb = document.getElementById("quizHintBox");
+      hb.innerHTML = `<strong>💡 見るポイント：</strong>${this.session.currentQ.hint}`;
+      hb.classList.toggle("dojo-hidden");
+      if (!hb.classList.contains("dojo-hidden")) Sound.hint();
+    });
+    document.getElementById("btnNextQ").addEventListener("click", () => {
+      Sound.click();
+      this.loadNextQuestion();
+    });
+
+    document.querySelectorAll("[data-close]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.getElementById(btn.dataset.close).classList.add("dojo-hidden");
+      });
+    });
+
+    // キーボード操作（INPUT/TEXTAREA/SELECT フォーカス時は無効）
+    document.addEventListener("keydown", (e) => {
+      const tag = (e.target && e.target.tagName) || "";
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
+      if (document.getElementById("viewQuiz").classList.contains("dojo-hidden")) return;
+      if (!this.session) return;
+      if (!this.session.answered && ["1","2","3","4","5"].includes(e.key)) {
+        this.answer(Number(e.key) - 1);
+      } else if (e.key === "Enter" && this.session.answered) {
+        this.loadNextQuestion();
+      }
+    });
+  }
+};
+
+function renderResultSummary(sessionData, containerEl) {
+  const s = sessionData;
+  const total = s.total || s.index;
+  const rate = total ? Math.round((s.correct / total) * 100) : 0;
+  const missHtml = s.misses.length ? `
+    <div class="dojo-miss-list">
+      <div style="font-weight:800;margin-bottom:6px;">🔍 まちがえた問題のふり返り（タップで解説）</div>
+      ${s.misses.map((m, i) => `
+        <div class="dojo-miss-item">
+          <button class="dojo-miss-toggle" type="button" data-miss="${i}">
+            <span>[${m.unitId}] ${m.trapTag}</span><span>▼</span>
+          </button>
+          <div class="dojo-miss-detail dojo-hidden" id="missDetail_${i}">
+            <div style="margin-bottom:4px;">${m.explain}</div>
+            <div style="color:#8f4e04;"><strong>注意：</strong>${m.trapNote}</div>
+          </div>
+        </div>
+      `).join("")}
+    </div>
+  ` : `<p style="color:var(--ok);font-weight:800;">まちがいゼロ！かんぺきです！</p>`;
+
+  containerEl.innerHTML = `
+    <div class="dojo-result">
+      <div style="font-size:2.3rem;">${rate === 100 ? "🏆" : rate >= 80 ? "🎉" : rate >= 60 ? "👍" : "💪"}</div>
+      <div class="dojo-res-score">${total}問中 ${s.correct}問せいかい（${rate}%）</div>
+      <div class="dojo-res-units">
+        ${["U5", "U6", "U7"].map(uid => {
+          const b = s.unitBreakdown[uid];
+          return `<div class="dojo-res-unit-box">${uid} ${UNITS_META[uid].name}<br><span style="color:var(--primary);font-size:1.1rem;">${b.c} / ${b.a}</span></div>`;
+        }).join("")}
+      </div>
+      ${missHtml}
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px;">
+        <button class="dojo-btn dojo-btn-accent" id="resRetry" type="button">もう1回</button>
+        <button class="dojo-btn dojo-btn-primary" id="resWeak" type="button">にがてだけ復習</button>
+        <button class="dojo-btn dojo-btn-ghost" id="resTop" type="button">パート2トップへ</button>
+      </div>
+    </div>
+  `;
+
+  containerEl.querySelectorAll("[data-miss]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.getElementById(`missDetail_${btn.dataset.miss}`).classList.toggle("dojo-hidden");
+    });
+  });
+  containerEl.querySelector("#resRetry").addEventListener("click", () => {
+    Sound.click();
+    App.startSession(s.mode, s.unitId, s.total, s.onlyTrap);
+  });
+  containerEl.querySelector("#resWeak").addEventListener("click", () => {
+    Sound.click();
+    App.startSession("weak", null, Math.max(5, s.misses.length), true);
+  });
+  containerEl.querySelector("#resTop").addEventListener("click", () => {
+    Sound.click();
+    App.renderTop();
+    App.showView("viewTop");
+  });
+}
+
+/* =====================================================================
+ * 8. 外部統合API公開
+ * ===================================================================== */
+window.DOJO_PART2 = {
+  unitIds: ["U5", "U6", "U7"],
+  unitsMeta: UNITS_META,
+  generateQuestion,
+  renderResultSummary
+};
+
+window.addEventListener("DOMContentLoaded", () => App.init());
+</script>
+<a href="index.html" aria-label="目次へもどる" style="position:fixed;left:10px;bottom:10px;z-index:9999;background:#0f766e;color:#fff;text-decoration:none;font:700 14px/1 sans-serif;padding:10px 14px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.25)">← 目次</a>
+</body>
+</html>

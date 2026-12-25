@@ -1,0 +1,2808 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小6算数 パワーアップ道場｜パート1（分数と計算）</title>
+<style>
+/* =====================================================================
+ * 【開発設計メモ：第1工程 / 全4工程】
+ * - 保存キー: localStorage["g6_math_dojo_v1"]
+ * - データスキーマ:
+ *   {
+ *     settings: { ruby: boolean, sound: boolean },
+ *     stats: { [unitId]: { attempts: number, correct: number, streak: number, bestStreak: number } },
+ *     totalAttempts: number,
+ *     totalCorrect: number,
+ *     currentStreak: number,
+ *     bestStreak: number
+ *   }
+ * - ユニットID:
+ *   パート1（実装済）: u1, u2, u3, u4
+ *   パート2（準備中）: u5, u6, u7
+ *   パート3（準備中）: u8, u9, u10, u11
+ *   パート4（準備中）: u12, u13
+ * - SVG <defs> ID管理:
+ *   SVG_HELPERS.nextId(prefix) で単調増加の連番IDを払い出し、衝突を防止する。
+ * ===================================================================== */
+
+:root {
+  --bg: #F6F8FB;
+  --surface: #FFFFFF;
+  --surface-sub: #EEF4F6;
+  --primary: #0F6B75;
+  --primary-dark: #0A4F57;
+  --primary-light: #E2F1F3;
+  --accent: #E08A1E;
+  --accent-light: #FDF1DF;
+  --ok: #1E8E5A;
+  --ok-light: #E4F6EC;
+  --ng: #C94A4A;
+  --ng-light: #FBEAEA;
+  --text: #1F2D3A;
+  --text-sub: #536577;
+  --border: #D5E0E6;
+  --shadow: 0 4px 14px rgba(15, 45, 60, 0.07);
+  --shadow-lg: 0 10px 28px rgba(15, 45, 60, 0.14);
+  --radius: 14px;
+  --radius-sm: 10px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Noto Sans JP", sans-serif;
+  line-height: 1.55;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.no-ruby rt {
+  display: none;
+}
+
+ruby rt {
+  font-size: 0.56em;
+  color: var(--text-sub);
+  font-weight: 500;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+}
+
+button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- 分数表記 ---------- */
+.math-expr {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25em;
+  vertical-align: middle;
+  font-weight: 700;
+}
+
+.math-expr.lg {
+  font-size: 1.65rem;
+  gap: 0.35em;
+}
+
+.math-expr.md {
+  font-size: 1.2rem;
+  gap: 0.28em;
+}
+
+.frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  line-height: 1.05;
+  padding: 0 0.12em;
+  font-variant-numeric: tabular-nums;
+}
+
+.frac .num {
+  padding: 0 0.2em 0.08em;
+  border-bottom: 2px solid currentColor;
+  min-width: 1.1em;
+  text-align: center;
+}
+
+.frac .den {
+  padding: 0.1em 0.2em 0;
+  min-width: 1.1em;
+  text-align: center;
+}
+
+.mixed {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.08em;
+  vertical-align: middle;
+}
+
+.mixed .whole {
+  font-size: 1.05em;
+}
+
+/* ---------- ヘッダー ---------- */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--primary);
+  color: #FFFFFF;
+  box-shadow: 0 2px 10px rgba(10, 50, 60, 0.16);
+}
+
+.header-inner {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.brand-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #FFFFFF;
+  font-weight: 800;
+  font-size: 1.08rem;
+  padding: 4px 8px;
+  border-radius: 8px;
+  transition: background 0.15s;
+}
+
+.brand-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.brand-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  font-weight: 900;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.15);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hdr-btn {
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background 0.15s, transform 0.1s;
+}
+
+.hdr-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.hdr-btn.off {
+  background: rgba(0, 0, 0, 0.2);
+  opacity: 0.78;
+}
+
+/* ---------- メインコンテナ ---------- */
+.container {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ---------- ホーム画面 ---------- */
+.hero-grid {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.hero-card {
+  background: linear-gradient(135deg, #0F6B75 0%, #15828E 100%);
+  color: #FFFFFF;
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hero-title {
+  margin: 0;
+  font-size: 1.28rem;
+  font-weight: 800;
+}
+
+.hero-sub {
+  margin: 4px 0 0;
+  font-size: 0.88rem;
+  opacity: 0.92;
+}
+
+.kpi-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.kpi-pill {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  padding: 7px 12px;
+  min-width: 96px;
+}
+
+.kpi-label {
+  font-size: 0.72rem;
+  opacity: 0.88;
+}
+
+.kpi-val {
+  font-size: 1.22rem;
+  font-weight: 800;
+}
+
+.mix-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-weight: 800;
+  font-size: 0.95rem;
+  transition: transform 0.08s, box-shadow 0.15s, background 0.15s;
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn-accent {
+  background: var(--accent);
+  color: #FFFFFF;
+  box-shadow: 0 3px 0 #B36B11;
+}
+
+.btn-accent:hover {
+  background: #EC962A;
+}
+
+.btn-white {
+  background: #FFFFFF;
+  color: var(--primary-dark);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.16);
+}
+
+.btn-white:hover {
+  background: #F0F7F8;
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: #FFFFFF;
+  box-shadow: 0 3px 0 var(--primary-dark);
+}
+
+.btn-primary:hover {
+  background: #137C88;
+}
+
+.btn-outline {
+  background: #FFFFFF;
+  color: var(--primary);
+  border: 2px solid var(--primary);
+}
+
+.btn-outline:hover {
+  background: var(--primary-light);
+}
+
+.btn-ghost {
+  background: var(--surface-sub);
+  color: var(--text);
+}
+
+.btn-ghost:hover {
+  background: #E0EBEF;
+}
+
+.btn-danger {
+  background: var(--ng);
+  color: #FFFFFF;
+}
+
+.recommend-card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  box-shadow: var(--shadow);
+  border-left: 6px solid var(--accent);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rec-badge {
+  display: inline-block;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #9A5807;
+  background: var(--accent-light);
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.rec-title {
+  margin: 4px 0 2px;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.rec-desc {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-sub);
+}
+
+/* ---------- パート＆ユニットカード ---------- */
+.part-section {
+  margin-bottom: 18px;
+}
+
+.part-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.part-tag {
+  font-size: 0.75rem;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #FFFFFF;
+}
+
+.part-tag.soon {
+  background: #8B9BA8;
+}
+
+.part-title {
+  margin: 0;
+  font-size: 1.06rem;
+  font-weight: 800;
+}
+
+.unit-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.unit-card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 14px;
+  box-shadow: var(--shadow);
+  border: 2px solid transparent;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.unit-card.active:hover {
+  transform: translateY(-2px);
+  border-color: var(--primary);
+  box-shadow: 0 8px 18px rgba(15, 107, 117, 0.14);
+}
+
+.unit-card.locked {
+  background: #F1F4F7;
+  color: #6B7B89;
+  border: 1px dashed #C7D2DA;
+  box-shadow: none;
+  opacity: 0.9;
+}
+
+.unit-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.unit-code {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--primary);
+  background: var(--primary-light);
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.unit-card.locked .unit-code {
+  color: #6B7B89;
+  background: #E2E8EE;
+}
+
+.unit-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-sub);
+  color: var(--text-sub);
+}
+
+.unit-badge.master {
+  background: var(--ok-light);
+  color: var(--ok);
+}
+
+.unit-badge.good {
+  background: var(--accent-light);
+  color: #9A5807;
+}
+
+.unit-name {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.unit-desc {
+  margin: 0;
+  font-size: 0.79rem;
+  color: var(--text-sub);
+}
+
+.prog-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.prog-bar {
+  width: 100%;
+  height: 8px;
+  background: #E3ECEF;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.prog-fill {
+  height: 100%;
+  background: var(--ok);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.prog-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.74rem;
+  color: var(--text-sub);
+  font-weight: 700;
+}
+
+/* ---------- 学習画面（2ペイン最適化） ---------- */
+.quiz-topbar {
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  box-shadow: var(--shadow);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.quiz-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.q-unit-pill {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--primary);
+  background: var(--primary-light);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.q-progress-wrap {
+  flex: 1;
+  min-width: 140px;
+  max-width: 320px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.q-progress-text {
+  font-size: 0.85rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.quiz-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.pane-card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 18px;
+  box-shadow: var(--shadow);
+}
+
+.q-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.q-tag {
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-light);
+  color: #9A5807;
+}
+
+.q-tag.type {
+  background: var(--primary-light);
+  color: var(--primary-dark);
+}
+
+.q-prompt {
+  margin: 0 0 14px;
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.65;
+}
+
+.q-visual-box {
+  background: #F8FBFC;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 150px;
+  overflow-x: auto;
+}
+
+.q-visual-box svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+.formula-card {
+  background: #FFFFFF;
+  border: 2px solid #D5E5E8;
+  border-radius: 12px;
+  padding: 18px 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  box-shadow: 0 3px 10px rgba(15, 107, 117, 0.06);
+}
+
+.blank-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 40px;
+  padding: 0 8px;
+  border: 2.5px dashed var(--accent);
+  background: var(--accent-light);
+  color: #9A5807;
+  border-radius: 8px;
+  font-weight: 800;
+  font-size: 1.05rem;
+}
+
+/* ---------- 選択肢 ---------- */
+.choices-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.choices-grid.cols-1 {
+  grid-template-columns: 1fr;
+}
+
+.choice-btn {
+  background: #FFFFFF;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 12px;
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  transition: border-color 0.14s, background 0.14s, transform 0.08s;
+  box-shadow: 0 2px 0 #E2EAEE;
+}
+
+.choice-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: #F4FAFB;
+}
+
+.choice-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.choice-btn:disabled {
+  cursor: default;
+}
+
+.choice-num {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--surface-sub);
+  color: var(--primary-dark);
+  font-weight: 800;
+  font-size: 0.88rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.choice-body {
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.4;
+  flex: 1;
+}
+
+.choice-mark {
+  font-size: 1.3rem;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.choice-btn.correct {
+  border-color: var(--ok);
+  background: var(--ok-light);
+  box-shadow: 0 2px 0 #B6E1CA;
+}
+
+.choice-btn.correct .choice-num {
+  background: var(--ok);
+  color: #FFFFFF;
+}
+
+.choice-btn.wrong {
+  border-color: var(--ng);
+  background: var(--ng-light);
+  box-shadow: 0 2px 0 #EABDBD;
+}
+
+.choice-btn.wrong .choice-num {
+  background: var(--ng);
+  color: #FFFFFF;
+}
+
+.choice-btn.dim {
+  opacity: 0.58;
+}
+
+/* ---------- ヒント・解説 ---------- */
+.action-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.hint-box {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--accent-light);
+  border-left: 5px solid var(--accent);
+  font-size: 0.9rem;
+}
+
+.explain-box {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  font-size: 0.92rem;
+  line-height: 1.65;
+}
+
+.explain-box.ok {
+  background: var(--ok-light);
+  border-left: 5px solid var(--ok);
+}
+
+.explain-box.ng {
+  background: var(--ng-light);
+  border-left: 5px solid var(--ng);
+}
+
+.explain-head {
+  font-size: 1.02rem;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+.explain-box.ok .explain-head {
+  color: var(--ok);
+}
+
+.explain-box.ng .explain-head {
+  color: var(--ng);
+}
+
+.trap-note {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.72);
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+
+/* ---------- リザルト画面 ---------- */
+.result-card {
+  max-width: 820px;
+  margin: 0 auto;
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 24px;
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.result-score {
+  font-size: 2.3rem;
+  font-weight: 900;
+  color: var(--primary);
+  margin: 6px 0;
+}
+
+.result-comment {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin: 0 0 18px;
+}
+
+.miss-list {
+  text-align: left;
+  margin: 18px 0;
+  padding: 14px;
+  border-radius: 12px;
+  background: #F8FAFC;
+  border: 1px solid var(--border);
+}
+
+.miss-item {
+  padding: 10px 0;
+  border-bottom: 1px solid #E5ECF0;
+  font-size: 0.9rem;
+}
+
+.miss-item:last-child {
+  border-bottom: none;
+}
+
+/* ---------- モーダル ---------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(20, 35, 48, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-panel {
+  background: var(--surface);
+  border-radius: 16px;
+  width: 100%;
+  max-width: 720px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.modal-panel.sm {
+  max-width: 440px;
+}
+
+.modal-head {
+  padding: 14px 18px;
+  background: var(--surface-sub);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+}
+
+.modal-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.modal-body {
+  padding: 18px;
+  overflow-y: auto;
+}
+
+.modal-foot {
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.mode-btn-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.mode-pick {
+  background: var(--bg);
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 10px;
+  text-align: center;
+  font-weight: 800;
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.mode-pick:hover {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.mode-pick small {
+  display: block;
+  font-weight: 600;
+  color: var(--text-sub);
+  margin-top: 4px;
+}
+
+/* ---------- せいせき ---------- */
+.stats-row {
+  display: grid;
+  grid-template-columns: 1.4fr 1.6fr 90px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid #ECF1F4;
+  font-size: 0.88rem;
+}
+
+.stats-row:last-child {
+  border-bottom: none;
+}
+
+/* ---------- せんせい用タブ ---------- */
+.tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.tab-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  background: var(--surface-sub);
+  color: var(--text-sub);
+}
+
+.tab-btn.active {
+  background: var(--primary);
+  color: #FFFFFF;
+}
+
+.teacher-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.83rem;
+}
+
+.teacher-table th, .teacher-table td {
+  border: 1px solid var(--border);
+  padding: 7px 9px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.teacher-table th {
+  background: var(--surface-sub);
+}
+
+/* ---------- トースト ---------- */
+.toast {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1F2D3A;
+  color: #FFFFFF;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+  z-index: 120;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(-4px);
+}
+
+/* ---------- レスポンシブ ---------- */
+@media (max-width: 1024px) {
+  .unit-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hero-grid {
+    grid-template-columns: 1fr;
+  }
+  .quiz-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .unit-grid {
+    grid-template-columns: 1fr;
+  }
+  .choices-grid {
+    grid-template-columns: 1fr;
+  }
+  .mode-btn-grid {
+    grid-template-columns: 1fr;
+  }
+  .stats-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .math-expr.lg {
+    font-size: 1.35rem;
+  }
+}
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="header-inner">
+    <button class="brand-btn" id="btnHome" type="button" aria-label="ホームにもどる">
+      <span class="brand-icon">6</span>
+      <span><ruby>小<rt>しょう</rt></ruby>6<ruby>算数<rt>さんすう</rt></ruby> パワーアップ<ruby>道場<rt>どうじょう</rt></ruby></span>
+    </button>
+    <div class="header-actions">
+      <button class="hdr-btn" id="btnRuby" type="button">ふりがな ON</button>
+      <button class="hdr-btn" id="btnSound" type="button"><ruby>効果音<rt>こうかおん</rt></ruby> ON</button>
+      <button class="hdr-btn" id="btnStats" type="button">せいせき</button>
+      <button class="hdr-btn" id="btnTeacher" type="button">せんせい<ruby>用<rt>よう</rt></ruby></button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <!-- ===== ホーム画面 ===== -->
+  <section id="viewHome">
+    <div class="hero-grid">
+      <div class="hero-card">
+        <div class="hero-top">
+          <div>
+            <h1 class="hero-title"><ruby>考<rt>かんが</rt></ruby>える<ruby>力<rt>ちから</rt></ruby>をきたえて、<ruby>本番<rt>ほんばん</rt></ruby>で<ruby>力<rt>ちから</rt></ruby>をはっきしよう！</h1>
+            <p class="hero-sub"><ruby>毎回<rt>まいかい</rt></ruby><ruby>数字<rt>すうじ</rt></ruby>がかわるオリジナル<ruby>問題<rt>もんだい</rt></ruby>。「ワナ」に気をつけて<ruby>挑戦<rt>ちょうせん</rt></ruby>しよう。</p>
+          </div>
+          <div class="kpi-row">
+            <div class="kpi-pill">
+              <div class="kpi-label"><ruby>全体<rt>ぜんたい</rt></ruby>の<ruby>正答率<rt>せいとうりつ</rt></ruby></div>
+              <div class="kpi-val" id="kpiRate">--%</div>
+            </div>
+            <div class="kpi-pill">
+              <div class="kpi-label"><ruby>連続<rt>れんぞく</rt></ruby><ruby>正解<rt>せいかい</rt></ruby></div>
+              <div class="kpi-val" id="kpiStreak">0<ruby>問<rt>もん</rt></ruby></div>
+            </div>
+          </div>
+        </div>
+        <div class="mix-actions">
+          <button class="btn btn-accent" id="btnMix5" type="button">★ <ruby>実力<rt>じつりょく</rt></ruby>ミックス（5<ruby>問<rt>もん</rt></ruby>）</button>
+          <button class="btn btn-white" id="btnMix10" type="button"><ruby>実力<rt>じつりょく</rt></ruby>ミックス（10<ruby>問<rt>もん</rt></ruby>）</button>
+        </div>
+      </div>
+
+      <div class="recommend-card" id="recommendCard">
+        <div>
+          <span class="rec-badge">おすすめの<ruby>復習<rt>ふくしゅう</rt></ruby></span>
+          <h2 class="rec-title" id="recTitle">U1 <ruby>分数<rt>ぶんすう</rt></ruby>・<ruby>小数<rt>しょうすう</rt></ruby>・<ruby>帯分数<rt>たいぶんすう</rt></ruby>の<ruby>計算<rt>けいさん</rt></ruby></h2>
+          <p class="rec-desc" id="recDesc">まずは1つえらんで<ruby>挑戦<rt>ちょうせん</rt></ruby>してみよう！</p>
+        </div>
+        <div>
+          <button class="btn btn-primary" id="btnRecStart" type="button">この<ruby>単元<rt>たんげん</rt></ruby>をはじめる →</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="partsContainer"></div>
+  </section>
+
+  <!-- ===== 学習画面 ===== -->
+  <section id="viewQuiz" class="hidden">
+    <div class="quiz-topbar">
+      <div class="quiz-meta">
+        <button class="btn btn-ghost" id="btnBackHome" type="button" style="padding:6px 12px;font-size:0.84rem;">← ホームへ</button>
+        <span class="q-unit-pill" id="qUnitPill">U1</span>
+      </div>
+      <div class="q-progress-wrap">
+        <div class="prog-bar" style="flex:1;"><div class="prog-fill" id="qProgFill" style="width:0%;background:var(--accent);"></div></div>
+        <span class="q-progress-text" id="qProgText">1 / 5</span>
+      </div>
+    </div>
+
+    <div class="quiz-grid">
+      <div class="pane-card">
+        <div class="q-tags" id="qTags"></div>
+        <div class="q-prompt" id="qPrompt"></div>
+        <div class="q-visual-box" id="qVisual"></div>
+      </div>
+
+      <div class="pane-card">
+        <div class="choices-grid" id="choicesGrid"></div>
+
+        <div class="action-row">
+          <button class="btn btn-outline" id="btnHint" type="button" style="padding:8px 14px;font-size:0.88rem;">💡 ヒントをみる (H)</button>
+          <button class="btn btn-primary hidden" id="btnNext" type="button">つぎの<ruby>問題<rt>もんだい</rt></ruby>へ (Enter) →</button>
+        </div>
+
+        <div class="hint-box hidden" id="hintBox"></div>
+        <div class="explain-box hidden" id="explainBox"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== リザルト画面 ===== -->
+  <section id="viewResult" class="hidden">
+    <div class="result-card">
+      <div style="font-size:2.4rem;" id="resEmoji">🎉</div>
+      <div style="font-weight:800;color:var(--text-sub);font-size:0.95rem;" id="resTitle"></div>
+      <div class="result-score" id="resScore"></div>
+      <p class="result-comment" id="resComment"></p>
+
+      <div class="miss-list hidden" id="missListWrap">
+        <div style="font-weight:800;margin-bottom:8px;">🔍 <ruby>まちがえた問題<rt>もんだい</rt></ruby>のふり<ruby>返<rt>かえ</rt></ruby>り</div>
+        <div id="missList"></div>
+      </div>
+
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px;">
+        <button class="btn btn-accent" id="btnRetry" type="button">もういちど<ruby>挑戦<rt>ちょうせん</rt></ruby></button>
+        <button class="btn btn-primary" id="btnResultMix" type="button"><ruby>実力<rt>じつりょく</rt></ruby>ミックスへ</button>
+        <button class="btn btn-ghost" id="btnResultHome" type="button">ホームへもどる</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ===== モード選択モーダル ===== -->
+<div class="modal-backdrop hidden" id="modeModal">
+  <div class="modal-panel sm">
+    <div class="modal-head">
+      <h3 class="modal-title" id="modeModalTitle">モードをえらぼう</h3>
+      <button class="modal-close" data-close="modeModal" type="button">×</button>
+    </div>
+    <div class="modal-body">
+      <p style="margin:0;font-size:0.9rem;color:var(--text-sub);" id="modeModalDesc"></p>
+      <div class="mode-btn-grid">
+        <button class="mode-pick" data-count="5" type="button">5<ruby>問<rt>もん</rt></ruby><small>サクッと<ruby>練習<rt>れんしゅう</rt></ruby></small></button>
+        <button class="mode-pick" data-count="10" type="button">10<ruby>問<rt>もん</rt></ruby><small>しっかり<ruby>定着<rt>ていちゃく</rt></ruby></small></button>
+        <button class="mode-pick" data-count="0" type="button">とことん<small>エンドレス<ruby>練習<rt>れんしゅう</rt></ruby></small></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== せいせきモーダル ===== -->
+<div class="modal-backdrop hidden" id="statsModal">
+  <div class="modal-panel">
+    <div class="modal-head">
+      <h3 class="modal-title">📊 これまでのせいせき</h3>
+      <button class="modal-close" data-close="statsModal" type="button">×</button>
+    </div>
+    <div class="modal-body">
+      <div id="statsSummary" style="margin-bottom:14px;padding:12px;border-radius:10px;background:var(--primary-light);font-weight:700;"></div>
+      <div id="statsList"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-danger" id="btnAskReset" type="button" style="padding:8px 14px;font-size:0.86rem;"><ruby>記録<rt>きろく</rt></ruby>をすべてけす</button>
+      <button class="btn btn-ghost" data-close="statsModal" type="button" style="padding:8px 14px;font-size:0.86rem;">とじる</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== リセット確認モーダル ===== -->
+<div class="modal-backdrop hidden" id="confirmModal">
+  <div class="modal-panel sm">
+    <div class="modal-head">
+      <h3 class="modal-title">ほんとうにけしますか？</h3>
+      <button class="modal-close" data-close="confirmModal" type="button">×</button>
+    </div>
+    <div class="modal-body">
+      <p style="margin:0;font-size:0.92rem;">これまでの<ruby>正答率<rt>せいとうりつ</rt></ruby>や<ruby>連続<rt>れんぞく</rt></ruby><ruby>正解<rt>せいかい</rt></ruby>の<ruby>記録<rt>きろく</rt></ruby>がすべて0にもどります。</p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close="confirmModal" type="button">やめる</button>
+      <button class="btn btn-danger" id="btnDoReset" type="button">けす</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== せんせい用メモモーダル ===== -->
+<div class="modal-backdrop hidden" id="teacherModal">
+  <div class="modal-panel">
+    <div class="modal-head">
+      <h3 class="modal-title">せんせい用メモ・設計情報</h3>
+      <button class="modal-close" data-close="teacherModal" type="button">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="tDesign" type="button">出題設計とひっかけ</button>
+        <button class="tab-btn" data-tab="tRoadmap" type="button">東書12月単元ロードマップ</button>
+        <button class="tab-btn" data-tab="tPolicy" type="button">著作権・バージョン</button>
+      </div>
+      <div id="tDesign" class="tab-pane">
+        <table class="teacher-table">
+          <thead>
+            <tr><th>ユニット</th><th>ねらい・測っている力</th><th>主なひっかけ（誤答パターン）</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>U1</strong> 分数・小数・帯分数の計算</td><td>手続きの定着、途中約分、小数・帯分数の変換</td><td>途中約分忘れ、逆数の取り違え、`0.4→4/100`、÷小数の逆数忘れ</td></tr>
+            <tr><td><strong>U2</strong> 計算のきまり・積と商の大小</td><td>分配法則の構造理解、1との大小による量感</td><td>符号逆転、`12/13`等の大きな真分数、`6/6`(=1)、`x×a`と`x÷a`の混同</td></tr>
+            <tr><td><strong>U3</strong> 分数÷分数のしくみ</td><td>わり算の性質（同数をかけても商は不変）の根拠理解</td><td>「正しいが今使っていない性質」、違う数をかける／わられる数を逆数にする誤り</td></tr>
+            <tr><td><strong>U4</strong> 分数の倍・単位量</td><td>基準量・比較量・単位量の関係把握、二重数直線の読解</td><td>1未満の倍の逆算、主客逆転、1L未満のかさの目盛り位置、上下の単位逆転</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="tRoadmap" class="tab-pane hidden">
+        <p style="margin-top:0;font-size:0.86rem;">東京書籍『新編 新しい算数 6年』の12月単元（単元1〜12）までを網羅する全4工程の計画です。</p>
+        <table class="teacher-table">
+          <thead>
+            <tr><th>パート</th><th>パート・単元</th><th>状態</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>パート1</td><td>パート1：U1〜U4（分数と計算・倍・単位量）</td><td>このページ</td></tr>
+            <tr><td>パート2</td><td>パート2：U5 比（比例配分含む）、U6 文字と式、U7 比例と反比例（グラフ・判定）</td><td>目次から</td></tr>
+            <tr><td>パート3</td><td>パート3：U8 拡大図・縮図・縮尺、U9 線対称・点対称（作図）、U10 円・角柱・円柱、U11 およその面積と体積</td><td>目次から</td></tr>
+            <tr><td>パート4</td><td>パート4：U12 データの調べ方、U13 並べ方と組み合わせ方</td><td>目次から</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="tPolicy" class="tab-pane hidden">
+        <ul style="font-size:0.88rem;line-height:1.7;padding-left:18px;margin:0;">
+          <li><strong>著作権・オリジナル生成方針：</strong>特定の過去問・学力調査の数値・文章・固有名詞・挿絵を一切複製せず、出題意図と誤答構造のみを抽象化したプログラム動的生成問題で構成しています。</li>
+          <li><strong>オフライン完全動作：</strong>外部ライブラリ・CDN・外部フォント・外部音声URLは未使用です。Chromebook環境でそのまま単一HTMLファイルとして動作します。</li>
+          <li><strong>保存キー：</strong>`g6_math_dojo_v1`（パート1〜4で共通）。</li>
+        </ul>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close="teacherModal" type="button">とじる</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+
+/* =====================================================================
+ * 1. 分数ユーティリティ（数学的厳密性・共通ヘルパー）
+ * ===================================================================== */
+const MathUtil = {
+  randInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  },
+  pick(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  },
+  shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  },
+  gcd(a, b) {
+    a = Math.abs(Math.round(a));
+    b = Math.abs(Math.round(b));
+    while (b !== 0) {
+      const t = a % b;
+      a = b;
+      b = t;
+    }
+    return a || 1;
+  },
+  lcm(a, b) {
+    return Math.abs(a * b) / MathUtil.gcd(a, b);
+  },
+  frac(n, d = 1) {
+    if (d === 0) return { n: 1, d: 1 };
+    if (d < 0) { n = -n; d = -d; }
+    return { n, d };
+  },
+  simplify(f) {
+    if (f.n === 0) return { n: 0, d: 1 };
+    const g = MathUtil.gcd(f.n, f.d);
+    const s = f.d < 0 ? -1 : 1;
+    return { n: (f.n * s) / g, d: (f.d * s) / g };
+  },
+  mul(a, b) {
+    return MathUtil.simplify({ n: a.n * b.n, d: a.d * b.d });
+  },
+  div(a, b) {
+    if (b.n === 0) return { n: 1, d: 1 };
+    return MathUtil.simplify({ n: a.n * b.d, d: a.d * b.n });
+  },
+  add(a, b) {
+    return MathUtil.simplify({ n: a.n * b.d + b.n * a.d, d: a.d * b.d });
+  },
+  sub(a, b) {
+    return MathUtil.simplify({ n: a.n * b.d - b.n * a.d, d: a.d * b.d });
+  },
+  inv(f) {
+    return f.n === 0 ? { n: 1, d: 1 } : { n: f.d, d: f.n };
+  },
+  key(f) {
+    const s = MathUtil.simplify(f);
+    return `${s.n}/${s.d}`;
+  },
+  rawKey(f) {
+    return `${f.n}/${f.d}`;
+  },
+  toVal(f) {
+    return f.n / f.d;
+  },
+  fmtRaw(f) {
+    if (f.d === 1) return `<span class="math-expr">${f.n}</span>`;
+    return `<span class="frac"><span class="num">${f.n}</span><span class="den">${f.d}</span></span>`;
+  },
+  fmt(f, allowMixed = false) {
+    const s = MathUtil.simplify(f);
+    if (s.d === 1) return `<span>${s.n}</span>`;
+    if (allowMixed && s.n > s.d) {
+      const w = Math.floor(s.n / s.d);
+      const r = s.n % s.d;
+      return `<span class="mixed"><span class="whole">${w}</span><span class="frac"><span class="num">${r}</span><span class="den">${s.d}</span></span></span>`;
+    }
+    return `<span class="frac"><span class="num">${s.n}</span><span class="den">${s.d}</span></span>`;
+  },
+  fmtMixedInput(w, r, d) {
+    return `<span class="mixed"><span class="whole">${w}</span><span class="frac"><span class="num">${r}</span><span class="den">${d}</span></span></span>`;
+  },
+  // 安全な選択肢組み立て（重複をSetで除外）
+  buildChoices(correctItem, distractors, fallbackFn) {
+    const used = new Set([correctItem.key]);
+    const list = [Object.assign({ isCorrect: true }, correctItem)];
+    for (const d of distractors) {
+      if (list.length >= 4) break;
+      if (!d || !d.key || used.has(d.key)) continue;
+      used.add(d.key);
+      list.push(Object.assign({ isCorrect: false }, d));
+    }
+    let guard = 0;
+    while (list.length < 4 && guard < 30 && fallbackFn) {
+      guard++;
+      const fb = fallbackFn(guard);
+      if (fb && !used.has(fb.key)) {
+        used.add(fb.key);
+        list.push(Object.assign({ isCorrect: false }, fb));
+      }
+    }
+    return MathUtil.shuffle(list);
+  }
+};
+
+/* =====================================================================
+ * 2. Web Audio API 効果音（完全オフライン）
+ * ===================================================================== */
+const SoundFX = {
+  ctx: null,
+  enabled: true,
+  ensure() {
+    if (!this.enabled) return null;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!this.ctx) this.ctx = new AC();
+      if (this.ctx.state === "suspended") this.ctx.resume();
+      return this.ctx;
+    } catch (_) {
+      return null;
+    }
+  },
+  tone(freq, start, dur, type = "sine", vol = 0.08) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, ctx.currentTime + start);
+    g.gain.setValueAtTime(0.001, ctx.currentTime + start);
+    g.gain.exponentialRampToValueAtTime(vol, ctx.currentTime + start + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur);
+    o.connect(g);
+    g.connect(ctx.destination);
+    o.start(ctx.currentTime + start);
+    o.stop(ctx.currentTime + start + dur + 0.02);
+  },
+  click() { this.tone(520, 0, 0.06, "triangle", 0.045); },
+  correct() {
+    this.tone(523.25, 0, 0.12, "triangle", 0.09);
+    this.tone(659.25, 0.09, 0.14, "triangle", 0.09);
+    this.tone(783.99, 0.18, 0.22, "triangle", 0.1);
+  },
+  wrong() {
+    this.tone(310, 0, 0.14, "sine", 0.075);
+    this.tone(250, 0.13, 0.2, "sine", 0.07);
+  },
+  finish() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      this.tone(f, i * 0.1, 0.24, "triangle", 0.09);
+    });
+  }
+};
+
+/* =====================================================================
+ * 3. localStorage 保存管理（try/catch 保護）
+ * ===================================================================== */
+const STORAGE_KEY = "g6_math_dojo_v1";
+
+const DEFAULT_DATA = () => ({
+  settings: { ruby: true, sound: true },
+  stats: {},
+  totalAttempts: 0,
+  totalCorrect: 0,
+  currentStreak: 0,
+  bestStreak: 0
+});
+
+const Store = {
+  data: DEFAULT_DATA(),
+  load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        this.data = Object.assign(DEFAULT_DATA(), parsed);
+        this.data.settings = Object.assign({ ruby: true, sound: true }, parsed.settings || {});
+        this.data.stats = parsed.stats || {};
+      }
+    } catch (_) {
+      this.data = DEFAULT_DATA();
+    }
+    return this.data;
+  },
+  save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+    } catch (_) {}
+  },
+  record(unitId, isCorrect) {
+    if (!this.data.stats[unitId]) {
+      this.data.stats[unitId] = { attempts: 0, correct: 0, streak: 0, bestStreak: 0 };
+    }
+    const u = this.data.stats[unitId];
+    u.attempts++;
+    this.data.totalAttempts++;
+    if (isCorrect) {
+      u.correct++;
+      u.streak++;
+      u.bestStreak = Math.max(u.bestStreak, u.streak);
+      this.data.totalCorrect++;
+      this.data.currentStreak++;
+      this.data.bestStreak = Math.max(this.data.bestStreak, this.data.currentStreak);
+    } else {
+      u.streak = 0;
+      this.data.currentStreak = 0;
+    }
+    this.save();
+  },
+  reset() {
+    const keep = this.data.settings;
+    this.data = DEFAULT_DATA();
+    this.data.settings = keep;
+    this.save();
+  },
+  unitStats(unitId) {
+    const u = this.data.stats[unitId] || { attempts: 0, correct: 0 };
+    const rate = u.attempts ? Math.round((u.correct / u.attempts) * 100) : null;
+    return { attempts: u.attempts, correct: u.correct, rate };
+  }
+};
+
+/* =====================================================================
+ * 4. 動的インラインSVG描画ヘルパー（ID連番管理）
+ * ===================================================================== */
+const SVG_HELPERS = {
+  seq: 0,
+  nextId(prefix = "s") {
+    this.seq += 1;
+    return `${prefix}_${this.seq}`;
+  },
+
+  // 分数をSVG内に描く
+  drawFrac(x, y, n, d, color = "#1F2D3A", size = 16, bold = true) {
+    const w = bold ? 700 : 500;
+    if (d === 1) {
+      return `<text x="${x}" y="${y + size * 0.35}" text-anchor="middle" font-size="${size + 2}" font-weight="${w}" fill="${color}">${n}</text>`;
+    }
+    const lineW = Math.max(22, String(Math.max(Math.abs(n), Math.abs(d))).length * size * 0.7 + 10);
+    return `
+      <text x="${x}" y="${y - 4}" text-anchor="middle" font-size="${size}" font-weight="${w}" fill="${color}">${n}</text>
+      <line x1="${x - lineW / 2}" y1="${y + 1}" x2="${x + lineW / 2}" y2="${y + 1}" stroke="${color}" stroke-width="2" />
+      <text x="${x}" y="${y + size + 2}" text-anchor="middle" font-size="${size}" font-weight="${w}" fill="${color}">${d}</text>
+    `;
+  },
+
+  // U3: 計算カード（わる数を1にする）
+  divCard(a, b, mulA, mulB, mode = "ok", showAnsBox = true) {
+    const isErr = mode !== "ok";
+    const arrowColorA = (mode === "diff") ? "#C94A4A" : "#0F6B75";
+    const arrowColorB = "#0F6B75";
+    const labelA = showAnsBox && mode === "blank" ? "？" : null;
+    return `
+      <svg viewBox="0 0 540 190" role="img" aria-label="わり算の計算カード">
+        <rect x="6" y="6" width="528" height="178" rx="14" fill="#FFFFFF" stroke="#CFE0E5" stroke-width="2"/>
+        <!-- 1行目: 元の式 -->
+        ${this.drawFrac(95, 42, a.n, a.d, "#1F2D3A", 18)}
+        <text x="160" y="49" text-anchor="middle" font-size="22" font-weight="800" fill="#1F2D3A">÷</text>
+        ${this.drawFrac(225, 42, b.n, b.d, "#1F2D3A", 18)}
+        <text x="290" y="49" text-anchor="middle" font-size="22" font-weight="800" fill="#1F2D3A">＝</text>
+        <rect x="330" y="24" width="44" height="36" rx="6" fill="#FDF1DF" stroke="#E08A1E" stroke-width="2" stroke-dasharray="5 3"/>
+        <text x="352" y="48" text-anchor="middle" font-size="16" font-weight="800" fill="#9A5807">□</text>
+
+        <!-- 矢印 -->
+        <line x1="95" y1="74" x2="95" y2="108" stroke="${arrowColorA}" stroke-width="2.5"/>
+        <polygon points="90,104 100,104 95,112" fill="${arrowColorA}"/>
+        <rect x="106" y="75" width="66" height="34" rx="7" fill="${mode === "diff" ? "#FBEAEA" : "#E2F1F3"}" stroke="${arrowColorA}" stroke-width="1.5"/>
+        ${labelA
+          ? `<text x="139" y="98" text-anchor="middle" font-size="15" font-weight="800" fill="#9A5807">× ${labelA}</text>`
+          : `<text x="119" y="98" text-anchor="middle" font-size="14" font-weight="800" fill="${arrowColorA}">${mode === "add" ? "+" : "×"}</text>${this.drawFrac(149, 92, mulA.n, mulA.d, arrowColorA, 12)}`
+        }
+
+        <line x1="225" y1="74" x2="225" y2="108" stroke="${arrowColorB}" stroke-width="2.5"/>
+        <polygon points="220,104 230,104 225,112" fill="${arrowColorB}"/>
+        <rect x="236" y="75" width="66" height="34" rx="7" fill="#E2F1F3" stroke="${arrowColorB}" stroke-width="1.5"/>
+        ${labelA
+          ? `<text x="269" y="98" text-anchor="middle" font-size="15" font-weight="800" fill="#9A5807">× ${labelA}</text>`
+          : `<text x="249" y="98" text-anchor="middle" font-size="14" font-weight="800" fill="${arrowColorB}">${mode === "add" ? "+" : "×"}</text>${this.drawFrac(279, 92, mulB.n, mulB.d, arrowColorB, 12)}`
+        }
+
+        <!-- 2行目: 変形後 -->
+        <text x="54" y="154" text-anchor="middle" font-size="22" fill="#536577">(</text>
+        ${this.drawFrac(85, 146, a.n, a.d, "#1F2D3A", 14)}
+        <text x="115" y="152" text-anchor="middle" font-size="14" font-weight="800" fill="${arrowColorA}">${mode === "add" ? "+" : "×"}</text>
+        ${labelA ? `<text x="142" y="153" text-anchor="middle" font-size="15" font-weight="800" fill="#9A5807">?</text>` : this.drawFrac(142, 146, mulA.n, mulA.d, arrowColorA, 14)}
+        <text x="172" y="154" text-anchor="middle" font-size="22" fill="#536577">)</text>
+
+        <text x="195" y="153" text-anchor="middle" font-size="18" font-weight="800" fill="#1F2D3A">÷</text>
+
+        <text x="218" y="154" text-anchor="middle" font-size="22" fill="#536577">(</text>
+        ${this.drawFrac(248, 146, b.n, b.d, "#1F2D3A", 14)}
+        <text x="278" y="152" text-anchor="middle" font-size="14" font-weight="800" fill="${arrowColorB}">${mode === "add" ? "+" : "×"}</text>
+        ${labelA ? `<text x="306" y="153" text-anchor="middle" font-size="15" font-weight="800" fill="#9A5807">?</text>` : this.drawFrac(306, 146, mulB.n, mulB.d, arrowColorB, 14)}
+        <text x="336" y="154" text-anchor="middle" font-size="22" fill="#536577">)</text>
+
+        <text x="366" y="153" text-anchor="middle" font-size="18" font-weight="800" fill="#1F2D3A">＝</text>
+        ${isErr
+          ? `<text x="452" y="153" text-anchor="middle" font-size="13" font-weight="800" fill="#C94A4A">これで正しいかな？</text>`
+          : `<text x="415" y="153" text-anchor="middle" font-size="14" font-weight="700" fill="#0F6B75">わる数が 1</text><text x="486" y="153" text-anchor="middle" font-size="15" font-weight="800" fill="#1E8E5A">→ □</text>`
+        }
+      </svg>
+    `;
+  },
+
+  // U4: テープ図（実際の比率通りに描く）
+  tapeDiagram(topLabel, topFrac, topUnit, botLabel, botFrac, botUnit, ratioFrac, ask = "bot") {
+    const rVal = MathUtil.toVal(ratioFrac);
+    const maxW = 290;
+    const baseLen = rVal <= 1 ? maxW : maxW / rVal;
+    const topLen = baseLen * rVal;
+    const x0 = 115;
+
+    const topRight = ask === "top"
+      ? `<text x="${x0 + topLen + 14}" y="52" font-size="16" font-weight="800" fill="#9A5807">□ ${topUnit}</text>`
+      : `${this.drawFrac(x0 + topLen + 26, 46, topFrac.n, topFrac.d, "#0F6B75", 14)}<text x="${x0 + topLen + 48}" y="52" font-size="13" font-weight="700" fill="#0F6B75">${topUnit}</text>`;
+
+    const botRight = ask === "bot"
+      ? `<text x="${x0 + baseLen + 14}" y="110" font-size="16" font-weight="800" fill="#9A5807">□ ${botUnit}</text>`
+      : `${this.drawFrac(x0 + baseLen + 26, 104, botFrac.n, botFrac.d, "#1F2D3A", 14)}<text x="${x0 + baseLen + 48}" y="110" font-size="13" font-weight="700" fill="#1F2D3A">${botUnit}</text>`;
+
+    const ratioLabel = ask === "ratio"
+      ? `<text x="${x0 + topLen}" y="166" text-anchor="middle" font-size="15" font-weight="800" fill="#9A5807">□</text>`
+      : this.drawFrac(x0 + topLen, 160, ratioFrac.n, ratioFrac.d, "#0F6B75", 13);
+
+    return `
+      <svg viewBox="0 0 510 190" role="img" aria-label="テープ図">
+        <rect x="4" y="4" width="502" height="182" rx="12" fill="#FFFFFF" stroke="#D8E5EA" stroke-width="1.5"/>
+        <!-- 縦の0線 -->
+        <line x1="${x0}" y1="22" x2="${x0}" y2="144" stroke="#536577" stroke-width="2"/>
+        <!-- 上段テープ -->
+        <text x="${x0 - 10}" y="52" text-anchor="end" font-size="13" font-weight="700" fill="#0F6B75">${topLabel}</text>
+        <rect x="${x0}" y="30" width="${topLen}" height="32" rx="4" fill="#CBE7EA" stroke="#0F6B75" stroke-width="2"/>
+        ${topRight}
+        <!-- 下段テープ -->
+        <text x="${x0 - 10}" y="110" text-anchor="end" font-size="13" font-weight="700" fill="#1F2D3A">${botLabel}</text>
+        <rect x="${x0}" y="88" width="${baseLen}" height="32" rx="4" fill="#F2F6F8" stroke="#4D6373" stroke-width="2"/>
+        ${botRight}
+        <!-- 下の数直線（倍） -->
+        <line x1="${x0}" y1="142" x2="465" y2="142" stroke="#536577" stroke-width="2"/>
+        <text x="${x0}" y="164" text-anchor="middle" font-size="13" font-weight="700" fill="#536577">0</text>
+        <!-- 点線ガイド -->
+        <line x1="${x0 + topLen}" y1="62" x2="${x0 + topLen}" y2="142" stroke="#0F6B75" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <line x1="${x0 + baseLen}" y1="120" x2="${x0 + baseLen}" y2="142" stroke="#4D6373" stroke-width="1.5" stroke-dasharray="4 3"/>
+        ${ratioLabel}
+        <text x="${x0 + baseLen}" y="164" text-anchor="middle" font-size="14" font-weight="800" fill="#1F2D3A">1</text>
+        <text x="480" y="164" text-anchor="middle" font-size="12" font-weight="700" fill="#536577">(倍)</text>
+      </svg>
+    `;
+  },
+
+  // U4: 二重数直線（c/d < 1 のときは1の左側に目盛り）
+  doubleNumberLine(topUnit, botUnit, isLessThan1, labels = ["ア", "イ", "ウ", "エ", "オ"], highlight = false, topVals = null, botVals = null) {
+    const x0 = 96;
+    const xLeft = 210;
+    const xRight = 355;
+    // isLessThan1=true なら xLeft が対象、xRight が 1
+    const x1 = isLessThan1 ? xRight : xLeft;
+    const xTarget = isLessThan1 ? xLeft : xRight;
+
+    const topLbl = (x, txt, hl) => `
+      <line x1="${x}" y1="54" x2="${x}" y2="68" stroke="${hl ? "#1E8E5A" : "#0F6B75"}" stroke-width="2.5"/>
+      <rect x="${x - 20}" y="18" width="40" height="28" rx="6" fill="${hl ? "#E4F6EC" : "#FDF1DF"}" stroke="${hl ? "#1E8E5A" : "#E08A1E"}" stroke-width="2"/>
+      <text x="${x}" y="38" text-anchor="middle" font-size="14" font-weight="800" fill="${hl ? "#1E8E5A" : "#9A5807"}">${txt}</text>
+    `;
+    const botLbl = (x, txt, hl) => `
+      <line x1="${x}" y1="120" x2="${x}" y2="134" stroke="${hl ? "#1E8E5A" : "#4D6373"}" stroke-width="2.5"/>
+      <rect x="${x - 20}" y="142" width="40" height="28" rx="6" fill="${hl ? "#E4F6EC" : "#E2F1F3"}" stroke="${hl ? "#1E8E5A" : "#0F6B75"}" stroke-width="2"/>
+      <text x="${x}" y="162" text-anchor="middle" font-size="14" font-weight="800" fill="${hl ? "#1E8E5A" : "#0F6B75"}">${txt}</text>
+    `;
+
+    const arrowSvg = highlight ? `
+      <path d="M ${x1} 100 Q ${(x1 + xTarget) / 2} 84 ${xTarget} 100" fill="none" stroke="#E08A1E" stroke-width="2.5"/>
+      <text x="${(x1 + xTarget) / 2}" y="89" text-anchor="middle" font-size="11" font-weight="800" fill="#9A5807">同じ倍率</text>
+    ` : "";
+
+    return `
+      <svg viewBox="0 0 490 190" role="img" aria-label="二重数直線">
+        <rect x="4" y="4" width="482" height="182" rx="12" fill="#FFFFFF" stroke="#D8E5EA" stroke-width="1.5"/>
+        <!-- 上段 -->
+        <text x="16" y="66" font-size="12" font-weight="800" fill="#0F6B75">(${topUnit})</text>
+        <line x1="${x0}" y1="62" x2="445" y2="62" stroke="#0F6B75" stroke-width="2.5"/>
+        <polygon points="445,57 456,62 445,67" fill="#0F6B75"/>
+        <line x1="${x0}" y1="54" x2="${x0}" y2="68" stroke="#0F6B75" stroke-width="2"/>
+        <text x="${x0}" y="42" text-anchor="middle" font-size="13" font-weight="700" fill="#536577">0</text>
+        ${topVals ? this.drawFrac(x1, 34, topVals[0].n, topVals[0].d, "#0F6B75", 13) : topLbl(x1, labels[0], highlight)}
+        ${topVals ? `<text x="${xTarget}" y="38" text-anchor="middle" font-size="15" font-weight="800" fill="#9A5807">□</text>` : topLbl(xTarget, labels[1], highlight)}
+        <!-- 縦の破線 -->
+        <line x1="${xLeft}" y1="62" x2="${xLeft}" y2="128" stroke="#B6C8D1" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <line x1="${xRight}" y1="62" x2="${xRight}" y2="128" stroke="#B6C8D1" stroke-width="1.5" stroke-dasharray="4 3"/>
+        ${arrowSvg}
+        <!-- 下段 -->
+        <text x="16" y="132" font-size="12" font-weight="800" fill="#4D6373">(${botUnit})</text>
+        <line x1="${x0}" y1="128" x2="445" y2="128" stroke="#4D6373" stroke-width="2.5"/>
+        <polygon points="445,123 456,128 445,133" fill="#4D6373"/>
+        <line x1="${x0}" y1="120" x2="${x0}" y2="134" stroke="#4D6373" stroke-width="2"/>
+        <text x="${x0}" y="158" text-anchor="middle" font-size="13" font-weight="700" fill="#536577">0</text>
+        <text x="${x1}" y="160" text-anchor="middle" font-size="15" font-weight="800" fill="#1F2D3A">1</text>
+        <line x1="${x1}" y1="120" x2="${x1}" y2="134" stroke="#1F2D3A" stroke-width="2.5"/>
+        ${botVals ? this.drawFrac(xTarget, 154, botVals[0].n, botVals[0].d, "#1F2D3A", 13) : botLbl(xTarget, labels[2], highlight)}
+        ${!topVals && !botVals ? `<text x="415" y="102" font-size="11" font-weight="700" fill="#536577">(${isLessThan1 ? "1より小さい" : "1より大きい"})</text>` : ""}
+      </svg>
+    `;
+  }
+};
+
+/* =====================================================================
+ * 5. カリキュラム定義（全13ユニット / 4パート）
+ * ===================================================================== */
+const PARTS = [
+  {
+    id: "p1",
+    label: "パート1",
+    title: "分数と計算のしくみ",
+    available: true,
+    units: [
+      { id: "u1", code: "U1", name: "<ruby>分数<rt>ぶんすう</rt></ruby>・<ruby>小数<rt>しょうすう</rt></ruby>・<ruby>帯分数<rt>たいぶんすう</rt></ruby>の<ruby>計算<rt>けいさん</rt></ruby>", desc: "かけ算・わり算と<ruby>途中<rt>とちゅう</rt></ruby><ruby>約分<rt>やくぶん</rt></ruby>をマスター" },
+      { id: "u2", code: "U2", name: "<ruby>計算<rt>けいさん</rt></ruby>のきまり ＆ <ruby>積<rt>せき</rt></ruby>・<ruby>商<rt>しょう</rt></ruby>の<ruby>大<rt>おお</rt></ruby>きさ", desc: "<ruby>分配法則<rt>ぶんぱいほうそく</rt></ruby>と1との<ruby>大小<rt>だいしょう</rt></ruby>のワナ" },
+      { id: "u3", code: "U3", name: "<ruby>分数<rt>ぶんすう</rt></ruby>÷<ruby>分数<rt>ぶんすう</rt></ruby>のしくみ", desc: "わる<ruby>数<rt>かず</rt></ruby>を1にするわり<ruby>算<rt>ざん</rt></ruby>の<ruby>性質<rt>せいしつ</rt></ruby>" },
+      { id: "u4", code: "U4", name: "<ruby>分数<rt>ぶんすう</rt></ruby>の<ruby>倍<rt>ばい</rt></ruby>・<ruby>単位量<rt>たんいりょう</rt></ruby>（<ruby>図<rt>ず</rt></ruby>と<ruby>式<rt>しき</rt></ruby>）", desc: "テープ<ruby>図<rt>ず</rt></ruby>と<ruby>二重<rt>にじゅう</rt></ruby><ruby>数直線<rt>すうちょくせん</rt></ruby>で<ruby>立式<rt>りっしき</rt></ruby>" }
+    ]
+  },
+  {
+    id: "p2",
+    label: "パート2",
+    title: "比・文字と式・比例と反比例（じゅんび中）",
+    available: false,
+    units: [
+      { id: "u5", code: "U5", name: "<ruby>比<rt>ひ</rt></ruby>（<ruby>簡単<rt>かんたん</rt></ruby>・<ruby>比<rt>ひ</rt></ruby>の<ruby>値<rt>あたい</rt></ruby>・<ruby>全体<rt>ぜんたい</rt></ruby><ruby>分<rt>わ</rt></ruby>け）", desc: "パート2で練習" },
+      { id: "u6", code: "U6", name: "<ruby>文字<rt>もじ</rt></ruby>と<ruby>式<rt>しき</rt></ruby>（<ruby>場面<rt>ばめん</rt></ruby>・<ruby>単位<rt>たんい</rt></ruby>）", desc: "パート2で練習" },
+      { id: "u7", code: "U7", name: "<ruby>比例<rt>ひれい</rt></ruby>と<ruby>反比例<rt>はんぴれい</rt></ruby>（<ruby>表<rt>ひょう</rt></ruby>・<ruby>式<rt>しき</rt></ruby>・グラフ）", desc: "パート2で練習" }
+    ]
+  },
+  {
+    id: "p3",
+    label: "パート3",
+    title: "図形と測定（じゅんび中）",
+    available: false,
+    units: [
+      { id: "u8", code: "U8", name: "<ruby>拡大図<rt>かくだいず</rt></ruby>・<ruby>縮図<rt>しゅくず</rt></ruby>・<ruby>縮尺<rt>しゅくしゃく</rt></ruby>", desc: "パート3で練習" },
+      { id: "u9", code: "U9", name: "<ruby>線対称<rt>せんたいしょう</rt></ruby>・<ruby>点対称<rt>てんたいしょう</rt></ruby>（<ruby>作図<rt>さくず</rt></ruby>）", desc: "パート3で練習" },
+      { id: "u10", code: "U10", name: "<ruby>円<rt>えん</rt></ruby>の<ruby>面積<rt>めんせき</rt></ruby>・<ruby>角柱<rt>かくちゅう</rt></ruby>と<ruby>円柱<rt>えんちゅう</rt></ruby>", desc: "パート3で練習" },
+      { id: "u11", code: "U11", name: "およその<ruby>面積<rt>めんせき</rt></ruby>と<ruby>体積<rt>たいせき</rt></ruby>", desc: "パート3で練習" }
+    ]
+  },
+  {
+    id: "p4",
+    label: "パート4",
+    title: "データと場合の数（じゅんび中）",
+    available: false,
+    units: [
+      { id: "u12", code: "U12", name: "データの<ruby>調<rt>しら</rt></ruby>べ<ruby>方<rt>かた</rt></ruby>", desc: "パート4で練習" },
+      { id: "u13", code: "U13", name: "<ruby>並<rt>なら</rt></ruby>べ<ruby>方<rt>かた</rt></ruby>と<ruby>組<rt>く</rt></ruby>み<ruby>合<rt>あ</rt></ruby>わせ<ruby>方<rt>かた</rt></ruby>", desc: "パート4で練習" }
+    ]
+  }
+];
+
+const ACTIVE_UNIT_IDS = ["u1", "u2", "u3", "u4"];
+const UNIT_MAP = {};
+PARTS.forEach(p => p.units.forEach(u => { UNIT_MAP[u.id] = u; }));
+
+/* =====================================================================
+ * 6. パート1 全4ユニット 類問ジェネレータ
+ * ===================================================================== */
+const GENERATORS = {
+  // ---------- U1: 分数・小数・帯分数の計算 ----------
+  u1() {
+    const type = MathUtil.randInt(0, 3);
+    const M = MathUtil;
+
+    if (type === 0) {
+      // 分数 × 分数（斜め約分できる組）
+      const k1 = M.pick([2, 3, 4, 5]);
+      const k2 = M.pick([2, 3, 4]);
+      const a = M.pick([1, 2, 3, 5, 7]);
+      const b = M.pick([2, 3, 5, 7]);
+      const n1 = a * k1, d1 = b * k2;
+      const n2 = M.pick([1, 2, 3, 5]) * k2, d2 = M.pick([2, 3, 5]) * k1;
+      const f1 = M.frac(n1, d1), f2 = M.frac(n2, d2);
+      const ans = M.mul(f1, f2);
+      const unsimp = M.frac(n1 * n2, d1 * d2);
+      const noInvErr = M.div(f1, f2);
+      const addErr = M.frac(n1 + n2, d1 + d2);
+
+      const choices = M.buildChoices(
+        { key: M.key(ans), html: `<span class="math-expr md">${M.fmt(ans)}</span>` },
+        [
+          { key: M.rawKey(unsimp), html: `<span class="math-expr md">${M.fmtRaw(unsimp)}</span>` },
+          { key: M.key(noInvErr), html: `<span class="math-expr md">${M.fmt(noInvErr)}</span>` },
+          { key: M.key(addErr), html: `<span class="math-expr md">${M.fmt(addErr)}</span>` }
+        ],
+        (i) => {
+          const ff = M.add(ans, M.frac(1, i + 2));
+          return { key: M.key(ff), html: `<span class="math-expr md">${M.fmt(ff)}</span>` };
+        }
+      );
+
+      return {
+        unitId: "u1",
+        tag: "途中約分チャレンジ",
+        typeLabel: "分数 × 分数",
+        prompt: `つぎの<ruby>計算<rt>けいさん</rt></ruby>をしましょう。（いちばん<ruby>簡単<rt>かんたん</rt></ruby>な<ruby>分数<rt>ぶんすう</rt></ruby>で<ruby>答<rt>こた</rt></ruby>えよう）`,
+        visualHTML: `<div class="formula-card"><span class="math-expr lg">${M.fmtRaw(f1)} × ${M.fmtRaw(f2)} ＝ <span class="blank-box">?</span></span></div>`,
+        choices,
+        cols: 2,
+        hint: `分子どうし・分母どうしをかける<ruby>前<rt>まえ</rt></ruby>に、<strong>ななめに<ruby>約分<rt>やくぶん</rt></ruby></strong>できる<ruby>数<rt>かず</rt></ruby>をさがそう！`,
+        explain: `答えは <span class="math-expr">${M.fmt(ans)}</span> です。かける前に約分すると計算がグッと楽になり、ミスも防げます。`,
+        trap: `「約分しわすれ」や「わり算とまぎれて逆数にする」ワナに気をつけよう！`
+      };
+    }
+
+    if (type === 1) {
+      // 分数 ÷ 整数
+      const k = M.pick([2, 3, 4, 5]);
+      const n = M.pick([1, 2, 3, 4]) * k;
+      const d = M.pick([3, 5, 7, 9]);
+      const w = k * M.pick([1, 2, 3]);
+      const f = M.frac(n, d);
+      const ans = M.div(f, M.frac(w, 1));
+      const mulErr = M.mul(f, M.frac(w, 1));
+      const invErr = M.inv(ans);
+
+      const choices = M.buildChoices(
+        { key: M.key(ans), html: `<span class="math-expr md">${M.fmt(ans)}</span>` },
+        [
+          { key: M.key(mulErr), html: `<span class="math-expr md">${M.fmt(mulErr)}</span>` },
+          { key: M.key(invErr), html: `<span class="math-expr md">${M.fmt(invErr)}</span>` },
+          { key: M.rawKey(M.frac(n, d * w)), html: `<span class="math-expr md">${M.fmtRaw(M.frac(n, d * w))}</span>` }
+        ],
+        (i) => {
+          const ff = M.frac(ans.n + i, ans.d + 1);
+          return { key: M.key(ff), html: `<span class="math-expr md">${M.fmt(ff)}</span>` };
+        }
+      );
+
+      return {
+        unitId: "u1",
+        tag: "ワナに注意！",
+        typeLabel: "分数 ÷ 整数",
+        prompt: `つぎの<ruby>計算<rt>けいさん</rt></ruby>をしましょう。（いちばん<ruby>簡単<rt>かんたん</rt></ruby>な<ruby>分数<rt>ぶんすう</rt></ruby>で<ruby>答<rt>こた</rt></ruby>えよう）`,
+        visualHTML: `<div class="formula-card"><span class="math-expr lg">${M.fmt(f)} ÷ ${w} ＝ <span class="blank-box">?</span></span></div>`,
+        choices,
+        cols: 2,
+        hint: `「÷ ${w}」は、<strong>「× ${M.fmt(M.frac(1, w))}」</strong>と<ruby>同<rt>おな</rt></ruby>じだよ。分母のほうにかけよう！`,
+        explain: `${M.fmt(f)} ÷ ${w} ＝ ${M.fmt(f)} × ${M.fmt(M.frac(1, w))} ＝ <span class="math-expr">${M.fmt(ans)}</span> です。`,
+        trap: `整数を<strong>分子</strong>にかけてしまうのがよくあるワナだよ！`
+      };
+    }
+
+    if (type === 2) {
+      // 整数 ÷ 分数
+      const d = M.pick([3, 4, 5, 6, 8]);
+      const n = M.pick([2, 3, 5, 7].filter(x => M.gcd(x, d) === 1 && x !== 1));
+      const w = n * M.pick([2, 3]);
+      const f = M.frac(n, d);
+      const ans = M.div(M.frac(w, 1), f);
+      const noInvErr = M.mul(M.frac(w, 1), f);
+      const invAns = M.inv(ans);
+
+      const choices = M.buildChoices(
+        { key: M.key(ans), html: `<span class="math-expr md">${M.fmt(ans)}</span>` },
+        [
+          { key: M.key(noInvErr), html: `<span class="math-expr md">${M.fmt(noInvErr)}</span>` },
+          { key: M.key(invAns), html: `<span class="math-expr md">${M.fmt(invAns)}</span>` },
+          { key: M.rawKey(M.frac(w * d, n)), html: `<span class="math-expr md">${M.fmtRaw(M.frac(w * d, n))}</span>` }
+        ],
+        (i) => {
+          const ff = M.frac(ans.n + i * 2, ans.d);
+          return { key: M.key(ff), html: `<span class="math-expr md">${M.fmt(ff)}</span>` };
+        }
+      );
+
+      return {
+        unitId: "u1",
+        tag: "逆数チェック！",
+        typeLabel: "整数 ÷ 分数",
+        prompt: `つぎの<ruby>計算<rt>けいさん</rt></ruby>をしましょう。（いちばん<ruby>簡単<rt>かんたん</rt></ruby>な<ruby>分数<rt>ぶんすう</rt></ruby>か<ruby>整数<rt>せいすう</rt></ruby>で<ruby>答<rt>こた</rt></ruby>えよう）`,
+        visualHTML: `<div class="formula-card"><span class="math-expr lg">${w} ÷ ${M.fmt(f)} ＝ <span class="blank-box">?</span></span></div>`,
+        choices,
+        cols: 2,
+        hint: `わる<ruby>数<rt>かず</rt></ruby>の ${M.fmt(f)} を<strong><ruby>逆数<rt>ぎゃくすう</rt></ruby></strong>にして、かけ<ruby>算<rt>ざん</rt></ruby>にしよう！`,
+        explain: `${w} ÷ ${M.fmt(f)} ＝ ${w} × ${M.fmt(M.inv(f))} ＝ <span class="math-expr">${M.fmt(ans)}</span> です。`,
+        trap: `そのまま ${w} × ${M.fmt(f)} にしてしまうと<ruby>逆数<rt>ぎゃくすう</rt></ruby>わすれのミスになるよ！`
+      };
+    }
+
+    // type === 3: 帯分数・整数・小数の3つの乗除
+    const decList = [
+      { s: "0.2", f: M.frac(1, 5), err: M.frac(2, 100) },
+      { s: "0.25", f: M.frac(1, 4), err: M.frac(25, 10) },
+      { s: "0.4", f: M.frac(2, 5), err: M.frac(4, 100) },
+      { s: "0.5", f: M.frac(1, 2), err: M.frac(5, 100) },
+      { s: "0.6", f: M.frac(3, 5), err: M.frac(6, 100) },
+      { s: "0.75", f: M.frac(3, 4), err: M.frac(75, 10) },
+      { s: "0.8", f: M.frac(4, 5), err: M.frac(8, 100) },
+      { s: "1.2", f: M.frac(6, 5), err: M.frac(12, 100) },
+      { s: "1.5", f: M.frac(3, 2), err: M.frac(15, 100) }
+    ];
+    const dec = M.pick(decList);
+    const whole = M.pick([1, 2]);
+    const md = M.pick([3, 4, 5, 6]);
+    const mr = M.pick([1, 2, 3].filter(r => r < md && M.gcd(r, md) === 1));
+    const mix = M.frac(whole * md + mr, md);
+    const midInt = M.pick([2, 3, 4, 5]);
+    const isDivDec = Math.random() < 0.5;
+    const ans = isDivDec
+      ? M.div(M.mul(mix, M.frac(midInt, 1)), dec.f)
+      : M.mul(M.mul(mix, M.frac(midInt, 1)), dec.f);
+
+    const errDec = isDivDec
+      ? M.mul(M.mul(mix, M.frac(midInt, 1)), dec.f) // ÷小数を×にしてしまう
+      : M.mul(M.mul(mix, M.frac(midInt, 1)), dec.err);
+    const errMix = isDivDec
+      ? M.div(M.mul(M.frac(whole + mr, md), M.frac(midInt, 1)), dec.f)
+      : M.mul(M.mul(M.frac(whole + mr, md), M.frac(midInt, 1)), dec.f);
+
+    const choices = M.buildChoices(
+      { key: M.key(ans), html: `<span class="math-expr md">${M.fmt(ans)}</span>` },
+      [
+        { key: M.key(errDec), html: `<span class="math-expr md">${M.fmt(errDec)}</span>` },
+        { key: M.key(errMix), html: `<span class="math-expr md">${M.fmt(errMix)}</span>` }
+      ],
+      (i) => {
+        const ff = M.add(ans, M.frac(1, i + 1));
+        return { key: M.key(ff), html: `<span class="math-expr md">${M.fmt(ff)}</span>` };
+      }
+    );
+
+    const opSym = isDivDec ? "÷" : "×";
+    return {
+      unitId: "u1",
+      tag: "3つの計算ステップ",
+      typeLabel: "帯分数・整数・小数",
+      prompt: `つぎの<ruby>計算<rt>けいさん</rt></ruby>をしましょう。（いちばん<ruby>簡単<rt>かんたん</rt></ruby>な<ruby>分数<rt>ぶんすう</rt></ruby>か<ruby>整数<rt>せいすう</rt></ruby>で<ruby>答<rt>こた</rt></ruby>えよう）`,
+      visualHTML: `<div class="formula-card"><span class="math-expr lg">${M.fmtMixedInput(whole, mr, md)} × ${midInt} ${opSym} ${dec.s} ＝ <span class="blank-box">?</span></span></div>`,
+      choices,
+      cols: 2,
+      hint: `① <ruby>帯分数<rt>たいぶんすう</rt></ruby>と<ruby>小数<rt>しょうすう</rt></ruby>を<strong>ぜんぶ<ruby>仮分数<rt>かぶんすう</rt></ruby>・<ruby>分数<rt>ぶんすう</rt></ruby></strong>になおそう！${isDivDec ? "わり算は<ruby>逆数<rt>ぎゃくすう</rt></ruby>のかけ算にするよ。" : ""}`,
+      explain: `① 仮分数・分数に直す：${M.fmt(mix)} × ${M.fmt(M.frac(midInt, 1))} ${opSym} ${M.fmt(dec.f)}<br>② ${isDivDec ? `逆数のかけ算：${M.fmt(mix)} × ${midInt} × ${M.fmt(M.inv(dec.f))}` : "途中で約分して計算"}<br>③ 答え：<span class="math-expr">${M.fmt(ans)}</span>`,
+      trap: `${isDivDec ? `最後の「÷ ${dec.s}」をそのままかけてしまうのがよくあるワナ！` : `「${dec.s}」を分母100の分数にしてしまうミスに注意しよう。`}`
+    };
+  },
+
+  // ---------- U2: 計算のきまり ＆ 積・商の大きさ ----------
+  u2() {
+    const type = MathUtil.randInt(0, 3);
+    const M = MathUtil;
+
+    if (type === 0) {
+      // 分配法則の穴埋め
+      const c = M.pick([12, 18, 24, 20]);
+      const d = M.pick([3, 4, 6]);
+      const a = M.pick([5, 7, 8, 9]);
+      const b = M.pick([1, 2, 3].filter(x => x < a));
+      const isSub = Math.random() < 0.6;
+      const op = isSub ? "−" : "＋";
+      const fa = M.frac(a, d), fb = M.frac(b, d);
+      const ansKey = `a=${M.key(fa)},b=${M.key(fb)}`;
+      const cHtml = `<span class="math-expr">ア=${M.fmtRaw(fa)}、イ=${M.fmtRaw(fb)}</span>`;
+
+      const choices = M.buildChoices(
+        { key: ansKey, html: cHtml },
+        [
+          { key: "swap", html: `<span class="math-expr">ア=${M.fmtRaw(fb)}、イ=${M.fmtRaw(fa)}</span>` },
+          { key: "c1", html: `<span class="math-expr">ア=${c}、イ=${M.fmtRaw(fb)}</span>` },
+          { key: "c2", html: `<span class="math-expr">ア=${M.fmtRaw(fa)}、イ=${c}</span>` }
+        ],
+        (i) => ({ key: `f${i}`, html: `<span class="math-expr">ア=${M.fmtRaw(M.frac(a + i, d))}、イ=${M.fmtRaw(fb)}</span>` })
+      );
+
+      return {
+        unitId: "u2",
+        tag: "計算のきまり",
+        typeLabel: "分配法則",
+        prompt: `<ruby>分配法則<rt>ぶんぱいほうそく</rt></ruby>をつかって<ruby>計算<rt>けいさん</rt></ruby>します。<strong>ア</strong> と <strong>イ</strong> にあてはまる<ruby>数<rt>かず</rt></ruby>のくみあわせはどれですか？`,
+        visualHTML: `<div class="formula-card"><span class="math-expr lg">(${M.fmtRaw(fa)} ${op} ${M.fmtRaw(fb)}) × ${c} ＝ <span class="blank-box">ア</span> × ${c} ${op} <span class="blank-box">イ</span> × ${c}</span></div>`,
+        choices,
+        cols: 2,
+        hint: `カッコの中の 2つの<ruby>数<rt>かず</rt></ruby>それぞれに、<strong>${c} をかける</strong>よ！<ruby>順番<rt>じゅんばん</rt></ruby>もよく見よう。`,
+        explain: `(a ${op} b) × c ＝ a × c ${op} b × c なので、ア＝${M.fmtRaw(fa)}、イ＝${M.fmtRaw(fb)} です。`,
+        trap: `「アとイの入れちがい」や「${c} をア・イに入れてしまう」ワナに注意！`
+      };
+    }
+
+    if (type === 1) {
+      // 計算しやすい式への書きかえ
+      const d = M.pick([4, 5, 8]);
+      const n = M.pick([1, 3, 5].filter(x => x < d && M.gcd(x, d) === 1));
+      const base = M.pick([10, 20, 30]);
+      const diff = M.pick([1, 2]);
+      const isMinus = Math.random() < 0.6;
+      const target = isMinus ? base - diff : base + diff;
+      const f = M.frac(n, d);
+      const ansOp = isMinus ? "−" : "＋";
+      const wrongOp = isMinus ? "＋" : "−";
+
+      const choices = M.buildChoices(
+        { key: "ok", html: `<span class="math-expr md">(${base} ${ansOp} ${diff}) × ${M.fmt(f)}</span>` },
+        [
+          { key: "w1", html: `<span class="math-expr md">(${base} ${wrongOp} ${diff}) × ${M.fmt(f)}</span>` },
+          { key: "w2", html: `<span class="math-expr md">${base} × ${M.fmt(f)} ${ansOp} ${diff}</span>` },
+          { key: "w3", html: `<span class="math-expr md">(${base} × ${diff}) ${ansOp} ${M.fmt(f)}</span>` }
+        ]
+      );
+
+      return {
+        unitId: "u2",
+        tag: "思考力チャレンジ",
+        typeLabel: "式の書きかえ",
+        prompt: `つぎの<ruby>式<rt>しき</rt></ruby>と<strong><ruby>等<rt>ひと</rt></ruby>しい<ruby>式<rt>しき</rt></ruby></strong>はどれですか？`,
+        visualHTML: `<div class="formula-card"><span class="math-expr lg">${target} × ${M.fmt(f)}</span></div>`,
+        choices,
+        cols: 2,
+        hint: `${target} を、きりのよい<ruby>数<rt>かず</rt></ruby> <strong>${base}</strong> をつかって「${base} ${ansOp} ${diff}」とあらわしてみよう。`,
+        explain: `${target} ＝ ${base} ${ansOp} ${diff} なので、(${base} ${ansOp} ${diff}) × ${M.fmt(f)} と等しくなります。`,
+        trap: `＋と−のぎゃく転や、${diff} だけに ${M.fmt(f)} をかけわすれる式に注意！`
+      };
+    }
+
+    if (type === 2) {
+      // 商の大きさ判定（x ÷ 分数）
+      const vName = M.pick(["x", "a", "□"]);
+      const cat = M.pick(["lt1", "eq1", "gt1"]);
+      let f;
+      if (cat === "lt1") {
+        // 大きく見える真分数も意図的に混ぜる
+        const d = M.pick([4, 5, 7, 13, 15]);
+        const n = M.pick([d - 1, d - 2, Math.max(1, Math.floor(d / 2))]);
+        f = M.frac(n, d);
+      } else if (cat === "eq1") {
+        const d = M.pick([3, 5, 6, 7, 9]);
+        f = M.frac(d, d);
+      } else {
+        const d = M.pick([3, 4, 5, 7]);
+        const n = d + M.pick([1, 2, 3]);
+        f = M.frac(n, d);
+      }
+
+      const correctKey = cat === "lt1" ? "gt" : cat === "eq1" ? "eq" : "lt";
+      const choices = [
+        { key: "gt", html: `${vName} より<strong><ruby>大<rt>おお</rt></ruby>きく</strong>なる`, isCorrect: correctKey === "gt" },
+        { key: "lt", html: `${vName} より<strong><ruby>小<rt>ちい</rt></ruby>さく</strong>なる`, isCorrect: correctKey === "lt" },
+        { key: "eq", html: `${vName} と<strong><ruby>等<rt>ひと</rt></ruby>しく</strong>なる`, isCorrect: correctKey === "eq" }
+      ];
+
+      return {
+        unitId: "u2",
+        tag: "超よく出るワナ！",
+        typeLabel: "商の大きさ",
+        prompt: `${vName} は 0 ではない<ruby>数<rt>かず</rt></ruby>です。つぎの<ruby>式<rt>しき</rt></ruby>の<ruby>商<rt>しょう</rt></ruby>（答え）はどれになりますか？`,
+        visualHTML: `<div class="formula-card"><span class="math-expr lg">${vName} ÷ ${M.fmtRaw(f)}</span></div>`,
+        choices,
+        cols: 1,
+        hint: `わる<ruby>数<rt>かず</rt></ruby> ${M.fmtRaw(f)} が <strong>1より<ruby>大<rt>おお</rt></ruby>きいか、<ruby>小<rt>ちい</rt></ruby>さいか、1と<ruby>同<rt>おな</rt></ruby>じか</strong>をたしかめよう！`,
+        explain: `${M.fmtRaw(f)} は <strong>${cat === "lt1" ? "1より小さい数" : cat === "eq1" ? "1と等しい数" : "1より大きい数"}</strong> なので、わり算の答えは <strong>${cat === "lt1" ? `${vName} より大きく` : cat === "eq1" ? `${vName} と等しく` : `${vName} より小さく`}</strong> なります。`,
+        trap: `「わり算だからかならず小さくなる！」や「${f.n} と ${f.d} の数が大きいから1より大きい！」という思いこみに注意しよう。`
+      };
+    }
+
+    // type === 3: 積・商の比較（いちばん大きくなる式）
+    const d = M.pick([5, 7, 8, 9]);
+    const nSmall = M.pick([2, 3, d - 1].filter(x => x < d));
+    const fSmall = M.frac(nSmall, d); // < 1
+    const fBig = M.frac(d + 2, d);    // > 1
+    const choices = M.shuffle([
+      { key: "divSmall", html: `<span class="math-expr md">x ÷ ${M.fmtRaw(fSmall)}</span>`, isCorrect: true },
+      { key: "mulSmall", html: `<span class="math-expr md">x × ${M.fmtRaw(fSmall)}</span>`, isCorrect: false },
+      { key: "divBig", html: `<span class="math-expr md">x ÷ ${M.fmtRaw(fBig)}</span>`, isCorrect: false },
+      { key: "eq1", html: `<span class="math-expr md">x × ${M.fmtRaw(M.frac(d, d))}</span>`, isCorrect: false }
+    ]);
+
+    return {
+      unitId: "u2",
+      tag: "比較のワナ！",
+      typeLabel: "積・商の大きさくらべ",
+      prompt: `x は 0 より<ruby>大<rt>おお</rt></ruby>きい<ruby>数<rt>かず</rt></ruby>です。答えが <strong>いちばん<ruby>大<rt>おお</rt></ruby>きく</strong> なる<ruby>式<rt>しき</rt></ruby>はどれですか？`,
+      visualHTML: `<div class="formula-card"><span class="math-expr md">x ＝ 10 などでためしてみよう！</span></div>`,
+      choices,
+      cols: 2,
+      hint: `<strong>1より<ruby>小<rt>ちい</rt></ruby>さい<ruby>数<rt>かず</rt></ruby></strong>で「わる」と、<ruby>元<rt>もと</rt></ruby>の<ruby>数<rt>かず</rt></ruby>より<ruby>大<rt>おお</rt></ruby>きくなるよ！`,
+      explain: `x ÷ ${M.fmtRaw(fSmall)} は、1より小さい数でわっているため <strong>x より大きく</strong> なります。ほかの式はすべて x と等しいか小さくなります。`,
+      trap: `「×」がついている方が大きいと思いこみやすいので要注意！`
+    };
+  },
+
+  // ---------- U3: 分数÷分数のしくみ（わり算の性質） ----------
+  u3() {
+    const M = MathUtil;
+    const type = M.randInt(0, 2);
+    const a = M.frac(M.pick([2, 3, 5]), M.pick([4, 7, 8, 9]));
+    const bN = M.pick([3, 5, 7, 11]);
+    const bD = M.pick([2, 4, 6, 8].filter(x => M.gcd(x, bN) === 1));
+    const b = M.frac(bN, bD);
+    const invB = M.inv(b);
+
+    if (type === 0) {
+      // 性質選び（すべて実際に正しい性質から選ばせる）
+      const askBlank = Math.random() < 0.45;
+      if (askBlank) {
+        const choices = M.buildChoices(
+          { key: M.key(invB), html: `<span class="math-expr md">${M.fmtRaw(invB)}</span>` },
+          [
+            { key: "b", html: `<span class="math-expr md">${M.fmtRaw(b)}</span>` },
+            { key: "invA", html: `<span class="math-expr md">${M.fmtRaw(M.inv(a))}</span>` },
+            { key: "a", html: `<span class="math-expr md">${M.fmtRaw(a)}</span>` }
+          ]
+        );
+        return {
+          unitId: "u3",
+          tag: "図をみて考えよう",
+          typeLabel: "わる数を1にする",
+          prompt: `わる<ruby>数<rt>かず</rt></ruby>を 1 にして<ruby>計算<rt>けいさん</rt></ruby>しています。<ruby>図<rt>ず</rt></ruby>の <strong>「？」</strong> に入る<ruby>分数<rt>ぶんすう</rt></ruby>はどれですか？`,
+          visualHTML: SVG_HELPERS.divCard(a, b, invB, invB, "blank", true),
+          choices,
+          cols: 2,
+          hint: `わる<ruby>数<rt>かず</rt></ruby> ${M.fmtRaw(b)} に何をかけたら <strong>1</strong> になるかな？（分母と分子をいれかえよう）`,
+          explain: `${M.fmtRaw(b)} × ${M.fmtRaw(invB)} ＝ 1 になるため、両方に <strong>${M.fmtRaw(invB)}</strong> をかけます。`,
+          trap: `わられる数の逆数 ${M.fmtRaw(M.inv(a))} をかけてしまうミスに気をつけよう！`
+        };
+      }
+
+      const choices = M.shuffle([
+        { key: "same", html: "わられる<ruby>数<rt>かず</rt></ruby>とわる<ruby>数<rt>かず</rt></ruby>に<ruby>同<rt>おな</rt></ruby>じ<ruby>数<rt>かず</rt></ruby>をかけても、<ruby>商<rt>しょう</rt></ruby>はかわらない。", isCorrect: true },
+        { key: "lt", html: "1より<ruby>大<rt>おお</rt></ruby>きい<ruby>数<rt>かず</rt></ruby>でわると、<ruby>商<rt>しょう</rt></ruby>はわられる<ruby>数<rt>かず</rt></ruby>より<ruby>小<rt>ちい</rt></ruby>さくなる。", isCorrect: false },
+        { key: "check", html: "わる<ruby>数<rt>かず</rt></ruby>と<ruby>商<rt>しょう</rt></ruby>をかけたものにあまりをたすと、わられる<ruby>数<rt>かず</rt></ruby>と<ruby>等<rt>ひと</rt></ruby>しい。", isCorrect: false },
+        { key: "zero", html: "どんな<ruby>数<rt>かず</rt></ruby>も、0でわることはできない。", isCorrect: false }
+      ]);
+
+      return {
+        unitId: "u3",
+        tag: "思考力チャレンジ",
+        typeLabel: "わり算の性質",
+        prompt: `わる<ruby>数<rt>かず</rt></ruby>を 1 にして<ruby>計算<rt>けいさん</rt></ruby>したときにつかった<strong>わり<ruby>算<rt>ざん</rt></ruby>の<ruby>性質<rt>せいしつ</rt></ruby></strong>はどれですか？`,
+        visualHTML: SVG_HELPERS.divCard(a, b, invB, invB, "ok", false),
+        choices,
+        cols: 1,
+        hint: `2つの<ruby>矢印<rt>やじるし</rt></ruby>を見てみよう。わられる<ruby>数<rt>かず</rt></ruby>とわる<ruby>数<rt>かず</rt></ruby>の両方に、何をしているかな？`,
+        explain: `両方に同じ数（${M.fmtRaw(invB)}）をかけても商（答え）が変わらない性質を使っています。`,
+        trap: `選択肢はどれも<strong>ほんとうに正しい性質</strong>だよ！「いまこの図で使っているのはどれか」をえらぼう。`
+      };
+    }
+
+    if (type === 1) {
+      // 分母の公倍数をかけて整数÷整数にする
+      const l = M.lcm(a.d, b.d);
+      const choices = M.buildChoices(
+        { key: String(l), html: `<span class="math-expr md">${l}</span>` },
+        [
+          { key: String(a.d), html: `<span class="math-expr md">${a.d}</span>` },
+          { key: String(b.d), html: `<span class="math-expr md">${b.d}</span>` },
+          { key: String(a.d + b.d), html: `<span class="math-expr md">${a.d + b.d}</span>` }
+        ],
+        (i) => ({ key: String(l + i + 3), html: `<span class="math-expr md">${l + i + 3}</span>` })
+      );
+
+      return {
+        unitId: "u3",
+        tag: "別解のしくみ",
+        typeLabel: "整数÷整数に直す",
+        prompt: `わられる<ruby>数<rt>かず</rt></ruby>とわる<ruby>数<rt>かず</rt></ruby>に<strong><ruby>同<rt>おな</rt></ruby>じ<ruby>整数<rt>せいすう</rt></ruby></strong>をかけて、${M.fmtRaw(a)} ÷ ${M.fmtRaw(b)} を「<ruby>整数<rt>せいすう</rt></ruby> ÷ <ruby>整数<rt>せいすう</rt></ruby>」になおしたいです。いちばん<ruby>小<rt>ちい</rt></ruby>さないくつをかければよいですか？`,
+        visualHTML: `<div class="formula-card"><span class="math-expr lg">${M.fmtRaw(a)} ÷ ${M.fmtRaw(b)} → (× <span class="blank-box">?</span>) → 整数 ÷ 整数</span></div>`,
+        choices,
+        cols: 2,
+        hint: `分母の <strong>${a.d}</strong> と <strong>${b.d}</strong> の<ruby>最小公倍数<rt>さいしょうこうばいすう</rt></ruby>をさがそう！`,
+        explain: `${a.d} と ${b.d} の最小公倍数 <strong>${l}</strong> を両方にかけると、${M.mul(a, M.frac(l, 1)).n} ÷ ${M.mul(b, M.frac(l, 1)).n} になります。`,
+        trap: `片方の分母だけをかけると、もう片方が分数 のまま残ってしまうよ！`
+      };
+    }
+
+    // type === 2: まちがいさがし
+    const errType = M.pick(["diff", "add"]);
+    const visual = errType === "diff"
+      ? SVG_HELPERS.divCard(a, b, M.inv(a), invB, "diff", false)
+      : SVG_HELPERS.divCard(a, b, invB, invB, "add", false);
+
+    const choices = M.shuffle([
+      { key: "diff", html: "わられる<ruby>数<rt>かず</rt></ruby>とわる<ruby>数<rt>かず</rt></ruby>に<strong>ちがう<ruby>数<rt>かず</rt></ruby></strong>をかけている。", isCorrect: errType === "diff" },
+      { key: "add", html: "かけ<ruby>算<rt>ざん</rt></ruby>ではなく<strong>たし<ruby>算<rt>ざん</rt></ruby></strong>をしている。", isCorrect: errType === "add" },
+      { key: "ok", html: "まちがいはない。", isCorrect: false },
+      { key: "zero", html: "わる<ruby>数<rt>かず</rt></ruby>が 0 になってしまっている。", isCorrect: false }
+    ]);
+
+    return {
+      unitId: "u3",
+      tag: "まちがいさがし！",
+      typeLabel: "思考力ひっかけ",
+      prompt: `つぎの<ruby>計算<rt>けいさん</rt></ruby>カードには、1つだけ<strong>まちがい</strong>があります。どこがまちがっていますか？`,
+      visualHTML: visual,
+      choices,
+      cols: 1,
+      hint: `赤い<ruby>矢印<rt>やじるし</rt></ruby>のところを、右の<ruby>矢印<rt>やじるし</rt></ruby>とくらべてみよう！`,
+      explain: errType === "diff"
+        ? `左に ${M.fmtRaw(M.inv(a))}、右に ${M.fmtRaw(invB)} と<strong>違う数</strong>をかけてしまっています。同じ数をかけないといけません。`
+        : `わり算の性質は<strong>同じ数をかける（わる）</strong>ときに成り立ちます。たし算では答えが変わってしまいます。`,
+      trap: `「どちらも逆数にしたからOK」と思いこまないように注意しよう！`
+    };
+  },
+
+  // ---------- U4: 分数の倍・単位量（図と式） ----------
+  u4() {
+    const M = MathUtil;
+    const type = M.randInt(0, 3);
+    const themes = [
+      { top: "赤いひも", bot: "青いひも", u: "m" },
+      { top: "白のテープ", bot: "黄のテープ", u: "m" },
+      { top: "長い棒", bot: "短い棒", u: "m" },
+      { top: "Aのリボン", bot: "Bのリボン", u: "m" }
+    ];
+
+    if (type === 0) {
+      // 基準量を求めるわり算（テープ図SVG連動）
+      const th = M.pick(themes);
+      const a = M.frac(M.pick([2, 3, 4, 5]), M.pick([3, 5, 7]));
+      const ratioList = [M.frac(2, 3), M.frac(3, 4), M.frac(5, 7), M.frac(4, 3), M.frac(3, 2), M.frac(5, 4)];
+      const r = M.pick(ratioList);
+
+      const choices = M.shuffle([
+        { key: "div", html: `<span class="math-expr md">${M.fmtRaw(a)} ÷ ${M.fmtRaw(r)}</span>`, isCorrect: true },
+        { key: "mul", html: `<span class="math-expr md">${M.fmtRaw(a)} × ${M.fmtRaw(r)}</span>`, isCorrect: false },
+        { key: "rdiv", html: `<span class="math-expr md">${M.fmtRaw(r)} ÷ ${M.fmtRaw(a)}</span>`, isCorrect: false },
+        { key: "add", html: `<span class="math-expr md">${M.fmtRaw(a)} ＋ ${M.fmtRaw(r)}</span>`, isCorrect: false }
+      ]);
+
+      return {
+        unitId: "u4",
+        tag: "図をみて考えよう",
+        typeLabel: "基準量を求める",
+        prompt: `${th.top}の長さは ${M.fmtRaw(a)}${th.u} です。これは、${th.bot}の長さの <strong>${M.fmtRaw(r)}<ruby>倍<rt>ばい</rt></ruby></strong> です。${th.bot}の長さを<ruby>求<rt>もと</rt></ruby>める<ruby>式<rt>しき</rt></ruby>はどれですか？`,
+        visualHTML: SVG_HELPERS.tapeDiagram(th.top, a, th.u, th.bot, null, th.u, r, "bot"),
+        choices,
+        cols: 2,
+        hint: `もし ${M.fmtRaw(r)}倍 が<strong>「2倍」</strong>だったら、どう<ruby>計算<rt>けいさん</rt></ruby>するかな？もとにする量（1倍）を求めよう！`,
+        explain: `（もとにする量）× ${M.fmtRaw(r)} ＝ ${M.fmtRaw(a)} なので、もとにする量は <strong>${M.fmtRaw(a)} ÷ ${M.fmtRaw(r)}</strong> で求められます。`,
+        trap: `「倍」と書いてあると何でもかけ算にしてしまうのがよくあるワナだよ！`
+      };
+    }
+
+    if (type === 1) {
+      // 何倍かを求めるわり算（主語逆・1未満も出題）
+      const th = M.pick(themes);
+      const a = M.frac(M.pick([2, 3, 4, 5]), M.pick([3, 5, 7]));
+      const b = M.frac(M.pick([3, 4, 5, 7]), M.pick([3, 4, 5, 6]));
+      const r = M.div(a, b);
+      const clampedR = MathUtil.toVal(r) > 2 ? M.frac(5, 3) : MathUtil.toVal(r) < 0.4 ? M.frac(1, 2) : r;
+
+      const choices = M.shuffle([
+        { key: "ok", html: `<span class="math-expr md">${M.fmtRaw(a)} ÷ ${M.fmtRaw(b)}</span>`, isCorrect: true },
+        { key: "rev", html: `<span class="math-expr md">${M.fmtRaw(b)} ÷ ${M.fmtRaw(a)}</span>`, isCorrect: false },
+        { key: "mul", html: `<span class="math-expr md">${M.fmtRaw(a)} × ${M.fmtRaw(b)}</span>`, isCorrect: false },
+        { key: "sub", html: `<span class="math-expr md">${M.fmtRaw(a)} − ${M.fmtRaw(b)}</span>`, isCorrect: false }
+      ]);
+
+      return {
+        unitId: "u4",
+        tag: "「は・の」に注目！",
+        typeLabel: "何倍かを求める",
+        prompt: `${th.top}は ${M.fmtRaw(a)}${th.u}、${th.bot}は ${M.fmtRaw(b)}${th.u} です。<strong>${th.top}</strong>の長さは、<strong>${th.bot}</strong>の長さの<ruby>何倍<rt>なんばい</rt></ruby>ですか？`,
+        visualHTML: SVG_HELPERS.tapeDiagram(th.top, a, th.u, th.bot, b, th.u, clampedR, "ratio"),
+        choices,
+        cols: 2,
+        hint: `「<strong>くらべる<ruby>量<rt>りょう</rt></ruby></strong> ÷ <strong>もとにする<ruby>量<rt>りょう</rt></ruby></strong>」＝<ruby>何倍<rt>なんばい</rt></ruby>だよ。「〜の」のまえがもとにする量！`,
+        explain: `${th.bot}（${M.fmtRaw(b)}）をもと（1）にするので、<strong>${M.fmtRaw(a)} ÷ ${M.fmtRaw(b)}</strong> で求めます。`,
+        trap: `わる数とわられる数が逆になるミスが多いよ！「の」につく方を後ろ（わる数）にしよう。`
+      };
+    }
+
+    if (type === 2) {
+      // 二重数直線・場所あて（c/d < 1 のひっかけあり）
+      const isLt1 = Math.random() < 0.5;
+      const a = M.frac(M.pick([3, 4, 5]), M.pick([4, 5, 7]));
+      const c = isLt1 ? M.frac(M.pick([2, 3]), M.pick([5, 4])) : M.frac(M.pick([6, 7, 8]), 5);
+      const ansKey = isLt1 ? "イ・ウ・ア" : "ア・エ・イ";
+      const labels = isLt1 ? ["イ", "ア", "ウ"] : ["ア", "イ", "エ"];
+
+      const choices = M.shuffle([
+        { key: ansKey, html: `1Lの重さ：<strong>${labels[0]}</strong>、知りたいかさ：<strong>${labels[2]}</strong>、□：<strong>${labels[1]}</strong>`, isCorrect: true },
+        { key: "swap1", html: `1Lの重さ：<strong>${labels[1]}</strong>、知りたいかさ：<strong>${labels[2]}</strong>、□：<strong>${labels[0]}</strong>`, isCorrect: false },
+        { key: "swap2", html: `1Lの重さ：<strong>${labels[2]}</strong>、知りたいかさ：<strong>${labels[0]}</strong>、□：<strong>${labels[1]}</strong>`, isCorrect: false },
+        { key: "swap3", html: `1Lの重さ：<strong>${labels[0]}</strong>、知りたいかさ：<strong>${labels[1]}</strong>、□：<strong>${labels[2]}</strong>`, isCorrect: false }
+      ]);
+
+      return {
+        unitId: "u4",
+        tag: "二重数直線マスター",
+        typeLabel: "場所あて",
+        prompt: `1Lの重さが ${M.fmtRaw(a)}kg の<ruby>砂<rt>すな</rt></ruby>があります。この<ruby>砂<rt>すな</rt></ruby> <strong>${M.fmtRaw(c)}L</strong> の重さ □kg を<ruby>求<rt>もと</rt></ruby>めるとき、それぞれの<ruby>場所<rt>ばしょ</rt></ruby>のくみあわせはどれですか？`,
+        visualHTML: SVG_HELPERS.doubleNumberLine("重さ kg", "かさ L", isLt1, labels, false),
+        choices,
+        cols: 1,
+        hint: `下の段の <strong>1（1L）の真上</strong>が「1Lの重さ」だよ。${M.fmtRaw(c)}L が <strong>1より<ruby>大<rt>おお</rt></ruby>きいか<ruby>小<rt>ちい</rt></ruby>さいか</strong>も確認しよう！`,
+        explain: `1の真上が「1Lの重さ（${labels[0]}）」、${isLt1 ? "1の左側" : "1の右側"}が「${M.fmtRaw(c)}L（${labels[2]}）」、その真上が求める「□kg（${labels[1]}）」です。`,
+        trap: `かさ（L）が 1より小さいときは、<strong>1の左側</strong>にくるよ！`
+      };
+    }
+
+    // type === 3: 単位量の立式選択（かけ算 vs わり算逆算ミックス）
+    const isMul = Math.random() < 0.5;
+    const a = M.frac(M.pick([3, 4, 5]), M.pick([4, 5, 7]));
+    const c = M.frac(M.pick([2, 3, 6]), 5);
+    const items = [
+      { name: "ペンキ", topU: "m²", botU: "L" },
+      { name: "お米", topU: "kg", botU: "L" },
+      { name: "ジュース", topU: "kg", botU: "L" }
+    ];
+    const it = M.pick(items);
+
+    const choices = M.shuffle([
+      { key: "mul", html: `<span class="math-expr md">${M.fmtRaw(a)} × ${M.fmtRaw(c)}</span>`, isCorrect: isMul },
+      { key: "div", html: `<span class="math-expr md">${M.fmtRaw(a)} ÷ ${M.fmtRaw(c)}</span>`, isCorrect: !isMul },
+      { key: "rdiv", html: `<span class="math-expr md">${M.fmtRaw(c)} ÷ ${M.fmtRaw(a)}</span>`, isCorrect: false },
+      { key: "add", html: `<span class="math-expr md">${M.fmtRaw(a)} ＋ ${M.fmtRaw(c)}</span>`, isCorrect: false }
+    ]);
+
+    const prompt = isMul
+      ? `1${it.botU}で ${M.fmtRaw(a)}${it.topU} の${it.name}があります。この${it.name} <strong>${M.fmtRaw(c)}${it.botU}</strong> では何${it.topU}ですか？<ruby>式<rt>しき</rt></ruby>をえらぼう。`
+      : `<strong>${M.fmtRaw(c)}${it.botU}</strong> で ${M.fmtRaw(a)}${it.topU} の${it.name}があります。<strong>1${it.botU}あたり</strong>では何${it.topU}ですか？<ruby>式<rt>しき</rt></ruby>をえらぼう。`;
+
+    return {
+      unitId: "u4",
+      tag: isMul ? "1あたりが分かっている！" : "1あたりを求める！",
+      typeLabel: "立式チャレンジ",
+      prompt,
+      visualHTML: SVG_HELPERS.doubleNumberLine(it.topU, it.botU, MathUtil.toVal(c) < 1, ["ア", "イ", "ウ"], true, isMul ? [a] : null, [c]),
+      choices,
+      cols: 2,
+      hint: `<strong>1${it.botU}あたり</strong>の量が分かっているなら「×」、<strong>1${it.botU}あたり</strong>を求めたいなら「÷」だよ！`,
+      explain: isMul
+        ? `1${it.botU}の量（${M.fmtRaw(a)}）が分かっているので、<strong>${M.fmtRaw(a)} × ${M.fmtRaw(c)}</strong> です。`
+        : `${M.fmtRaw(c)}${it.botU} で ${M.fmtRaw(a)}${it.topU} なので、1${it.botU}あたりは <strong>${M.fmtRaw(a)} ÷ ${M.fmtRaw(c)}</strong> です。`,
+      trap: `わる方向（${M.fmtRaw(c)} ÷ ${M.fmtRaw(a)}）をまちがえないように、単位に注目しよう！`
+    };
+  }
+};
+
+/* =====================================================================
+ * 7. UIコントローラー (App)
+ * ===================================================================== */
+const App = {
+  session: null,
+  selectedUnitForModal: null,
+  toastTimer: null,
+
+  init() {
+    Store.load();
+    this.applySettings();
+    this.bindEvents();
+    this.renderHome();
+  },
+
+  applySettings() {
+    document.body.classList.toggle("no-ruby", !Store.data.settings.ruby);
+    SoundFX.enabled = !!Store.data.settings.sound;
+
+    const btnRuby = document.getElementById("btnRuby");
+    btnRuby.textContent = `ふりがな ${Store.data.settings.ruby ? "ON" : "OFF"}`;
+    btnRuby.classList.toggle("off", !Store.data.settings.ruby);
+
+    const btnSound = document.getElementById("btnSound");
+    btnSound.innerHTML = `<ruby>効果音<rt>こうかおん</rt></ruby> ${Store.data.settings.sound ? "ON" : "OFF"}`;
+    btnSound.classList.toggle("off", !Store.data.settings.sound);
+  },
+
+  toast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => el.classList.remove("show"), 2300);
+  },
+
+  showView(id) {
+    ["viewHome", "viewQuiz", "viewResult"].forEach(v => {
+      document.getElementById(v).classList.toggle("hidden", v !== id);
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  },
+
+  openModal(id) {
+    document.getElementById(id).classList.remove("hidden");
+  },
+
+  closeModal(id) {
+    document.getElementById(id).classList.add("hidden");
+  },
+
+  renderHome() {
+    const d = Store.data;
+    const rate = d.totalAttempts ? `${Math.round((d.totalCorrect / d.totalAttempts) * 100)}%` : "--%";
+    document.getElementById("kpiRate").textContent = rate;
+    document.getElementById("kpiStreak").innerHTML = `${d.currentStreak}<ruby>問<rt>もん</rt></ruby>`;
+
+    // おすすめ復習計算
+    let recId = "u1";
+    let recReason = "まずは U1 からチャレンジしてみよう！";
+    const untried = ACTIVE_UNIT_IDS.find(id => Store.unitStats(id).attempts === 0);
+    if (untried) {
+      recId = untried;
+      recReason = "まだやっていない単元だよ。チャレンジしてみよう！";
+    } else {
+      let minRate = 101;
+      for (const id of ACTIVE_UNIT_IDS) {
+        const st = Store.unitStats(id);
+        if (st.rate !== null && st.rate < minRate) {
+          minRate = st.rate;
+          recId = id;
+        }
+      }
+      recReason = `いまの正答率は ${minRate}%。ここをのばすと一気に得点アップ！`;
+    }
+    const recU = UNIT_MAP[recId];
+    document.getElementById("recTitle").innerHTML = `${recU.code} ${recU.name}`;
+    document.getElementById("recDesc").textContent = recReason;
+    document.getElementById("btnRecStart").dataset.unit = recId;
+
+    // パート＆ユニットカード描画
+    const container = document.getElementById("partsContainer");
+    container.innerHTML = PARTS.map(part => `
+      <div class="part-section">
+        <div class="part-header">
+          <span class="part-tag ${part.available ? "" : "soon"}">${part.label}</span>
+          <h2 class="part-title">${part.title}</h2>
+        </div>
+        <div class="unit-grid">
+          ${part.units.map(u => {
+            if (!part.available) {
+              return `
+                <button class="unit-card locked" type="button" data-locked="1">
+                  <div>
+                    <div class="unit-top">
+                      <span class="unit-code">${u.code}</span>
+                      <span class="unit-badge">じゅんび中</span>
+                    </div>
+                    <h3 class="unit-name" style="margin-top:8px;">${u.name}</h3>
+                    <p class="unit-desc" style="margin-top:4px;">${u.desc}</p>
+                  </div>
+                </button>
+              `;
+            }
+            const st = Store.unitStats(u.id);
+            const badge = st.attempts === 0 ? "未挑戦"
+              : st.rate >= 90 ? "マスター！"
+              : st.rate >= 70 ? "ぐんぐん"
+              : "チャレンジ中";
+            const badgeCls = st.rate >= 90 ? "master" : st.rate >= 70 ? "good" : "";
+            return `
+              <button class="unit-card active" type="button" data-unit="${u.id}">
+                <div>
+                  <div class="unit-top">
+                    <span class="unit-code">${u.code}</span>
+                    <span class="unit-badge ${badgeCls}">${badge}</span>
+                  </div>
+                  <h3 class="unit-name" style="margin-top:8px;">${u.name}</h3>
+                  <p class="unit-desc" style="margin-top:4px;">${u.desc}</p>
+                </div>
+                <div class="prog-wrap">
+                  <div class="prog-bar"><div class="prog-fill" style="width:${st.rate || 0}%;"></div></div>
+                  <div class="prog-meta">
+                    <span>${st.rate === null ? "--%" : st.rate + "%"}</span>
+                    <span>${st.correct}/${st.attempts}問</span>
+                  </div>
+                </div>
+              </button>
+            `;
+          }).join("")}
+        </div>
+      </div>
+    `).join("");
+
+    container.querySelectorAll("[data-unit]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        SoundFX.click();
+        this.openModeSelect(btn.dataset.unit);
+      });
+    });
+    container.querySelectorAll("[data-locked]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        this.toast("次のステップで追加されるよ！お楽しみに！");
+      });
+    });
+  },
+
+  openModeSelect(unitId) {
+    this.selectedUnitForModal = unitId;
+    const u = UNIT_MAP[unitId];
+    document.getElementById("modeModalTitle").innerHTML = `${u.code} ${u.name}`;
+    document.getElementById("modeModalDesc").textContent = "どのモードで練習する？";
+    this.openModal("modeModal");
+  },
+
+  startSession(mode, unitId, count) {
+    // mode: "unit" | "mix", count: 5 | 10 | 0 (endless)
+    this.session = {
+      mode,
+      unitId,
+      total: count,
+      index: 0,
+      correct: 0,
+      misses: [],
+      answered: false,
+      currentQ: null
+    };
+    this.closeModal("modeModal");
+    this.showView("viewQuiz");
+    this.nextQuestion();
+  },
+
+  nextQuestion() {
+    const s = this.session;
+    if (!s) return;
+    if (s.total > 0 && s.index >= s.total) {
+      this.showResult();
+      return;
+    }
+    s.answered = false;
+    const targetUnit = s.mode === "mix"
+      ? ACTIVE_UNIT_IDS[s.index % ACTIVE_UNIT_IDS.length]
+      : s.unitId;
+    const q = GENERATORS[targetUnit]();
+    s.currentQ = q;
+
+    const u = UNIT_MAP[q.unitId];
+    document.getElementById("qUnitPill").innerHTML = s.mode === "mix"
+      ? `★ 実力ミックス｜${u.code}`
+      : `${u.code} ${u.name}`;
+    document.getElementById("qProgText").textContent = s.total > 0
+      ? `${s.index + 1} / ${s.total}`
+      : `${s.index + 1} 問目`;
+    document.getElementById("qProgFill").style.width = s.total > 0
+      ? `${Math.round((s.index / s.total) * 100)}%`
+      : "100%";
+
+    document.getElementById("qTags").innerHTML = `
+      <span class="q-tag">${q.tag}</span>
+      <span class="q-tag type">${q.typeLabel}</span>
+    `;
+    document.getElementById("qPrompt").innerHTML = q.prompt;
+    document.getElementById("qVisual").innerHTML = q.visualHTML;
+
+    const grid = document.getElementById("choicesGrid");
+    grid.classList.toggle("cols-1", q.cols === 1);
+    grid.innerHTML = q.choices.map((c, i) => `
+      <button class="choice-btn" type="button" data-idx="${i}">
+        <span class="choice-num">${i + 1}</span>
+        <span class="choice-body">${c.html}</span>
+        <span class="choice-mark"></span>
+      </button>
+    `).join("");
+
+    grid.querySelectorAll(".choice-btn").forEach(btn => {
+      btn.addEventListener("click", () => this.answer(Number(btn.dataset.idx)));
+    });
+
+    document.getElementById("hintBox").classList.add("hidden");
+    document.getElementById("explainBox").classList.add("hidden");
+    document.getElementById("btnNext").classList.add("hidden");
+    document.getElementById("btnHint").classList.remove("hidden");
+  },
+
+  answer(idx) {
+    const s = this.session;
+    if (!s || s.answered) return;
+    s.answered = true;
+    const q = s.currentQ;
+    const picked = q.choices[idx];
+    const isOk = !!picked.isCorrect;
+
+    Store.record(q.unitId, isOk);
+    if (isOk) {
+      s.correct++;
+      SoundFX.correct();
+    } else {
+      SoundFX.wrong();
+      s.misses.push({
+        unitCode: UNIT_MAP[q.unitId].code,
+        typeLabel: q.typeLabel,
+        trap: q.trap,
+        explain: q.explain
+      });
+    }
+
+    document.querySelectorAll("#choicesGrid .choice-btn").forEach((btn, i) => {
+      btn.disabled = true;
+      const c = q.choices[i];
+      const mark = btn.querySelector(".choice-mark");
+      if (c.isCorrect) {
+        btn.classList.add("correct");
+        mark.textContent = "○";
+        mark.style.color = "var(--ok)";
+      } else if (i === idx) {
+        btn.classList.add("wrong");
+        mark.textContent = "×";
+        mark.style.color = "var(--ng)";
+      } else {
+        btn.classList.add("dim");
+      }
+    });
+
+    const ex = document.getElementById("explainBox");
+    ex.className = `explain-box ${isOk ? "ok" : "ng"}`;
+    ex.innerHTML = `
+      <div class="explain-head">${isOk ? "せいかい！ワナをかわしたね！" : "おしい！ここがポイントだよ"}</div>
+      <div>${q.explain}</div>
+      <div class="trap-note"><strong>💡 ワナメモ：</strong>${q.trap}</div>
+    `;
+    ex.classList.remove("hidden");
+    document.getElementById("btnNext").classList.remove("hidden");
+    s.index++;
+  },
+
+  showResult() {
+    SoundFX.finish();
+    const s = this.session;
+    const rate = s.total ? Math.round((s.correct / s.total) * 100) : 0;
+    document.getElementById("resEmoji").textContent = rate === 100 ? "🏆" : rate >= 80 ? "🎉" : rate >= 60 ? "👍" : "💪";
+    document.getElementById("resTitle").textContent = s.mode === "mix" ? "実力ミックス 結果" : `${UNIT_MAP[s.unitId].code} 結果`;
+    document.getElementById("resScore").textContent = `${s.total}問中 ${s.correct}問せいかい（${rate}%）`;
+    document.getElementById("resComment").textContent = rate === 100
+      ? "パーフェクト！どの問題もしっかり考えられたね！"
+      : rate >= 80 ? "すばらしい！あと少しでマスターだ！"
+      : rate >= 60 ? "いい調子！まちがえた問題のワナを復習しよう。"
+      : "チャレンジえらい！ヒントを使いながらもう1回やってみよう。";
+
+    const missWrap = document.getElementById("missListWrap");
+    if (s.misses.length > 0) {
+      missWrap.classList.remove("hidden");
+      document.getElementById("missList").innerHTML = s.misses.map(m => `
+        <div class="miss-item">
+          <div><strong>[${m.unitCode}] ${m.typeLabel}</strong></div>
+          <div style="color:var(--text-sub);margin-top:2px;">${m.trap}</div>
+        </div>
+      `).join("");
+    } else {
+      missWrap.classList.add("hidden");
+    }
+
+    this.showView("viewResult");
+  },
+
+  renderStatsModal() {
+    const d = Store.data;
+    const totalRate = d.totalAttempts ? Math.round((d.totalCorrect / d.totalAttempts) * 100) : 0;
+    document.getElementById("statsSummary").textContent =
+      `これまで ${d.totalAttempts}問中 ${d.totalCorrect}問せいかい（${totalRate}%）｜最高連続正解 ${d.bestStreak}問`;
+
+    document.getElementById("statsList").innerHTML = ACTIVE_UNIT_IDS.map(id => {
+      const u = UNIT_MAP[id];
+      const st = Store.unitStats(id);
+      const rank = st.attempts === 0 ? "未挑戦"
+        : st.rate >= 90 ? "マスター！"
+        : st.rate >= 70 ? "ぐんぐん"
+        : "チャレンジ中";
+      return `
+        <div class="stats-row">
+          <div><strong>${u.code}</strong> ${u.name}</div>
+          <div class="prog-bar"><div class="prog-fill" style="width:${st.rate || 0}%;"></div></div>
+          <div style="text-align:right;font-weight:700;">${st.rate === null ? "--%" : st.rate + "%"} <small style="color:var(--text-sub);">(${rank})</small></div>
+        </div>
+      `;
+    }).join("");
+    this.openModal("statsModal");
+  },
+
+  bindEvents() {
+    document.getElementById("btnHome").addEventListener("click", () => {
+      SoundFX.click();
+      this.renderHome();
+      this.showView("viewHome");
+    });
+    document.getElementById("btnBackHome").addEventListener("click", () => {
+      SoundFX.click();
+      this.renderHome();
+      this.showView("viewHome");
+    });
+    document.getElementById("btnResultHome").addEventListener("click", () => {
+      SoundFX.click();
+      this.renderHome();
+      this.showView("viewHome");
+    });
+    document.getElementById("btnMix5").addEventListener("click", () => {
+      SoundFX.click();
+      this.startSession("mix", null, 5);
+    });
+    document.getElementById("btnMix10").addEventListener("click", () => {
+      SoundFX.click();
+      this.startSession("mix", null, 10);
+    });
+    document.getElementById("btnResultMix").addEventListener("click", () => {
+      SoundFX.click();
+      this.startSession("mix", null, 5);
+    });
+    document.getElementById("btnRetry").addEventListener("click", () => {
+      SoundFX.click();
+      if (this.session) {
+        this.startSession(this.session.mode, this.session.unitId, this.session.total);
+      }
+    });
+    document.getElementById("btnRecStart").addEventListener("click", (e) => {
+      SoundFX.click();
+      this.openModeSelect(e.currentTarget.dataset.unit || "u1");
+    });
+
+    document.getElementById("btnRuby").addEventListener("click", () => {
+      Store.data.settings.ruby = !Store.data.settings.ruby;
+      Store.save();
+      this.applySettings();
+    });
+    document.getElementById("btnSound").addEventListener("click", () => {
+      Store.data.settings.sound = !Store.data.settings.sound;
+      Store.save();
+      this.applySettings();
+      if (Store.data.settings.sound) SoundFX.click();
+    });
+    document.getElementById("btnStats").addEventListener("click", () => {
+      SoundFX.click();
+      this.renderStatsModal();
+    });
+    document.getElementById("btnTeacher").addEventListener("click", () => {
+      SoundFX.click();
+      this.openModal("teacherModal");
+    });
+
+    document.getElementById("btnHint").addEventListener("click", () => {
+      if (!this.session || !this.session.currentQ) return;
+      SoundFX.click();
+      const hb = document.getElementById("hintBox");
+      hb.innerHTML = `<strong>💡 ヒント：</strong>${this.session.currentQ.hint}`;
+      hb.classList.remove("hidden");
+    });
+    document.getElementById("btnNext").addEventListener("click", () => {
+      SoundFX.click();
+      this.nextQuestion();
+    });
+
+    document.querySelectorAll(".mode-pick").forEach(btn => {
+      btn.addEventListener("click", () => {
+        SoundFX.click();
+        this.startSession("unit", this.selectedUnitForModal, Number(btn.dataset.count));
+      });
+    });
+
+    document.querySelectorAll("[data-close]").forEach(btn => {
+      btn.addEventListener("click", () => this.closeModal(btn.dataset.close));
+    });
+
+    document.getElementById("btnAskReset").addEventListener("click", () => {
+      this.closeModal("statsModal");
+      this.openModal("confirmModal");
+    });
+    document.getElementById("btnDoReset").addEventListener("click", () => {
+      Store.reset();
+      this.closeModal("confirmModal");
+      this.renderHome();
+      this.toast("記録をリセットしました");
+    });
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.querySelectorAll(".tab-pane").forEach(p => p.classList.add("hidden"));
+        document.getElementById(btn.dataset.tab).classList.remove("hidden");
+      });
+    });
+
+    // キーボードショートカット（1〜4で選択、Hでヒント、Enterで次へ）
+    document.addEventListener("keydown", (e) => {
+      const tag = (e.target && e.target.tagName) || "";
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (document.getElementById("viewQuiz").classList.contains("hidden")) return;
+      if (!this.session) return;
+
+      if (!this.session.answered && ["1", "2", "3", "4"].includes(e.key)) {
+        const idx = Number(e.key) - 1;
+        if (this.session.currentQ && this.session.currentQ.choices[idx]) {
+          this.answer(idx);
+        }
+      } else if (e.key === "h" || e.key === "H") {
+        document.getElementById("btnHint").click();
+      } else if (e.key === "Enter" && this.session.answered) {
+        this.nextQuestion();
+      }
+    });
+  }
+};
+
+window.addEventListener("DOMContentLoaded", () => App.init());
+</script>
+<a href="index.html" aria-label="目次へもどる" style="position:fixed;left:10px;bottom:10px;z-index:9999;background:#0f766e;color:#fff;text-decoration:none;font:700 14px/1 sans-serif;padding:10px 14px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.25)">← 目次</a>
+</body>
+</html>

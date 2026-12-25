@@ -1,0 +1,3189 @@
+<!DOCTYPE html>
+<!--
+=============================================================================
+統合用仕様コメントブロック (mock_b04_t7.html)
+-----------------------------------------------------------------------------
+1. 推奨ファイル名と担当機能
+   - ファイル名 : mock_b04_t7.html
+   - 担当機能   : 第4弾モック テーマ T7（総合ミッション：6年生・わくわく交流イベント企画）
+                  ＋ 単体動作確認用共通シェル
+   - オフライン : 完全オフライン動作（外部CDN・外部フォント・外部画像・外部音源 不使用）
+
+2. 使用する共通CSS変数・クラス接頭辞
+   - CSS変数    : --think-bg, --think-surface, --think-surface-soft, --think-text,
+                  --think-muted, --think-border, --think-accent, --think-accent-dark,
+                  --think-accent-soft, --think-ok, --think-ok-bg, --think-warn,
+                  --think-warn-bg, --think-ng, --think-ng-bg, --think-hl-bg,
+                  --think-hl-border
+   - クラス接頭辞: .think-*
+   - 主要ID     : #think-app, #think-header, #think-banner, #think-main,
+                  #think-modal-teacher, #think-modal-reset, #think-toast
+
+3. 保存スキーマと localStorage キー
+   - 専用キー   : g6_math_think_v1（アプリ① g6_math_dojo_v1 には一切触れない）
+   - 保護方式   : read-modify-write ＋ try/catch（T1〜T6 の既存記録・settings を保持）
+   - リセット   : 確認モーダル付きで「themes.T7」のみリセット
+   - スキーマ   :
+     {
+       version: 1,
+       settings: { ruby: true, sfx: true, tts: false },
+       themes: {
+         T7: {
+           bestStep: 0,           // 0..3
+           completed: false,
+           attempts: 0,
+           explainMode: 'hybrid', // 'hybrid' | 'free'
+           lastDraft: '',
+           earnedBadges: []
+         }
+       }
+     }
+
+4. 公開API
+   - window.THINK_THEMES : 配列。本ファイルの `<script id="think-theme-t7">` で
+                           `T7` オブジェクトを push して登録。
+   - window.THINK_ENGINE : 共通シェル制御オブジェクト（startTheme, goHome, refresh, svgUid）。
+
+5. 統合時の差し替えポイント
+   - 本ファイル内の単体用シェルCSS/JS（`<script id="think-engine">` およびヘッダーの
+     「T7」バッジ、ホーム下部の確認用バー）は、`mock_b01_shell_t1t2.html` の
+     共通シェルに一本化する。
+   - 統合時は `<script id="think-theme-t7">` の `window.THINK_THEMES.push(...)` ブロックのみを
+     共通シェルへ読み込む。
+   - 完了画面（S7_RESULT）の「ホームへ」／「次のテーマへ（統合時のまとめ画面接続箇所）」は
+     `renderResult()` 内の `INTEGRATION_HOOK_RESULT_NAV` コメント箇所で接続する。
+=============================================================================
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小6算数 思考力チャレンジ｜T7 総合ミッション</title>
+<style>
+  :root {
+    --think-bg: #f6f8f9;
+    --think-surface: #ffffff;
+    --think-surface-soft: #f1f5f9;
+    --think-text: #1e293b;
+    --think-muted: #64748b;
+    --think-border: #cbd5e1;
+    --think-accent: #0f766e;
+    --think-accent-dark: #115e59;
+    --think-accent-soft: #ccfbf1;
+    --think-ok: #15803d;
+    --think-ok-bg: #dcfce7;
+    --think-warn: #b45309;
+    --think-warn-bg: #fef3c7;
+    --think-ng: #b91c1c;
+    --think-ng-bg: #fee2e2;
+    --think-hl-bg: #fef08a;
+    --think-hl-border: #d97706;
+    --think-radius: 14px;
+    --think-radius-sm: 10px;
+    --think-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--think-bg);
+    color: var(--think-text);
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", sans-serif;
+    line-height: 1.65;
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 3px solid var(--think-accent);
+    outline-offset: 2px;
+  }
+
+  /* ふりがな制御 */
+  body.no-ruby rt {
+    display: none;
+  }
+  ruby {
+    ruby-align: center;
+  }
+  rt {
+    font-size: 0.6em;
+    color: var(--think-muted);
+    font-weight: 600;
+  }
+
+  #think-app {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* 共通ヘッダー */
+  #think-header {
+    background: var(--think-surface);
+    border-bottom: 1px solid var(--think-border);
+    padding: 10px 16px;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+  }
+  .think-header-inner {
+    max-width: 1400px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .think-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: none;
+    border: none;
+    padding: 4px 8px;
+    border-radius: var(--think-radius-sm);
+    cursor: pointer;
+    color: var(--think-text);
+    text-align: left;
+    min-height: 44px;
+  }
+  .think-brand:hover {
+    background: var(--think-surface-soft);
+  }
+  .think-brand-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--think-accent);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+  .think-brand-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .think-brand-title {
+    font-size: 1.05rem;
+    font-weight: 800;
+    line-height: 1.25;
+  }
+  .think-mock-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--think-warn-bg);
+    color: var(--think-warn);
+    border: 1px solid #f59e0b;
+    font-size: 0.72rem;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  .think-brand-sub {
+    display: block;
+    font-size: 0.74rem;
+    color: var(--think-muted);
+    font-weight: 600;
+  }
+  .think-header-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .think-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1.5px solid var(--think-border);
+    background: var(--think-surface);
+    color: var(--think-text);
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .think-toggle:hover {
+    border-color: var(--think-accent);
+  }
+  .think-toggle[aria-pressed="true"] {
+    background: var(--think-accent-soft);
+    border-color: var(--think-accent);
+    color: var(--think-accent-dark);
+  }
+  .think-toggle-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--think-border);
+  }
+  .think-toggle[aria-pressed="true"] .think-toggle-dot {
+    background: var(--think-accent);
+  }
+  .think-btn-ghost {
+    min-height: 44px;
+    padding: 6px 12px;
+    border-radius: var(--think-radius-sm);
+    border: 1.5px solid var(--think-border);
+    background: var(--think-surface);
+    color: var(--think-text);
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .think-btn-ghost:hover {
+    background: var(--think-surface-soft);
+    border-color: var(--think-muted);
+  }
+
+  /* 通知バナー */
+  #think-banner {
+    display: none;
+    background: var(--think-warn-bg);
+    color: var(--think-warn);
+    border-bottom: 1px solid #fcd34d;
+    padding: 8px 16px;
+    font-size: 0.86rem;
+    text-align: center;
+    font-weight: 700;
+  }
+  #think-banner.show {
+    display: block;
+  }
+
+  /* メイン領域 */
+  #think-main {
+    flex: 1;
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 16px;
+  }
+
+  /* サブバー */
+  .think-subbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .think-back-btn {
+    min-height: 44px;
+    padding: 6px 14px;
+    border-radius: var(--think-radius-sm);
+    border: 1.5px solid var(--think-border);
+    background: var(--think-surface);
+    color: var(--think-text);
+    font-size: 0.9rem;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .think-back-btn:hover {
+    border-color: var(--think-accent);
+    color: var(--think-accent-dark);
+  }
+  .think-stepper {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .think-step-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    background: var(--think-surface);
+    border: 1.5px solid var(--think-border);
+    color: var(--think-muted);
+  }
+  .think-step-pill.active {
+    background: var(--think-accent);
+    border-color: var(--think-accent);
+    color: #fff;
+  }
+  .think-step-pill.done {
+    background: var(--think-ok-bg);
+    border-color: var(--think-ok);
+    color: var(--think-ok);
+  }
+
+  /* ボタン共通 */
+  .think-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 48px;
+    padding: 10px 22px;
+    border-radius: var(--think-radius-sm);
+    border: 1.5px solid transparent;
+    font-size: 0.98rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 0.08s, background 0.15s, border-color 0.15s;
+  }
+  .think-btn:active {
+    transform: translateY(1px);
+  }
+  .think-btn-primary {
+    background: var(--think-accent);
+    color: #fff;
+    box-shadow: 0 2px 6px rgba(15, 118, 110, 0.24);
+  }
+  .think-btn-primary:hover {
+    background: var(--think-accent-dark);
+  }
+  .think-btn-secondary {
+    background: var(--think-surface);
+    color: var(--think-text);
+    border-color: var(--think-border);
+  }
+  .think-btn-secondary:hover {
+    border-color: var(--think-accent);
+    color: var(--think-accent-dark);
+  }
+  .think-btn-warn {
+    background: var(--think-warn-bg);
+    color: var(--think-warn);
+    border-color: #f59e0b;
+  }
+  .think-btn-sm {
+    min-height: 44px;
+    padding: 6px 14px;
+    font-size: 0.86rem;
+  }
+  .think-btn-chip {
+    min-height: 44px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1.5px solid var(--think-border);
+    background: var(--think-surface);
+    color: var(--think-text);
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .think-btn-chip:hover {
+    border-color: var(--think-accent);
+  }
+  .think-btn-chip.active {
+    background: var(--think-accent);
+    border-color: var(--think-accent);
+    color: #fff;
+  }
+
+  /* 読み上げボタン */
+  .think-tts-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 44px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1.5px solid var(--think-border);
+    background: var(--think-surface);
+    color: var(--think-text);
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .think-tts-btn:hover {
+    border-color: var(--think-accent);
+    color: var(--think-accent-dark);
+  }
+  .think-tts-btn.speaking {
+    background: var(--think-accent-soft);
+    border-color: var(--think-accent);
+    color: var(--think-accent-dark);
+    animation: think-pulse 1.1s infinite ease-in-out;
+  }
+  @keyframes think-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(15, 118, 110, 0.35); }
+    50% { box-shadow: 0 0 0 6px rgba(15, 118, 110, 0); }
+  }
+
+  /* ホーム (S0_HOME) */
+  .think-hero {
+    background: var(--think-surface);
+    border: 1px solid var(--think-border);
+    border-radius: var(--think-radius);
+    padding: 20px 24px;
+    margin-bottom: 18px;
+    box-shadow: var(--think-shadow);
+  }
+  .think-hero h1 {
+    margin: 0 0 6px;
+    font-size: 1.4rem;
+    color: var(--think-text);
+  }
+  .think-hero p {
+    margin: 0;
+    color: var(--think-muted);
+    font-size: 0.96rem;
+  }
+  .think-card {
+    background: var(--think-surface);
+    border: 1px solid var(--think-border);
+    border-radius: var(--think-radius);
+    padding: 22px;
+    box-shadow: var(--think-shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .think-mission-card {
+    max-width: 760px;
+    margin: 0 auto 18px;
+    border-top: 5px solid var(--think-accent);
+  }
+  .think-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .think-theme-id {
+    display: inline-block;
+    background: var(--think-accent-soft);
+    color: var(--think-accent-dark);
+    font-weight: 800;
+    font-size: 0.82rem;
+    padding: 3px 10px;
+    border-radius: 999px;
+    margin-bottom: 6px;
+  }
+  .think-status-badge {
+    font-size: 0.8rem;
+    font-weight: 800;
+    padding: 4px 12px;
+    border-radius: 999px;
+    white-space: nowrap;
+    border: 1.5px solid var(--think-border);
+    color: var(--think-muted);
+    background: var(--think-surface-soft);
+  }
+  .think-status-badge.done {
+    background: var(--think-ok-bg);
+    border-color: var(--think-ok);
+    color: var(--think-ok);
+  }
+  .think-status-badge.progress {
+    background: var(--think-warn-bg);
+    border-color: #f59e0b;
+    color: var(--think-warn);
+  }
+  .think-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .think-tag {
+    font-size: 0.8rem;
+    padding: 3px 10px;
+    border-radius: 8px;
+    background: var(--think-surface-soft);
+    color: #334155;
+    font-weight: 700;
+  }
+  .think-tag-accent {
+    background: var(--think-accent-soft);
+    color: var(--think-accent-dark);
+  }
+  .think-badge-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.78rem;
+    font-weight: 800;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--think-ok-bg);
+    color: var(--think-ok);
+    border: 1.5px solid var(--think-ok);
+  }
+  .think-home-footer {
+    max-width: 760px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .think-mock-note {
+    border: 1.5px dashed var(--think-border);
+    border-radius: var(--think-radius-sm);
+    padding: 10px 14px;
+    color: var(--think-muted);
+    font-size: 0.84rem;
+    background: rgba(255, 255, 255, 0.78);
+  }
+
+  /* 2ペインワークスペース */
+  .think-workspace {
+    display: grid;
+    grid-template-columns: 53fr 47fr;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (min-width: 1024px) {
+    .think-workspace .think-pane {
+      max-height: calc(100vh - 148px);
+      display: flex;
+      flex-direction: column;
+    }
+    .think-workspace .think-pane-scroll {
+      overflow-y: auto;
+      flex: 1;
+    }
+  }
+  .think-mobile-tabs {
+    display: none;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .think-mobile-tab {
+    flex: 1;
+    min-height: 48px;
+    border-radius: var(--think-radius-sm);
+    border: 1.5px solid var(--think-border);
+    background: var(--think-surface);
+    color: var(--think-text);
+    font-weight: 800;
+    font-size: 0.96rem;
+    cursor: pointer;
+  }
+  .think-mobile-tab.active {
+    background: var(--think-accent);
+    border-color: var(--think-accent);
+    color: #fff;
+  }
+
+  /* ペイン共通 */
+  .think-pane {
+    background: var(--think-surface);
+    border: 1px solid var(--think-border);
+    border-radius: var(--think-radius);
+    box-shadow: var(--think-shadow);
+    overflow: hidden;
+  }
+  .think-pane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+    background: #f8fafc;
+    border-bottom: 1px solid var(--think-border);
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  .think-pane-title {
+    font-weight: 800;
+    font-size: 0.95rem;
+    color: var(--think-text);
+  }
+  .think-view-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .think-view-switch {
+    display: inline-flex;
+    border: 1.5px solid var(--think-border);
+    border-radius: 9px;
+    overflow: hidden;
+    background: var(--think-surface);
+  }
+  .think-view-switch button {
+    min-height: 40px;
+    padding: 4px 11px;
+    border: none;
+    background: transparent;
+    color: var(--think-muted);
+    font-size: 0.8rem;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .think-view-switch button.active {
+    background: var(--think-accent);
+    color: #fff;
+  }
+
+  .think-doc-tabs {
+    display: flex;
+    gap: 6px;
+    padding: 10px 14px 0;
+    border-bottom: 1px solid var(--think-border);
+    overflow-x: auto;
+    background: #f8fafc;
+    flex-shrink: 0;
+  }
+  .think-doc-tab {
+    position: relative;
+    min-height: 44px;
+    padding: 8px 13px;
+    border: 1.5px solid transparent;
+    border-bottom: none;
+    border-radius: 10px 10px 0 0;
+    background: transparent;
+    color: var(--think-muted);
+    font-weight: 700;
+    font-size: 0.86rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .think-doc-tab.active {
+    background: var(--think-surface);
+    color: var(--think-accent-dark);
+    border-color: var(--think-border);
+    margin-bottom: -1.5px;
+    padding-bottom: 9.5px;
+  }
+  .think-hint-flag {
+    display: inline-block;
+    margin-left: 5px;
+    background: var(--think-hl-bg);
+    color: var(--think-warn);
+    border: 1.5px solid var(--think-hl-border);
+    border-radius: 999px;
+    padding: 1px 6px;
+    font-size: 0.7rem;
+    font-weight: 800;
+  }
+
+  .think-doc-body {
+    padding: 16px;
+  }
+  .think-doc-compare-grid {
+    display: grid;
+    gap: 12px;
+  }
+  .think-doc-compare-grid.stack {
+    grid-template-columns: 1fr;
+  }
+  .think-doc-compare-grid.side {
+    grid-template-columns: 1fr 1fr;
+  }
+  .think-doc-slot {
+    border: 1.5px solid var(--think-border);
+    border-radius: var(--think-radius-sm);
+    overflow: hidden;
+    background: var(--think-surface);
+  }
+  .think-doc-slot-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    background: #f8fafc;
+    border-bottom: 1px solid var(--think-border);
+  }
+  .think-doc-slot-badge {
+    font-size: 0.76rem;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--think-accent-soft);
+    color: var(--think-accent-dark);
+    white-space: nowrap;
+  }
+  .think-doc-slot-head select {
+    flex: 1;
+    min-height: 44px;
+    border-radius: 8px;
+    border: 1.5px solid var(--think-border);
+    padding: 4px 8px;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--think-text);
+    background: var(--think-surface);
+  }
+  .think-doc-slot-content {
+    padding: 12px;
+    font-size: 0.92rem;
+  }
+
+  /* 根拠ハイライト */
+  .think-hl {
+    background: var(--think-hl-bg) !important;
+    border: 3px solid var(--think-hl-border) !important;
+    box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.25);
+    border-radius: 10px;
+  }
+  .think-hl-label {
+    display: inline-block;
+    background: var(--think-hl-border);
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-bottom: 6px;
+  }
+
+  /* 資料コンポーネント */
+  .think-ctrl-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+  .think-svg-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--think-border);
+    border-radius: 10px;
+    background: #ffffff;
+    padding: 8px;
+  }
+  .think-svg-wrap svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .think-note-box {
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1px solid var(--think-border);
+    border-left: 4px solid var(--think-accent);
+    font-size: 0.92rem;
+    margin-bottom: 10px;
+  }
+  .think-note-box:last-child {
+    margin-bottom: 0;
+  }
+  .think-cond-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .think-cond-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1.5px solid var(--think-border);
+    font-size: 0.9rem;
+  }
+  .think-cond-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--think-accent);
+    color: #fff;
+    font-size: 0.82rem;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .think-table-wrap {
+    overflow-x: auto;
+    margin-top: 10px;
+  }
+  table.think-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+  }
+  table.think-table th,
+  table.think-table td {
+    border: 1px solid var(--think-border);
+    padding: 7px 8px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  table.think-table th {
+    background: var(--think-surface-soft);
+    font-weight: 800;
+  }
+  table.think-table td.think-hl-cell,
+  table.think-table th.think-hl-cell {
+    background: var(--think-hl-bg);
+    border: 2.5px solid var(--think-hl-border);
+    font-weight: 800;
+  }
+  .think-vol-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1.5px solid var(--think-border);
+    margin-top: 10px;
+  }
+  .think-vol-svg {
+    width: 210px;
+    max-width: 100%;
+    flex-shrink: 0;
+  }
+
+  /* 右ペイン（問題・説明） */
+  .think-q-body {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .think-q-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .think-q-badge {
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: var(--think-accent-dark);
+    background: var(--think-accent-soft);
+    padding: 4px 12px;
+    border-radius: 999px;
+  }
+  .think-prompt {
+    font-size: 1.02rem;
+    font-weight: 700;
+    line-height: 1.7;
+    margin: 0;
+  }
+  .think-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .think-choice {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    width: 100%;
+    min-height: 54px;
+    padding: 12px 14px;
+    border-radius: var(--think-radius-sm);
+    border: 1.5px solid var(--think-border);
+    background: var(--think-surface);
+    color: var(--think-text);
+    font-size: 0.94rem;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    line-height: 1.5;
+  }
+  .think-choice:hover {
+    border-color: var(--think-accent);
+    background: #f8fafc;
+  }
+  .think-choice.selected {
+    border-color: var(--think-accent);
+    background: var(--think-accent-soft);
+    color: var(--think-accent-dark);
+  }
+  .think-choice-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid var(--think-border);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.84rem;
+    font-weight: 800;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .think-choice.selected .think-choice-mark {
+    border-color: var(--think-accent);
+    background: var(--think-accent);
+    color: #fff;
+  }
+
+  .think-num-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .think-num-input {
+    width: 190px;
+    min-height: 52px;
+    padding: 8px 14px;
+    font-size: 1.28rem;
+    font-weight: 800;
+    border-radius: var(--think-radius-sm);
+    border: 2px solid var(--think-border);
+    color: var(--think-text);
+    background: var(--think-surface);
+  }
+  .think-unit {
+    font-size: 1.08rem;
+    font-weight: 800;
+  }
+  .think-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  /* ヒント・フィードバック */
+  .think-hint-box {
+    padding: 12px 14px;
+    border-radius: var(--think-radius-sm);
+    background: var(--think-warn-bg);
+    border: 2px solid var(--think-hl-border);
+    color: #78350f;
+    font-size: 0.92rem;
+  }
+  .think-hint-box strong {
+    display: block;
+    margin-bottom: 4px;
+  }
+  .think-fb {
+    padding: 14px 16px;
+    border-radius: var(--think-radius-sm);
+    border: 2px solid transparent;
+    font-size: 0.94rem;
+  }
+  .think-fb.ok {
+    background: var(--think-ok-bg);
+    border-color: var(--think-ok);
+    color: #14532d;
+  }
+  .think-fb.warn {
+    background: var(--think-warn-bg);
+    border-color: var(--think-warn);
+    color: #78350f;
+  }
+  .think-fb.ng {
+    background: var(--think-ng-bg);
+    border-color: var(--think-ng);
+    color: #7f1d1d;
+  }
+  .think-fb-head {
+    font-size: 1.04rem;
+    font-weight: 800;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* ステップ3 説明ラボ */
+  .think-mode-switch {
+    display: inline-flex;
+    border: 1.5px solid var(--think-border);
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--think-surface);
+  }
+  .think-mode-switch button {
+    min-height: 44px;
+    padding: 4px 13px;
+    border: none;
+    background: transparent;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: var(--think-muted);
+    cursor: pointer;
+  }
+  .think-mode-switch button.active {
+    background: var(--think-accent);
+    color: #fff;
+  }
+  .think-stance-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+  }
+  .think-stance-btn {
+    min-height: 48px;
+    padding: 8px 12px;
+    border-radius: var(--think-radius-sm);
+    border: 1.5px solid var(--think-border);
+    background: var(--think-surface);
+    color: var(--think-text);
+    font-size: 0.88rem;
+    font-weight: 800;
+    cursor: pointer;
+    text-align: center;
+  }
+  .think-stance-btn.selected {
+    border-color: var(--think-accent);
+    background: var(--think-accent-soft);
+    color: var(--think-accent-dark);
+  }
+  .think-source-lamps {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border-radius: var(--think-radius-sm);
+    background: #f8fafc;
+    border: 1.5px solid var(--think-border);
+    font-size: 0.82rem;
+  }
+  .think-lamp {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--think-border);
+    background: #ffffff;
+    color: var(--think-muted);
+    font-weight: 700;
+  }
+  .think-lamp.on {
+    background: var(--think-ok-bg);
+    border-color: var(--think-ok);
+    color: var(--think-ok);
+  }
+  .think-block-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border-radius: var(--think-radius-sm);
+    background: #f8fafc;
+    border: 1px solid var(--think-border);
+  }
+  .think-block-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .think-block-chip {
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1.5px solid var(--think-border);
+    background: var(--think-surface);
+    color: var(--think-text);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    line-height: 1.45;
+  }
+  .think-block-chip:hover {
+    border-color: var(--think-accent);
+  }
+  .think-block-chip.used {
+    background: var(--think-accent-soft);
+    border-color: var(--think-accent);
+    color: var(--think-accent-dark);
+  }
+  .think-doc-tag {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: #e2e8f0;
+    color: #334155;
+    margin-right: 6px;
+  }
+  .think-doc-tag.d1 { background: #fef3c7; color: #92400e; }
+  .think-doc-tag.d2 { background: #ccfbf1; color: #115e59; }
+  .think-doc-tag.d3 { background: #e0e7ff; color: #3730a3; }
+  .think-doc-tag.d4 { background: #fee2e2; color: #991b1b; }
+
+  .think-selected-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    border-radius: var(--think-radius-sm);
+    border: 1.5px solid var(--think-accent);
+    background: #f0fdfa;
+  }
+  .think-selected-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: var(--think-surface);
+    border: 1px solid var(--think-border);
+    font-size: 0.84rem;
+  }
+  .think-selected-item-text {
+    flex: 1;
+    line-height: 1.4;
+  }
+  .think-mini-btn {
+    min-width: 38px;
+    min-height: 38px;
+    border-radius: 8px;
+    border: 1px solid var(--think-border);
+    background: var(--think-surface);
+    color: var(--think-text);
+    font-weight: 800;
+    cursor: pointer;
+    font-size: 0.88rem;
+  }
+  .think-mini-btn:hover:not(:disabled) {
+    border-color: var(--think-accent);
+    color: var(--think-accent-dark);
+  }
+  .think-mini-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .think-textarea {
+    width: 100%;
+    min-height: 100px;
+    padding: 12px;
+    border-radius: var(--think-radius-sm);
+    border: 2px solid var(--think-border);
+    font-family: inherit;
+    font-size: 0.95rem;
+    line-height: 1.65;
+    color: var(--think-text);
+    resize: vertical;
+  }
+  .think-preview-box {
+    padding: 10px 12px;
+    border-radius: var(--think-radius-sm);
+    background: #ffffff;
+    border: 1.5px dashed var(--think-accent);
+    font-size: 0.88rem;
+    white-space: pre-wrap;
+    color: var(--think-text);
+    min-height: 52px;
+  }
+  .think-rubric-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border-radius: var(--think-radius-sm);
+    background: #f8fafc;
+    border: 1px solid var(--think-border);
+    font-size: 0.88rem;
+  }
+  .think-rubric-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .think-rubric-mark {
+    font-weight: 800;
+    min-width: 22px;
+    text-align: center;
+  }
+  .think-rubric-mark.ok { color: var(--think-ok); }
+  .think-rubric-mark.warn { color: var(--think-warn); }
+  .think-rubric-mark.ng { color: var(--think-ng); }
+  .think-rubric-mark.pending { color: var(--think-muted); }
+
+  /* 完了画面 (S7_RESULT) */
+  .think-result-card {
+    max-width: 820px;
+    margin: 0 auto;
+    background: var(--think-surface);
+    border: 1px solid var(--think-border);
+    border-radius: var(--think-radius);
+    padding: 26px;
+    box-shadow: var(--think-shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .think-badge-banner {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 18px;
+    border-radius: var(--think-radius-sm);
+    background: var(--think-ok-bg);
+    border: 2px solid var(--think-ok);
+    color: #14532d;
+  }
+  .think-draft-box {
+    padding: 16px;
+    border-radius: var(--think-radius-sm);
+    background: #f8fafc;
+    border: 1.5px solid var(--think-border);
+    white-space: pre-wrap;
+    font-size: 0.96rem;
+    line-height: 1.75;
+  }
+
+  /* モーダル */
+  .think-modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .think-modal-backdrop.open {
+    display: flex;
+  }
+  .think-modal {
+    width: 100%;
+    max-width: 720px;
+    max-height: 88vh;
+    overflow-y: auto;
+    background: var(--think-surface);
+    border-radius: var(--think-radius);
+    padding: 22px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.25);
+  }
+  .think-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1px solid var(--think-border);
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+  }
+  .think-modal-head h2 {
+    margin: 0;
+    font-size: 1.15rem;
+  }
+
+  /* トースト */
+  #think-toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(16px);
+    background: #0f172a;
+    color: #fff;
+    padding: 10px 20px;
+    border-radius: 999px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+    z-index: 150;
+  }
+  #think-toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* レスポンシブ（1023px以下） */
+  @media (max-width: 1023px) {
+    .think-workspace {
+      grid-template-columns: 1fr;
+    }
+    .think-mobile-tabs {
+      display: flex;
+    }
+    .think-view-controls {
+      display: none;
+    }
+    .think-doc-compare-grid.side {
+      grid-template-columns: 1fr;
+    }
+    .think-workspace[data-mobile-tab="doc"] .think-q-pane {
+      display: none;
+    }
+    .think-workspace[data-mobile-tab="q"] .think-doc-pane {
+      display: none;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="think-app">
+  <header id="think-header">
+    <div class="think-header-inner">
+      <button type="button" class="think-brand" id="btn-brand-home" aria-label="ホームにもどる">
+        <span class="think-brand-badge" aria-hidden="true">6年</span>
+        <span>
+          <span class="think-brand-title-row">
+            <span class="think-brand-title"><ruby>小6算数<rt>しょうろくさんすう</rt></ruby> <ruby>思考力<rt>しこうりょく</rt></ruby>チャレンジ</span>
+            <span class="think-mock-pill">T7</span>
+          </span>
+          <span class="think-brand-sub"><ruby>複数資料<rt>ふくすうしりょう</rt></ruby>・<ruby>説明<rt>せつめい</rt></ruby>ラボ</span>
+        </span>
+      </button>
+      <div class="think-header-controls">
+        <button type="button" class="think-toggle" id="btn-toggle-ruby" aria-pressed="true">
+          <span class="think-toggle-dot" aria-hidden="true"></span>ふりがな
+        </button>
+        <button type="button" class="think-toggle" id="btn-toggle-sfx" aria-pressed="true">
+          <span class="think-toggle-dot" aria-hidden="true"></span><ruby>効果音<rt>こうかおん</rt></ruby>
+        </button>
+        <button type="button" class="think-toggle" id="btn-toggle-tts" data-tts-control="1" aria-pressed="false">
+          <span class="think-toggle-dot" aria-hidden="true"></span><ruby>読<rt>よ</rt></ruby>み<ruby>上<rt>あ</rt></ruby>げ
+        </button>
+        <button type="button" class="think-btn-ghost" id="btn-open-teacher">せんせい<ruby>用<rt>よう</rt></ruby>メモ</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="think-banner" role="status" aria-live="polite"></div>
+  <main id="think-main"></main>
+</div>
+
+<!-- せんせい用メモモーダル (S8_TEACHER) -->
+<div class="think-modal-backdrop" id="think-modal-teacher" role="dialog" aria-modal="true" aria-labelledby="teacher-modal-title">
+  <div class="think-modal">
+    <div class="think-modal-head">
+      <h2 id="teacher-modal-title">せんせい用メモ（T7 総合ミッション）</h2>
+      <button type="button" class="think-btn-ghost" id="btn-close-teacher">閉じる</button>
+    </div>
+    <div id="teacher-modal-body"></div>
+  </div>
+</div>
+
+<!-- T7 リセット確認モーダル -->
+<div class="think-modal-backdrop" id="think-modal-reset" role="dialog" aria-modal="true" aria-labelledby="reset-modal-title">
+  <div class="think-modal" style="max-width:440px;">
+    <div class="think-modal-head">
+      <h2 id="reset-modal-title">T7の記録をリセットしますか？</h2>
+      <button type="button" class="think-btn-ghost" id="btn-cancel-reset">キャンセル</button>
+    </div>
+    <p style="margin-top:0;">T7（総合ミッション）のクリア記録・バッジ・下書きのみを消去します。ほかのテーマ（T1〜T6）の記録はそのまま残ります。</p>
+    <div class="think-actions" style="justify-content:flex-end;">
+      <button type="button" class="think-btn think-btn-secondary think-btn-sm" id="btn-cancel-reset-2">やめる</button>
+      <button type="button" class="think-btn think-btn-warn think-btn-sm" id="btn-confirm-reset">T7をリセット</button>
+    </div>
+  </div>
+</div>
+
+<div id="think-toast" role="status" aria-live="polite"></div>
+
+<!-- ===================================================================== -->
+<!-- テーマ T7 定義レジストリ（window.THINK_THEMES）                        -->
+<!-- ===================================================================== -->
+<script id="think-theme-t7">
+window.THINK_THEMES = window.THINK_THEMES || [];
+
+let __thinkSvgSeq = 0;
+function svgUid(prefix) {
+  __thinkSvgSeq += 1;
+  return `${prefix}-${__thinkSvgSeq}`;
+}
+
+window.THINK_THEMES.push({
+  id: 'T7',
+  title: '<ruby>総合<rt>そうごう</rt></ruby>ミッション：6年生・わくわく交流イベント<ruby>企画<rt>きかく</rt></ruby>',
+  plainTitle: '総合ミッション：6年生・わくわく交流イベント企画',
+  units: ['比', '比例・文字と式', '縮尺と面積・体積', 'データの調べ方'],
+  estimatedMin: '8〜10分',
+  thinkingTypes: ['比で上限を求める', '比例グラフで比較する', '縮尺から実際の広さを出す', '複数資料で根拠を示す'],
+  introHtml: `6年生 <strong>40人</strong> で行う「卒業ありがとう・わくわく交流イベント」の<ruby>企画<rt>きかく</rt></ruby>会議！候補は <strong>プランA（おかし作り）</strong>・<strong>プランB（<ruby>工作<rt>こうさく</rt></ruby>ワークショップ）</strong>・<strong>プランC（ミニ<ruby>運動<rt>うんどう</rt></ruby>＆クイズ）</strong> の3つ。<strong>4つの<ruby>資料<rt>しりょう</rt></ruby></strong> を読みくらべて、すべての<ruby>条件<rt>じょうけん</rt></ruby>をみたすプランを見つけ出し、<ruby>根拠<rt>こんきょ</rt></ruby>をあげて<ruby>説明<rt>せつめい</rt></ruby>しよう！`,
+  docs: [
+    /* ---------------------------------------------------------------------
+     * d1: 予算と条件メモ
+     * ------------------------------------------------------------------- */
+    {
+      id: 'd1',
+      label: '① 予算と条件メモ',
+      renderHtml(hl) {
+        const hiBudget = hl === 'hl-budget-ratio';
+        const ratioSvg = `
+          <svg viewBox="0 0 420 96" role="img" aria-label="イベント全体の予算30,000円を2対1に分ける帯図">
+            <text x="210" y="18" text-anchor="middle" font-size="12" font-weight="800" fill="#1e293b">イベント全体の予算：30,000円（全体＝3つ分）</text>
+            <line x1="20" y1="28" x2="400" y2="28" stroke="#64748b" stroke-width="1.5"/>
+            <line x1="20" y1="24" x2="20" y2="32" stroke="#64748b" stroke-width="1.5"/>
+            <line x1="400" y1="24" x2="400" y2="32" stroke="#64748b" stroke-width="1.5"/>
+            <!-- 2つ分（材料・じゅんび費） -->
+            <rect x="20" y="38" width="253" height="44" rx="8" fill="#ccfbf1" stroke="#0f766e" stroke-width="2.5"/>
+            <line x1="146.5" y1="38" x2="146.5" y2="82" stroke="#0f766e" stroke-width="1.5" stroke-dasharray="5 3"/>
+            <text x="146.5" y="57" text-anchor="middle" font-size="12" font-weight="800" fill="#115e59">材料・じゅんび費（比の 2）</text>
+            <text x="146.5" y="74" text-anchor="middle" font-size="11.5" font-weight="800" fill="#0f766e">上限：？ 円</text>
+            <!-- 1つ分（会場・ドリンク費） -->
+            <rect x="275" y="38" width="125" height="44" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+            <text x="337.5" y="57" text-anchor="middle" font-size="11.5" font-weight="800" fill="#334155">会場・ドリンク</text>
+            <text x="337.5" y="74" text-anchor="middle" font-size="11" font-weight="700" fill="#64748b">（比の 1）</text>
+          </svg>
+        `;
+        return `
+          <div class="think-note-box${hiBudget ? ' think-hl' : ''}" data-hl="hl-budget-ratio">
+            ${hiBudget ? '<span class="think-hl-label">ここをみよう！</span><br>' : ''}
+            <strong>イベント全体の<ruby>予算<rt>よさん</rt></ruby>：30,000円</strong><br>
+            <ruby>予算<rt>よさん</rt></ruby>の<ruby>比<rt>ひ</rt></ruby>：<strong>「<ruby>材料<rt>ざいりょう</rt></ruby>・じゅんび費」：「<ruby>会場<rt>かいじょう</rt></ruby>・ドリンク費」＝ 2：1</strong>
+            <div class="think-svg-wrap" style="margin-top:8px;">${ratioSvg}</div>
+          </div>
+          <div style="font-size:0.86rem;font-weight:800;color:var(--think-muted);margin:10px 0 6px;">ぜんぶみたす3つの<ruby>条件<rt>じょうけん</rt></ruby></div>
+          <div class="think-cond-grid">
+            <div class="think-cond-card">
+              <span class="think-cond-num">1</span>
+              <div><strong><ruby>材料<rt>ざいりょう</rt></ruby>・じゅんび費</strong>が、<ruby>予算<rt>よさん</rt></ruby>の「2の方」の上限以内であること（1円でもオーバーは×）。</div>
+            </div>
+            <div class="think-cond-card">
+              <span class="think-cond-num">2</span>
+              <div><strong><ruby>会場<rt>かいじょう</rt></ruby>の広さ</strong>が、参加者40人分の必要<ruby>面積<rt>めんせき</rt></ruby>をおさめられること（資料3で<ruby>確認<rt>かくにん</rt></ruby>）。</div>
+            </div>
+            <div class="think-cond-card">
+              <span class="think-cond-num">3</span>
+              <div><strong><ruby>アンケート<rt>あんけーと</rt></ruby></strong>で「いちばんやりたい」と答えた6年生の<ruby>割合<rt>わりあい</rt></ruby>が <strong>35%以上</strong> であること（35%ぴったりもOK）。</div>
+            </div>
+          </div>
+          <div class="think-note-box" style="border-left-color:#4338ca;">
+            <strong>飲みものじゅんびメモ（資料3とれんけい）</strong><br>
+            6年生40人に、1人 <strong>200mL</strong> のジュースを用意するよ。
+          </div>
+        `;
+      }
+    },
+
+    /* ---------------------------------------------------------------------
+     * d2: 費用グラフ（比例）
+     * ------------------------------------------------------------------- */
+    {
+      id: 'd2',
+      label: '② 費用グラフ（比例）',
+      renderHtml(hl, localUi) {
+        const show40 = !!(localUi && localUi.t7Show40);
+        const show20 = !!(localUi && localUi.t7Show20);
+        const showLimit = !!(localUi && localUi.t7ShowLimit) || hl === 'hl-budget-line';
+        const hiLimit = hl === 'hl-budget-line';
+
+        // 厳密な整数座標：原点(74, 246), 1人=8px, 1000円=8px
+        const ox = 74, oy = 246;
+        const px = (x) => ox + x * 8;
+        const py = (y) => oy - (y / 1000) * 8;
+
+        let hGrid = '';
+        for (let y = 0; y <= 25000; y += 1000) {
+          const yy = py(y);
+          const major = y % 5000 === 0;
+          hGrid += `<line x1="${ox}" y1="${yy}" x2="394" y2="${yy}" stroke="${major ? '#cbd5e1' : '#f1f5f9'}" stroke-width="${major ? 1.2 : 0.8}"/>`;
+          if (major) {
+            hGrid += `<text x="${ox - 8}" y="${yy + 4}" text-anchor="end" font-size="10.5" font-weight="700" fill="#475569">${y.toLocaleString()}</text>`;
+          }
+        }
+        let vGrid = '';
+        for (let x = 0; x <= 40; x += 5) {
+          const xx = px(x);
+          const major = x % 10 === 0;
+          vGrid += `<line x1="${xx}" y1="46" x2="${xx}" y2="${oy}" stroke="${major ? '#cbd5e1' : '#e2e8f0'}" stroke-width="${major ? 1.2 : 0.8}"/>`;
+          if (major) {
+            vGrid += `<text x="${xx}" y="${oy + 18}" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">${x}</text>`;
+          }
+        }
+
+        const svg = `
+          <svg viewBox="0 0 500 300" role="img" aria-label="参加人数と材料・じゅんび費の比例グラフ。Aはy=600x、Bはy=450x、Cはy=350x">
+            <rect x="2" y="2" width="496" height="296" rx="12" fill="#ffffff"/>
+            <text x="240" y="24" text-anchor="middle" font-size="13" font-weight="800" fill="#1e293b">材料・じゅんび費の比例グラフ</text>
+            <text x="16" y="146" text-anchor="middle" font-size="10.5" font-weight="800" fill="#1e293b" transform="rotate(-90,16,146)">費用 y（円）</text>
+            <text x="234" y="286" text-anchor="middle" font-size="11" font-weight="800" fill="#1e293b">参加人数 x（人）</text>
+
+            ${hGrid}
+            ${vGrid}
+
+            <!-- 軸 -->
+            <line x1="${ox}" y1="46" x2="${ox}" y2="${oy}" stroke="#1e293b" stroke-width="2"/>
+            <line x1="${ox}" y1="${oy}" x2="394" y2="${oy}" stroke="#1e293b" stroke-width="2"/>
+
+            <!-- 20,000円上限ライン -->
+            ${showLimit ? `
+              <rect x="${ox}" y="76" width="320" height="20" fill="#fef08a" fill-opacity="0.65"/>
+              <line x1="${ox}" y1="86" x2="394" y2="86" stroke="#d97706" stroke-width="3" stroke-dasharray="7 4"/>
+              <rect x="82" y="60" width="112" height="22" rx="11" fill="#d97706"/>
+              <text x="138" y="75" text-anchor="middle" font-size="10.5" font-weight="800" fill="#fff">上限 20,000円</text>
+            ` : ''}
+
+            <!-- 40人ライン -->
+            ${show40 ? `
+              <line x1="394" y1="46" x2="394" y2="${oy}" stroke="#0f766e" stroke-width="2.2" stroke-dasharray="5 3"/>
+            ` : ''}
+
+            <!-- 20人ライン -->
+            ${show20 ? `
+              <line x1="234" y1="46" x2="234" y2="${oy}" stroke="#64748b" stroke-width="1.8" stroke-dasharray="4 3"/>
+              <circle cx="234" cy="${py(12000)}" r="5.5" fill="#b91c1c" stroke="#fff" stroke-width="1.5"/>
+              <rect x="176" y="${py(12000) - 24}" width="62" height="18" rx="9" fill="#b91c1c"/>
+              <text x="207" y="${py(12000) - 11}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#fff">12,000円</text>
+              <rect x="229" y="${py(9000) - 5}" width="10" height="10" fill="#0f766e" stroke="#fff" stroke-width="1.5"/>
+              <rect x="244" y="${py(9000) - 9}" width="58" height="18" rx="9" fill="#0f766e"/>
+              <text x="273" y="${py(9000) + 4}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#fff">9,000円</text>
+              <polygon points="234,${py(7000) - 6} 240,${py(7000)} 234,${py(7000) + 6} 228,${py(7000)}" fill="#4338ca" stroke="#fff" stroke-width="1.2"/>
+              <rect x="244" y="${py(7000) - 7}" width="58" height="18" rx="9" fill="#4338ca"/>
+              <text x="273" y="${py(7000) + 6}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#fff">7,000円</text>
+            ` : ''}
+
+            <!-- プランA (y=600x) -->
+            <line x1="74" y1="246" x2="394" y2="54" stroke="#b91c1c" stroke-width="2.8" stroke-linecap="round"/>
+            <circle cx="394" cy="54" r="${show40 ? 7.5 : 5}" fill="#b91c1c" stroke="#fff" stroke-width="1.8"/>
+            <text x="402" y="58" font-size="10.5" font-weight="800" fill="#b91c1c">A: 24,000円</text>
+
+            <!-- プランB (y=450x) -->
+            <line x1="74" y1="246" x2="394" y2="102" stroke="#0f766e" stroke-width="3.6" stroke-linecap="round"/>
+            <rect x="${394 - (show40 ? 7 : 5)}" y="${102 - (show40 ? 7 : 5)}" width="${show40 ? 14 : 10}" height="${show40 ? 14 : 10}" fill="#0f766e" stroke="#fff" stroke-width="1.8"/>
+            <text x="404" y="106" font-size="10.5" font-weight="800" fill="#0f766e">B: 18,000円</text>
+
+            <!-- プランC (y=350x) -->
+            <line x1="74" y1="246" x2="394" y2="134" stroke="#4338ca" stroke-width="2.8" stroke-dasharray="7 5" stroke-linecap="round"/>
+            <polygon points="394,${134 - (show40 ? 8 : 6)} ${394 + (show40 ? 8 : 6)},134 394,${134 + (show40 ? 8 : 6)} ${394 - (show40 ? 8 : 6)},134" fill="#4338ca" stroke="#fff" stroke-width="1.6"/>
+            <text x="404" y="138" font-size="10.5" font-weight="800" fill="#4338ca">C: 14,000円</text>
+
+            <!-- 原点マーカー -->
+            <circle cx="74" cy="246" r="4" fill="#1e293b"/>
+          </svg>
+        `;
+        return `
+          ${hiLimit ? '<span class="think-hl-label">ここをみよう！</span>' : ''}
+          <div class="think-svg-wrap${hiLimit ? ' think-hl' : ''}">${svg}</div>
+          <div class="think-ctrl-row" role="group" aria-label="費用グラフのガイド">
+            <button type="button" class="think-btn-chip ${show40 ? 'active' : ''}" data-t7-toggle="t7Show40">40人のラインを見る</button>
+            <button type="button" class="think-btn-chip ${showLimit ? 'active' : ''}" data-t7-toggle="t7ShowLimit">20,000円の上限ラインを見る</button>
+            <button type="button" class="think-btn-chip ${show20 ? 'active' : ''}" data-t7-toggle="t7Show20">20人の点を見る</button>
+          </div>
+          <div class="think-note-box" style="margin-top:10px;">
+            <strong>式と読み取りメモ</strong><br>
+            ・プランA（おかし作り）：y ＝ 600 × x （20人で12,000円）<br>
+            ・プランB（工作）：y ＝ 450 × x （20人で9,000円）<br>
+            ・プランC（ミニ運動）：y ＝ 350 × x （20人で7,000円）
+          </div>
+        `;
+      }
+    },
+
+    /* ---------------------------------------------------------------------
+     * d3: 会場見取り図（縮尺・体積）
+     * ------------------------------------------------------------------- */
+    {
+      id: 'd3',
+      label: '③ 会場見取り図（縮尺・体積）',
+      renderHtml(hl, localUi) {
+        const uid = svgUid('t7-hall');
+        const showGrid = !!(localUi && localUi.t7ShowGrid);
+        const showActual = !!(localUi && localUi.t7ShowActual);
+        const cmpArea = !!(localUi && localUi.t7CmpArea) || hl === 'hl-usable-area';
+        const hiArea = hl === 'hl-usable-area';
+
+        // 1cm = 42px, ホール6x5cm (252x210px), 左上(92, 42)
+        const ox = 92, oy = 42, u = 42;
+        let gridLines = '';
+        for (let i = 1; i < 6; i++) {
+          gridLines += `<line x1="${ox + i * u}" y1="${oy}" x2="${ox + i * u}" y2="${oy + 5 * u}" stroke="${showGrid ? '#0f766e' : '#99f6e4'}" stroke-width="${showGrid ? 1.5 : 1}"/>`;
+        }
+        for (let j = 1; j < 5; j++) {
+          gridLines += `<line x1="${ox}" y1="${oy + j * u}" x2="${ox + 6 * u}" y2="${oy + j * u}" stroke="${showGrid ? '#0f766e' : '#99f6e4'}" stroke-width="${showGrid ? 1.5 : 1}"/>`;
+        }
+
+        // 使える24マスの番号（ON時）
+        let cellNums = '';
+        if (showGrid) {
+          let n = 0;
+          for (let r = 0; r < 5; r++) {
+            for (let c = 0; c < 6; c++) {
+              if (r < 2 && c < 3) continue;
+              n += 1;
+              cellNums += `<text x="${ox + c * u + u / 2}" y="${oy + r * u + u / 2 + 4}" text-anchor="middle" font-size="10" font-weight="800" fill="#0f766e">${n}</text>`;
+            }
+          }
+        }
+
+        const topDim = showActual ? '12m' : '6cm';
+        const leftDim = showActual ? '10m' : '5cm';
+        const stWDim = showActual ? '6m' : '3cm';
+        const stHDim = showActual ? '4m' : '2cm';
+
+        const hallSvg = `
+          <svg viewBox="0 0 460 320" role="img" aria-label="縮尺1対200の多目的ホール見取り図。全体12m×10m、ステージ6m×4m、使えるL字エリア96平方メートル">
+            <defs>
+              <pattern id="${uid}-hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="10" height="10" fill="#e2e8f0"/>
+                <line x1="0" y1="0" x2="0" y2="10" stroke="#64748b" stroke-width="3"/>
+              </pattern>
+            </defs>
+            <rect x="2" y="2" width="456" height="316" rx="12" fill="#fff"/>
+            <!-- 使えるL字エリア -->
+            <path d="M 218,42 L 344,42 L 344,252 L 92,252 L 92,126 L 218,126 Z" fill="${hiArea ? '#fef08a' : '#ccfbf1'}" stroke="#0f766e" stroke-width="2.5"/>
+            ${gridLines}
+            ${cellNums}
+            <!-- 使えない場所（ステージ・そうこ） -->
+            <rect x="92" y="42" width="126" height="84" fill="url(#${uid}-hatch)" stroke="#475569" stroke-width="2"/>
+            <rect x="108" y="64" width="94" height="40" rx="6" fill="#fff" fill-opacity="0.92" stroke="#475569" stroke-width="1"/>
+            <text x="155" y="81" text-anchor="middle" font-size="10.5" font-weight="800" fill="#334155">ステージ・そうこ</text>
+            <text x="155" y="96" text-anchor="middle" font-size="9.5" font-weight="700" fill="#64748b">（使えない）</text>
+
+            <!-- 寸法ラベル -->
+            <text x="218" y="28" text-anchor="middle" font-size="13" font-weight="800" fill="#1e293b">${topDim}</text>
+            <text x="64" y="150" text-anchor="end" font-size="13" font-weight="800" fill="#1e293b">${leftDim}</text>
+            <text x="155" y="142" text-anchor="middle" font-size="11" font-weight="800" fill="#475569">${stWDim}</text>
+            <text x="226" y="88" text-anchor="start" font-size="11" font-weight="800" fill="#475569">${stHDim}</text>
+
+            <!-- 使えるエリア中央ラベル -->
+            ${!showGrid ? `
+              <rect x="172" y="176" width="136" height="36" rx="10" fill="#fff" fill-opacity="0.9" stroke="#0f766e" stroke-width="1.5"/>
+              <text x="240" y="193" text-anchor="middle" font-size="11" font-weight="800" fill="#115e59">使えるL字エリア</text>
+              <text x="240" y="206" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f766e">${showActual ? '120−24＝96m²' : '1マス＝2m×2m＝4m²'}</text>
+            ` : ''}
+
+            <!-- スケールバー (42px = 図上1cm) -->
+            <g transform="translate(92, 272)">
+              <rect x="0" y="0" width="276" height="34" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+              <line x1="12" y1="18" x2="54" y2="18" stroke="#1e293b" stroke-width="3"/>
+              <line x1="12" y1="12" x2="12" y2="24" stroke="#1e293b" stroke-width="2"/>
+              <line x1="54" y1="12" x2="54" y2="24" stroke="#1e293b" stroke-width="2"/>
+              <text x="33" y="11" text-anchor="middle" font-size="8.5" font-weight="800" fill="#1e293b">1cm</text>
+              <text x="66" y="22" font-size="10.5" font-weight="800" fill="#1e293b">図上 1cm ＝ 実際 2m（縮尺 1：200）</text>
+            </g>
+          </svg>
+        `;
+
+        const tankSvg = `
+          <svg class="think-vol-svg" viewBox="0 0 220 110" role="img" aria-label="ドリンクタンク直方体。たて20cm、よこ20cm、高さ25cm">
+            <polygon points="50,36 126,36 154,18 78,18" fill="#ccfbf1" stroke="#0f766e" stroke-width="2"/>
+            <rect x="50" y="36" width="76" height="58" fill="#99f6e4" stroke="#0f766e" stroke-width="2"/>
+            <polygon points="126,36 154,18 154,76 126,94" fill="#5eead4" stroke="#0f766e" stroke-width="2"/>
+            <text x="88" y="106" text-anchor="middle" font-size="10" font-weight="800" fill="#1e293b">よこ 20cm</text>
+            <text x="160" y="54" font-size="10" font-weight="800" fill="#1e293b">高さ</text>
+            <text x="160" y="66" font-size="10" font-weight="800" fill="#1e293b">25cm</text>
+            <text x="148" y="92" font-size="9.5" font-weight="700" fill="#475569">たて20cm</text>
+          </svg>
+        `;
+
+        return `
+          <div class="${hiArea ? 'think-hl' : ''}" style="padding:${hiArea ? '6px' : '0'};" data-hl="hl-usable-area">
+            ${hiArea ? '<span class="think-hl-label">ここをみよう！</span>' : ''}
+            <div class="think-svg-wrap">${hallSvg}</div>
+            <div class="think-ctrl-row" role="group" aria-label="会場見取り図の操作">
+              <button type="button" class="think-btn-chip ${showGrid ? 'active' : ''}" data-t7-toggle="t7ShowGrid">1cmのマス（4m²）を見る</button>
+              <button type="button" class="think-btn-chip ${showActual ? 'active' : ''}" data-t7-toggle="t7ShowActual">実際の長さ(m)に切りかえ</button>
+              <button type="button" class="think-btn-chip ${cmpArea ? 'active' : ''}" data-t7-toggle="t7CmpArea">各プランの必要な広さと比べる</button>
+            </div>
+            <div class="think-table-wrap">
+              <table class="think-table">
+                <thead>
+                  <tr><th>プラン</th><th>必要な広さ（40人分）</th>${cmpArea ? '<th>96m²に入る？</th>' : ''}</tr>
+                </thead>
+                <tbody>
+                  <tr><td>プランA（おかし作り）</td><td><strong>80 m²</strong></td>${cmpArea ? '<td style="color:#15803d;font-weight:800;">〇 入る</td>' : ''}</tr>
+                  <tr class="${cmpArea ? '' : ''}"><td>プランB（工作ワークショップ）</td><td><strong>90 m²</strong></td>${cmpArea ? '<td class="think-hl-cell" style="color:#15803d;">〇 入る</td>' : ''}</tr>
+                  <tr><td>プランC（ミニ運動＆クイズ）</td><td><strong>110 m²</strong></td>${cmpArea ? '<td style="color:#b91c1c;font-weight:800;">× 入らない</td>' : ''}</tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="think-vol-card">
+            ${tankSvg}
+            <div style="flex:1;min-width:170px;font-size:0.86rem;">
+              <strong style="color:var(--think-accent-dark);">ドリンクタンク（<ruby>体積<rt>たいせき</rt></ruby>チェック）</strong><br>
+              20 × 20 × 25 ＝ <strong>10,000 cm³（10 L）</strong><br>
+              6年生40人×200mL＝<strong>8,000 mL（8 L）</strong> なので、余裕で入る！
+            </div>
+          </div>
+        `;
+      }
+    },
+
+    /* ---------------------------------------------------------------------
+     * d4: アンケート（表・帯グラフ）
+     * ------------------------------------------------------------------- */
+    {
+      id: 'd4',
+      label: '④ アンケート（表・帯グラフ）',
+      renderHtml(hl, localUi) {
+        const uid = svgUid('t7-band');
+        const showLine = !!(localUi && localUi.t7SurveyLine) || hl === 'hl-survey-b';
+        const hiSurvey = hl === 'hl-survey-b';
+
+        // 帯グラフ x=40..400 (幅360px, 1% = 3.6px)
+        let ticks = '';
+        for (let p = 0; p <= 100; p += 10) {
+          const x = 40 + p * 3.6;
+          ticks += `<line x1="${x}" y1="44" x2="${x}" y2="54" stroke="#475569" stroke-width="1.2"/>`;
+          if (p % 20 === 0 || p === 50) {
+            ticks += `<text x="${x}" y="39" text-anchor="middle" font-size="10" font-weight="700" fill="#475569">${p}%</text>`;
+          }
+        }
+
+        const bandSvg = `
+          <svg viewBox="0 0 460 155" role="img" aria-label="6年生40人のアンケート帯グラフ。Aが45%、Bが35%、Cが20%">
+            <defs>
+              <pattern id="${uid}-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="8" height="8" fill="#fee2e2"/>
+                <line x1="0" y1="0" x2="0" y2="8" stroke="#dc2626" stroke-width="3"/>
+              </pattern>
+              <pattern id="${uid}-dots" width="8" height="8" patternUnits="userSpaceOnUse">
+                <rect width="8" height="8" fill="#e0e7ff"/>
+                <circle cx="4" cy="4" r="1.8" fill="#4f46e5"/>
+              </pattern>
+            </defs>
+            <text x="220" y="18" text-anchor="middle" font-size="12.5" font-weight="800" fill="#1e293b">「いちばんやりたい」アンケート（6年生40人・ひとり1票）</text>
+            ${ticks}
+            <!-- A: 45% (w=162) -->
+            <rect x="40" y="54" width="162" height="52" fill="url(#${uid}-hatch)" stroke="#b91c1c" stroke-width="1.8"/>
+            <rect x="74" y="65" width="94" height="30" rx="6" fill="#fff" fill-opacity="0.9"/>
+            <text x="121" y="78" text-anchor="middle" font-size="10.5" font-weight="800" fill="#991b1b">A：45%</text>
+            <text x="121" y="91" text-anchor="middle" font-size="9.5" font-weight="700" fill="#991b1b">（18人）</text>
+            <!-- B: 35% (w=126) -->
+            <rect x="202" y="54" width="126" height="52" fill="#0f766e" stroke="#115e59" stroke-width="${hiSurvey ? 3.5 : 1.8}"/>
+            <text x="265" y="78" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">B：35%</text>
+            <text x="265" y="93" text-anchor="middle" font-size="9.8" font-weight="700" fill="#ccfbf1">（14人）</text>
+            <!-- C: 20% (w=72) -->
+            <rect x="328" y="54" width="72" height="52" fill="url(#${uid}-dots)" stroke="#4f46e5" stroke-width="1.8"/>
+            <rect x="336" y="65" width="56" height="30" rx="6" fill="#fff" fill-opacity="0.9"/>
+            <text x="364" y="78" text-anchor="middle" font-size="10" font-weight="800" fill="#3730a3">C：20%</text>
+            <text x="364" y="91" text-anchor="middle" font-size="9" font-weight="700" fill="#3730a3">（8人）</text>
+
+            <!-- 凡例 -->
+            <text x="220" y="132" text-anchor="middle" font-size="10" font-weight="700" fill="#475569">A：おかし作り（斜線） ／ B：工作（ぬりつぶし） ／ C：ミニ運動（ドット）</text>
+          </svg>
+        `;
+
+        const compareBars = showLine ? `
+          <div class="think-svg-wrap" style="margin-top:8px;">
+            <svg viewBox="0 0 460 124" role="img" aria-label="35%基準線との比較横棒グラフ">
+              <text x="230" y="17" text-anchor="middle" font-size="11.5" font-weight="800" fill="#1e293b">条件ライン「35%（14人）以上」との比較</text>
+              <!-- 35%基準線 (x = 90 + 35*5 = 265) -->
+              <line x1="265" y1="26" x2="265" y2="108" stroke="#d97706" stroke-width="2.5" stroke-dasharray="5 3"/>
+              <text x="265" y="120" text-anchor="middle" font-size="9.5" font-weight="800" fill="#d97706">基準 35%（14人）</text>
+              <!-- A: 45% (w=225) -->
+              <text x="80" y="45" text-anchor="end" font-size="11" font-weight="800" fill="#991b1b">プランA</text>
+              <rect x="90" y="31" width="225" height="20" rx="5" fill="#dc2626"/>
+              <text x="322" y="45" font-size="10.5" font-weight="800" fill="#15803d">45%（〇 OK）</text>
+              <!-- B: 35% (w=175) -->
+              <text x="80" y="72" text-anchor="end" font-size="11" font-weight="800" fill="#0f766e">プランB</text>
+              <rect x="90" y="58" width="175" height="20" rx="5" fill="#0f766e"/>
+              <text x="272" y="72" font-size="10.5" font-weight="800" fill="#15803d">35%ぴったり（〇 OK）</text>
+              <!-- C: 20% (w=100) -->
+              <text x="80" y="99" text-anchor="end" font-size="11" font-weight="800" fill="#4f46e5">プランC</text>
+              <rect x="90" y="85" width="100" height="20" rx="5" fill="#4f46e5"/>
+              <text x="197" y="99" font-size="10.5" font-weight="800" fill="#b91c1c">20%（× 不足）</text>
+            </svg>
+          </div>
+        ` : '';
+
+        return `
+          <div class="${hiSurvey ? 'think-hl' : ''}" style="padding:${hiSurvey ? '6px' : '0'};" data-hl="hl-survey-b">
+            ${hiSurvey ? '<span class="think-hl-label">ここをみよう！</span>' : ''}
+            <div class="think-svg-wrap">${bandSvg}</div>
+            ${compareBars}
+          </div>
+          <div class="think-ctrl-row">
+            <button type="button" class="think-btn-chip ${showLine ? 'active' : ''}" data-t7-toggle="t7SurveyLine">35%（14人）の条件ラインと比べる</button>
+          </div>
+          <div class="think-table-wrap">
+            <table class="think-table">
+              <thead><tr><th>プラン</th><th>人数</th><th>割合</th></tr></thead>
+              <tbody>
+                <tr><td>プランA（おかし作り）</td><td>18人</td><td>45%</td></tr>
+                <tr><td class="${hiSurvey ? 'think-hl-cell' : ''}"><strong>プランB（工作ワークショップ）</strong></td><td class="${hiSurvey ? 'think-hl-cell' : ''}"><strong>14人</strong></td><td class="${hiSurvey ? 'think-hl-cell' : ''}"><strong>35%</strong></td></tr>
+                <tr><td>プランC（ミニ運動＆クイズ）</td><td>8人</td><td>20%</td></tr>
+                <tr><th>合計</th><th>40人</th><th>100%</th></tr>
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+    }
+  ],
+
+  steps: [
+    /* ステップ1: 予算の比と上限チェック */
+    {
+      type: 'number',
+      unit: '円',
+      promptHtml: `資料1の<ruby>予算<rt>よさん</rt></ruby>の<ruby>比<rt>ひ</rt></ruby>（<strong>2：1</strong>）から、6年生40人の「<ruby>材料<rt>ざいりょう</rt></ruby>・じゅんび費」の上限は <strong>何円</strong> になりますか？（数字だけ入力）`,
+      answer: 20000,
+      trapMessages: {
+        30000: 'それはイベント全体の予算だよ。比「2：1」（あわせて3つ分）に分けて、材料・じゅんび費（2の方）を求めよう！',
+        15000: '半分（1：1）にしてしまったよ。比は「2：1」だから、まず全体を 2＋1＝3つ分 でわろう！',
+        10000: 'それは比の「1の方（会場・ドリンク費）」だよ。材料・じゅんび費は「2の方」だから、それを2倍しよう！',
+        24000: 'それはプランA（40人分）の費用だよ。今は資料1の予算から「上限」を求めよう！',
+        18000: 'それはプランB（40人分）の費用だよ。今は資料1の予算から「上限」を求めよう！',
+        14000: 'それはプランC（40人分）の費用だよ。今は資料1の予算から「上限」を求めよう！'
+      },
+      hints: [
+        { docId: 'd1', hl: 'hl-budget-ratio', text: '全体の30,000円を、比「2：1」の合計 2＋1＝3つ分 でわって、まず1つ分を求めよう。' },
+        { docId: 'd1', hl: 'hl-budget-ratio', text: '30,000 ÷ 3 ＝ 10,000円 が1つ分。材料・じゅんび費は「2つ分」なので、10,000 × 2 を計算しよう！' }
+      ],
+      explainDocId: 'd2',
+      explainHl: 'hl-budget-line',
+      explainHtml: `30,000 ÷ (2＋1) × 2 ＝ <strong>20,000円</strong>。資料2の比例グラフに上限ラインを引くと、プランA（24,000円）は4,000円オーバーで×、プランB（18,000円）とC（14,000円）は予算内（〇）だよ！`
+    },
+
+    /* ステップ2: 縮尺面積・体積・アンケートの確認 */
+    {
+      type: 'choice',
+      promptHtml: `資料3（<ruby>縮尺<rt>しゅくしゃく</rt></ruby> <strong>1：200</strong> の<ruby>会場<rt>かいじょう</rt></ruby>見取り図とドリンクタンク）と資料4（<ruby>アンケート<rt>あんけーと</rt></ruby>）を調べて、<strong>正しいもの</strong> を1つえらびましょう。`,
+      options: [
+        { id: 'a', labelHtml: '<strong>ア：</strong>ホールの使える広さは <strong>96m²</strong>、10Lタンクに40人分の8Lが入る。アンケートもプランBは <strong>14人（35%）</strong> で条件をすべてみたす。' },
+        { id: 'b', labelHtml: '<strong>イ：</strong>ホールの使える広さは <strong>120m²</strong> あるので、プランC（110m²）も入り、いちばん安いプランCがすべての条件をみたす。' },
+        { id: 'c', labelHtml: '<strong>ウ：</strong>縮尺 1：200 は面積をそのまま2倍するので、使える広さは <strong>24m²</strong> しかなく、どのプランも入りきらない。' },
+        { id: 'd', labelHtml: '<strong>エ：</strong>プランAがいちばん人気（<strong>18人・45%</strong>）で広さ（96m²以内）もOKなので、予算をこえていてもプランAをえらぶのがよい。' }
+      ],
+      answerId: 'a',
+      trapMessages: {
+        b: '120m²はステージ（24m²）をふくめた全体の広さだよ。さらに、プランCはアンケートも20%で35%にとどかないよ！',
+        c: '縮尺1：200は、たて・よこの「長さ」を200倍（1cm→2m）するよ。1マス＝2m×2m＝4m²なので、24マス×4＝96m²になるよ！',
+        d: 'どの企画をえらぶかは「3つの条件をすべてみたす」必要があるよ。プランAは24,000円で予算を4,000円オーバーしているよ！'
+      },
+      hints: [
+        { docId: 'd3', hl: 'hl-usable-area', text: '資料3の「実際の長さ(m)に切りかえ」を押して、全体（12×10）からステージ（6×4）を引いてみよう。' },
+        { docId: 'd4', hl: 'hl-survey-b', text: '資料4の「35%（14人）の条件ラインと比べる」を押して、プランBが条件をみたすか確かめよう。' }
+      ],
+      explainDocId: 'd3',
+      explainHl: 'hl-usable-area',
+      explainHtml: `使える広さは <strong>12×10 − 6×4 ＝ 96m²</strong>。ドリンクタンクも <strong>10L</strong> あるので40人分の8Lが入るよ。プランBは費用18,000円・広さ90m²・人気35%で<strong>すべての条件をクリア</strong>しているね！`
+    },
+
+    /* ステップ3: 総合ミッション（説明ラボ） */
+    {
+      type: 'explain',
+      promptHtml: `どのプランをえらぶのがよいですか？ <strong><ruby>異<rt>こと</rt></ruby>なる2<ruby>種類<rt>しゅるい</rt></ruby>以上の<ruby>資料<rt>しりょう</rt></ruby></strong> から数値や計算の<ruby>根拠<rt>こんきょ</rt></ruby>をあげて、みんなにわかりやすく<ruby>説明<rt>せつめい</rt></ruby>しよう！`,
+      stances: [
+        { id: 'a', label: 'プランA（おかし作り）', isTarget: false },
+        { id: 'b', label: 'プランB（工作ワークショップ）', isTarget: true },
+        { id: 'c', label: 'プランC（ミニ運動＆クイズ）', isTarget: false }
+      ],
+      blocks: [
+        { id: 'b_d1_limit', doc: 'd1', tag: '資料1', text: '全体の予算30,000円を2：1に分けると、材料・じゅんび費の上限は20,000円になる。' },
+        { id: 'b_d2_b', doc: 'd2', tag: '資料2', text: '比例グラフより、プランBは1人450円（y＝450×x）で40人分が18,000円となり、予算内におさまる。' },
+        { id: 'b_d2_a', doc: 'd2', tag: '資料2', text: 'プランAは1人600円で40人分が24,000円になり、上限を4,000円オーバーしてしまう。' },
+        { id: 'b_d2_c', doc: 'd2', tag: '資料2', text: 'プランCは1人350円で40人分が14,000円になり、いちばん安い。' },
+        { id: 'b_d3_area', doc: 'd3', tag: '資料3', text: '縮尺1：200のホールは使える広さが12×10−6×4＝96m²ある。プランB（90m²）は入り、プランC（110m²）は入らない。' },
+        { id: 'b_d3_vol', doc: 'd3', tag: '資料3', text: 'ドリンクタンクは20×20×25＝10,000cm³（10L）あり、40人分の8,000mL（8L）が余裕で入る。' },
+        { id: 'b_d4_b', doc: 'd4', tag: '資料4', text: 'アンケートでは、プランBが14人（35%）で「35%以上」の条件をぴったりみたしている。' },
+        { id: 'b_d4_ac', doc: 'd4', tag: '資料4', text: 'アンケートでプランAは18人（45%）で最多だが、プランCは8人（20%）で35%にとどかない。' },
+        { id: 'b_sum', doc: 'sum', tag: 'まとめ', text: 'よって、予算・広さ・アンケートのすべての条件をみたすプランBをえらぶのがよい。' }
+      ],
+      explainDocId: 'd3',
+      explainHl: 'hl-usable-area',
+      detectUsedDocs(selectedBlockIds, text, mode, blocks) {
+        const docs = new Set();
+        if (mode === 'hybrid') {
+          selectedBlockIds.forEach((bid) => {
+            const b = blocks.find((x) => x.id === bid);
+            if (b && ['d1', 'd2', 'd3', 'd4'].includes(b.doc)) docs.add(b.doc);
+          });
+        }
+        const clean = (text || '').replace(/\s+/g, '');
+        if (/資料1|30,000|30000|2：1|2:1|上限|20,000|20000/.test(clean)) docs.add('d1');
+        if (/資料2|比例|グラフ|450|600|350|18,000|18000|24,000|24000|14,000|14000|4,000|4000/.test(clean)) docs.add('d2');
+        if (/資料3|縮尺|1：200|96|90|110|120|タンク|10L|8L|10,000|8,000/.test(clean)) docs.add('d3');
+        if (/資料4|アンケート|35%|35％|14人|45%|45％|18人|20%|20％|8人/.test(clean)) docs.add('d4');
+        return Array.from(docs).sort();
+      },
+      evaluateExplain(stanceId, text, selectedBlockIds, mode, blocks) {
+        const clean = (text || '').replace(/\s+/g, '');
+        const usedDocs = this.detectUsedDocs(selectedBlockIds, text, mode, blocks);
+
+        // 立場判定（矛盾チェック付き）
+        const picksWrong = stanceId === 'a' || stanceId === 'c' || /プランAをえら|プランAにす|プランCをえら|プランCにす/.test(clean);
+        const picksB = (stanceId === 'b' || /プランB/.test(clean)) && !picksWrong;
+        let stanceGuide = '3つの条件をすべてみたすのは「プランB」だよ。';
+        if (stanceId === 'a' || /プランAをえら|プランAにす/.test(clean)) {
+          stanceGuide = 'プランAは40人分で24,000円になり、上限20,000円をこえてしまうよ。プランBを見直そう！';
+        } else if (stanceId === 'c' || /プランCをえら|プランCにす/.test(clean)) {
+          stanceGuide = 'プランCは広さ（110m²）が96m²に入らず、アンケートも20%で足りないよ。プランBを見直そう！';
+        }
+
+        const hasBudget = /(20,000|20000|18,000|18000|24,000|24000|2：1|2:1|450|600)/.test(clean);
+        const hasAreaOrSurvey = /(96|90|110|10L|8L|35%|35％|14人|20%|20％|8人)/.test(clean);
+        const hasOtherReject = /(24,000|24000|4,000|4000|オーバー|110|入らない|20%|20％|8人|とどかない|足りない)/.test(clean);
+
+        return [
+          {
+            required: true,
+            label: '【必須】正しい立場（プランB）をえらんでいる',
+            ok: picksB,
+            guide: stanceGuide
+          },
+          {
+            required: true,
+            label: `【必須】異なる2種類以上の資料を根拠にしている（今：${usedDocs.length}種類）`,
+            ok: usedDocs.length >= 2,
+            guide: '予算（資料1）・グラフ（資料2）・会場（資料3）・アンケート（資料4）から2種類以上を組み合わせよう！'
+          },
+          {
+            required: true,
+            label: '【必須】予算に関する数・式が入っている',
+            ok: hasBudget,
+            guide: '「上限20,000円」「プランBは18,000円」などの数や式を入れよう。'
+          },
+          {
+            required: true,
+            label: '【必須】広さ・体積またはアンケートの数が入っている',
+            ok: hasAreaOrSurvey,
+            guide: '「使える広さ96m²」「90m²」「35%（14人）」などの数を入れよう。'
+          },
+          {
+            required: false,
+            label: '【発展】選ばない案（AまたはC）のダメな理由にもふれている',
+            ok: hasOtherReject,
+            guide: '「Aは24,000円でオーバー」「Cは110m²で入らない／20%で不足」を入れるとさらに説得力アップ！'
+          }
+        ];
+      },
+      modelAnswerHtml: `私は <strong>プランB（工作ワークショップ）</strong> をえらびます。まず【資料1・2】より、全体の予算30,000円を2：1に分けると材料費の上限は20,000円です。40人分ではプランAが24,000円（4,000円オーバー）でダメですが、プランBは450×40＝18,000円で予算におさまります。つぎに【資料3】より、縮尺1：200のホールの使える広さは12×10−6×4＝96m²なので、プランB（90m²）は入りますがプランC（110m²）は入りません（8Lの飲みものも10Lタンクに入ります）。最後に【資料4】より、プランBは14人（35%）で「35%以上」の条件をみたしますが、プランCは8人（20%）で足りません。よって、すべての条件をみたすプランBがいちばんよいです。`
+    }
+  ],
+
+  teacherNote: {
+    units: '比、比例・文字と式、縮尺と面積・体積、データの調べ方',
+    rubric: [
+      'A（立場・必須）：3条件すべてを満たすプランBを選んでいる。',
+      'B（複数資料・必須）：資料1〜4のうち異なる2種類以上を根拠として引用している。',
+      'C（予算根拠・必須）：上限20,000円、B＝18,000円、A＝24,000円などの数・式がある。',
+      'D（広さ/アンケート・必須）：96m²・90m²・10L/8L・35%（14人）などの数がある。',
+      'E（発展）：不採用案（Aの予算オーバー、Cの広さ・人気不足）の理由まで言及 →「説得マスター」バッジ付与。'
+    ],
+    traps: [
+      '全体予算30,000円を2：1で分けず、半分（15,000円）や「1の方（10,000円）」を上限にしてしまう。',
+      '縮尺1：200を「面積2倍」と誤認する、またはステージ24m²を引き忘れて120m²と計算する。',
+      'アンケートの「35%以上」を「35%より大きい（35%は×）」と勘違いする。'
+    ],
+    modelAnswer: 'プランB（工作ワークショップ）。予算30,000円を2：1に分けると上限20,000円。Bは18,000円でOK（Aは24,000円で×）。ホールは96m²でB（90m²）は入り（Cは110m²で×）、8Lも10Lタンクに入る。アンケートもBは14人（35%）で条件クリア（Cは20%で×）。'
+  }
+});
+</script>
+
+<!-- ===================================================================== -->
+<!-- 単体動作確認用共通エンジン（window.THINK_ENGINE）                      -->
+<!-- ===================================================================== -->
+<script id="think-engine">
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'g6_math_think_v1';
+  const DEFAULT_DATA = {
+    version: 1,
+    settings: { ruby: true, sfx: true, tts: false },
+    themes: {}
+  };
+
+  let memoryData = JSON.parse(JSON.stringify(DEFAULT_DATA));
+
+  function ensureThemeRecord(data, themeId) {
+    if (!data.themes) data.themes = {};
+    if (!data.themes[themeId]) {
+      data.themes[themeId] = {
+        bestStep: 0,
+        completed: false,
+        attempts: 0,
+        explainMode: 'hybrid',
+        lastDraft: '',
+        earnedBadges: []
+      };
+    }
+    return data.themes[themeId];
+  }
+
+  function showBanner(msg) {
+    const el = document.getElementById('think-banner');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+  }
+
+  function loadData() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        memoryData = {
+          version: 1,
+          settings: Object.assign({}, DEFAULT_DATA.settings, parsed.settings || {}),
+          themes: Object.assign({}, parsed.themes || {})
+        };
+      }
+    } catch (e) {
+      showBanner('このブラウザでは記録の自動保存ができないため、この画面を開いているあいだだけ記憶します。');
+    }
+    (window.THINK_THEMES || []).forEach((t) => ensureThemeRecord(memoryData, t.id));
+    return memoryData;
+  }
+
+  function saveDataMutate(mutator) {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const latest = JSON.parse(raw);
+        memoryData = {
+          version: 1,
+          settings: Object.assign({}, DEFAULT_DATA.settings, latest.settings || {}),
+          themes: Object.assign({}, latest.themes || {})
+        };
+      }
+    } catch (e) {}
+    mutator(memoryData);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memoryData));
+    } catch (e) {
+      showBanner('記録の保存が制限されていますが、このまま学習を続けられます。');
+    }
+  }
+
+  /* ---------- 効果音 (Web Audio API) ---------- */
+  let audioCtx = null;
+  function ensureAudioCtx() {
+    if (!memoryData.settings.sfx) return null;
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+  function playTone(freq, dur, type, gainVal, delay) {
+    const ctx = ensureAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime + (delay || 0);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(gainVal || 0.08, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+  const sfx = {
+    select() { playTone(520, 0.07, 'sine', 0.05, 0); },
+    copy() { playTone(660, 0.08, 'sine', 0.06, 0); playTone(880, 0.12, 'sine', 0.06, 0.07); },
+    hint() { playTone(440, 0.12, 'triangle', 0.06, 0); playTone(554, 0.16, 'triangle', 0.05, 0.09); },
+    ok() { playTone(523, 0.12, 'sine', 0.07, 0); playTone(659, 0.14, 'sine', 0.07, 0.08); playTone(784, 0.22, 'sine', 0.07, 0.16); },
+    warn() { playTone(392, 0.14, 'triangle', 0.06, 0); playTone(370, 0.18, 'triangle', 0.06, 0.12); },
+    ng() { playTone(262, 0.18, 'sawtooth', 0.04, 0); playTone(220, 0.22, 'sawtooth', 0.04, 0.13); },
+    fanfare() {
+      playTone(523, 0.12, 'sine', 0.07, 0);
+      playTone(659, 0.12, 'sine', 0.07, 0.10);
+      playTone(784, 0.12, 'sine', 0.07, 0.20);
+      playTone(1046, 0.34, 'sine', 0.08, 0.30);
+    }
+  };
+
+  /* ---------- 音声読み上げ (Web Speech API) ---------- */
+  let selectedVoice = null;
+  let speakToken = 0;
+  let ttsActiveBtn = null;
+  let ttsWarmedUp = false;
+  const VOICE_PREFS = ['Nanami', 'Kyoko', 'Haruka', 'Ayumi', 'O-Ren', 'Hattori', 'Ichiro', 'Google 日本語'];
+
+  function pickVoice() {
+    if (!('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    const ja = voices.filter((v) => /^ja/i.test(v.lang));
+    const localJa = ja.filter((v) => v.localService === true);
+    const pool = localJa.length ? localJa : ja;
+    for (const pref of VOICE_PREFS) {
+      const hit = pool.find((v) => (v.name || '').includes(pref));
+      if (hit) return hit;
+    }
+    return pool[0] || null;
+  }
+
+  function warmUpTts(eventTarget) {
+    if (ttsWarmedUp || !('speechSynthesis' in window)) return;
+    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) return;
+    if (eventTarget && eventTarget.closest && eventTarget.closest('[data-tts-control]')) return;
+    ttsWarmedUp = true;
+    try {
+      const u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      u.lang = 'ja-JP';
+      if (selectedVoice) u.voice = selectedVoice;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+
+  function htmlToTtsText(html) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html || '';
+    tmp.querySelectorAll('rt, rp').forEach((el) => el.remove());
+    let t = tmp.textContent || '';
+    t = t
+      .replace(/m²/g, 'へいほうメートル')
+      .replace(/cm³/g, 'りっぽうセンチメートル')
+      .replace(/mL/g, 'ミリリットル')
+      .replace(/L/g, 'リットル')
+      .replace(/◎/g, 'にじゅうまる')
+      .replace(/〇/g, 'まる')
+      .replace(/△/g, 'さんかく')
+      .replace(/×/g, 'ばつ')
+      .replace(/：/g, 'たい')
+      .replace(/÷/g, 'わる')
+      .replace(/＝|=/g, 'は')
+      .replace(/[%％]/g, 'パーセント')
+      .replace(/[🔊⏹・]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return t;
+  }
+
+  function stopTts() {
+    speakToken += 1;
+    if (ttsActiveBtn) {
+      ttsActiveBtn.classList.remove('speaking');
+      ttsActiveBtn.textContent = '🔊 よむ';
+      ttsActiveBtn = null;
+    }
+    if ('speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+    }
+  }
+
+  function speakText(text, btn) {
+    if (!('speechSynthesis' in window) || !text) return;
+    if (btn && btn === ttsActiveBtn) {
+      stopTts();
+      return;
+    }
+    const wasBusy = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+    stopTts();
+    const myToken = ++speakToken;
+    if (btn) {
+      ttsActiveBtn = btn;
+      btn.classList.add('speaking');
+      btn.textContent = '⏹ とめる';
+    }
+    const go = () => {
+      if (myToken !== speakToken) return;
+      try {
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'ja-JP';
+        u.rate = 0.96;
+        if (!selectedVoice) selectedVoice = pickVoice();
+        if (selectedVoice) u.voice = selectedVoice;
+        u.onstart = () => {
+          if (myToken !== speakToken) return;
+        };
+        u.onend = () => {
+          if (myToken === speakToken && ttsActiveBtn) {
+            ttsActiveBtn.classList.remove('speaking');
+            ttsActiveBtn.textContent = '🔊 よむ';
+            ttsActiveBtn = null;
+          }
+        };
+        u.onerror = u.onend;
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    };
+    if (wasBusy) setTimeout(go, 20);
+    else go();
+  }
+
+  if ('speechSynthesis' in window) {
+    selectedVoice = pickVoice();
+    window.speechSynthesis.addEventListener('voiceschanged', () => {
+      selectedVoice = pickVoice();
+      warmUpTts(null);
+    });
+    setTimeout(() => warmUpTts(null), 120);
+  }
+  window.addEventListener('pointerdown', (e) => {
+    ensureAudioCtx();
+    warmUpTts(e.target);
+  }, { capture: true });
+  window.addEventListener('keydown', (e) => {
+    ensureAudioCtx();
+    warmUpTts(e.target);
+  }, { capture: true });
+
+  /* ---------- トースト ---------- */
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('think-toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  /* ---------- 状態 ---------- */
+  const state = {
+    view: 'S0_HOME', // S0_HOME, S1_INTRO, S2_STEP, S7_RESULT
+    themeId: 'T7',
+    stepIdx: 0,
+    docViewMode: 'single', // 'single' | 'compare'
+    compareLayout: 'stack', // 'stack' (たて2段・既定) | 'side' (よこ)
+    activeDocId: 'd1',
+    compareLeftId: 'd1',
+    compareRightId: 'd2',
+    mobileTab: 'q',
+    localUi: {
+      t7Show40: false,
+      t7Show20: false,
+      t7ShowLimit: false,
+      t7ShowGrid: false,
+      t7ShowActual: false,
+      t7CmpArea: false,
+      t7SurveyLine: false
+    },
+    hintLevel: 0,
+    hlDocId: null,
+    hlTarget: null,
+    selectedChoice: null,
+    numberInput: '',
+    stanceId: null,
+    selectedBlockIds: [],
+    extraText: '',
+    freeText: '',
+    feedback: null,
+    showModelAnswer: false
+  };
+
+  let draftSaveTimer = null;
+
+  function getTheme() {
+    return (window.THINK_THEMES || []).find((t) => t.id === state.themeId) || (window.THINK_THEMES || [])[0] || null;
+  }
+
+  function composeHybridDraft(t, step) {
+    const lines = [];
+    if (state.stanceId) {
+      const st = step.stances.find((s) => s.id === state.stanceId);
+      if (st) lines.push(`私は「${st.label}」をえらびます。`);
+    }
+    state.selectedBlockIds.forEach((bid) => {
+      const b = step.blocks.find((x) => x.id === bid);
+      if (b) lines.push(b.text);
+    });
+    if (state.extraText.trim()) lines.push(state.extraText.trim());
+    return lines.join('\n');
+  }
+
+  function currentDraftText(t) {
+    const step = t.steps[2];
+    const rec = ensureThemeRecord(memoryData, t.id);
+    return (rec.explainMode || 'hybrid') === 'hybrid'
+      ? composeHybridDraft(t, step)
+      : state.freeText;
+  }
+
+  function saveDraftDebounced(themeId, text) {
+    clearTimeout(draftSaveTimer);
+    draftSaveTimer = setTimeout(() => {
+      saveDataMutate((d) => { ensureThemeRecord(d, themeId).lastDraft = text; });
+    }, 250);
+  }
+
+  function applySettingsToDom() {
+    document.body.classList.toggle('no-ruby', !memoryData.settings.ruby);
+    document.getElementById('btn-toggle-ruby').setAttribute('aria-pressed', String(!!memoryData.settings.ruby));
+    document.getElementById('btn-toggle-sfx').setAttribute('aria-pressed', String(!!memoryData.settings.sfx));
+    document.getElementById('btn-toggle-tts').setAttribute('aria-pressed', String(!!memoryData.settings.tts));
+  }
+
+  function startTheme(themeId) {
+    const t = (window.THINK_THEMES || []).find((x) => x.id === themeId);
+    if (!t) return;
+    stopTts();
+    state.themeId = themeId;
+    state.stepIdx = 0;
+    state.activeDocId = 'd1';
+    state.compareLeftId = 'd1';
+    state.compareRightId = 'd2';
+    state.docViewMode = 'single';
+    state.compareLayout = 'stack';
+    state.mobileTab = 'q';
+    state.localUi = {
+      t7Show40: false, t7Show20: false, t7ShowLimit: false,
+      t7ShowGrid: false, t7ShowActual: false, t7CmpArea: false, t7SurveyLine: false
+    };
+    state.hintLevel = 0;
+    state.hlDocId = null;
+    state.hlTarget = null;
+    state.selectedChoice = null;
+    state.numberInput = '';
+    state.stanceId = null;
+    state.selectedBlockIds = [];
+    state.extraText = '';
+    state.freeText = ensureThemeRecord(memoryData, themeId).lastDraft || '';
+    state.feedback = null;
+    state.showModelAnswer = false;
+    state.view = 'S1_INTRO';
+    render();
+  }
+
+  function openStep(idx) {
+    stopTts();
+    const t = getTheme();
+    if (!t) return;
+    state.stepIdx = idx;
+    state.hintLevel = 0;
+    state.hlDocId = null;
+    state.hlTarget = null;
+    state.selectedChoice = null;
+    state.numberInput = '';
+    state.feedback = null;
+    state.showModelAnswer = false;
+    state.mobileTab = 'q';
+    state.view = 'S2_STEP';
+    render();
+    if (memoryData.settings.tts) {
+      speakText(htmlToTtsText(t.steps[idx].promptHtml), null);
+    }
+  }
+
+  function renderSubbar(t, activeNum) {
+    const pills = [1, 2, 3].map((n) => {
+      const cls = activeNum === n ? 'active' : activeNum > n ? 'done' : '';
+      const mark = activeNum > n ? '〇 ' : '';
+      return `<span class="think-step-pill ${cls}">${mark}ステップ${n}</span>`;
+    }).join('');
+    return `
+      <div class="think-subbar">
+        <button type="button" class="think-back-btn" id="btn-go-home">← ホーム</button>
+        <div class="think-stepper" aria-label="進捗">${pills}</div>
+      </div>
+    `;
+  }
+
+  function renderHome(t) {
+    const rec = ensureThemeRecord(memoryData, t.id);
+    let badgeCls = '';
+    let badgeTxt = '未着手';
+    let ctaTxt = 'チャレンジする';
+    if (rec.completed) {
+      badgeCls = 'done';
+      badgeTxt = '〇 達成';
+      ctaTxt = 'もういちど';
+    } else if (rec.bestStep > 0) {
+      badgeCls = 'progress';
+      badgeTxt = `チャレンジ中（${rec.bestStep}/3）`;
+      ctaTxt = 'つづきから';
+    }
+    const earned = rec.earnedBadges && rec.earnedBadges.length
+      ? `<div class="think-tags">${rec.earnedBadges.map((b) => `<span class="think-badge-chip">〇 ${b}</span>`).join('')}</div>`
+      : '';
+
+    return `
+      <section class="think-hero">
+        <h1><ruby>総合<rt>そうごう</rt></ruby>ミッションに<ruby>挑戦<rt>ちょうせん</rt></ruby>して、4つの<ruby>資料<rt>しりょう</rt></ruby>を使いこなそう！</h1>
+        <p><ruby>比<rt>ひ</rt></ruby>・<ruby>比例<rt>ひれい</rt></ruby>グラフ・<ruby>縮尺<rt>しゅくしゃく</rt></ruby><ruby>面積<rt>めんせき</rt></ruby>・<ruby>体積<rt>たいせき</rt></ruby>・<ruby>アンケート<rt>あんけーと</rt></ruby>を組み合わせて、<ruby>納得<rt>なっとく</rt></ruby>できる<ruby>企画<rt>きかく</rt></ruby>を<ruby>説明<rt>せつめい</rt></ruby>しよう。</p>
+      </section>
+      <article class="think-card think-mission-card">
+        <div class="think-card-head">
+          <div>
+            <span class="think-theme-id">${t.id}（総合ミッション）</span>
+            <h2 style="margin:0;font-size:1.25rem;">${t.title}</h2>
+          </div>
+          <span class="think-status-badge ${badgeCls}">${badgeTxt}</span>
+        </div>
+        <div class="think-tags">
+          ${t.units.map((u) => `<span class="think-tag">${u}</span>`).join('')}
+          <span class="think-tag think-tag-accent">資料4まい</span>
+          <span class="think-tag">想定 ${t.estimatedMin}</span>
+        </div>
+        ${earned}
+        <p style="margin:0;color:var(--think-muted);font-size:0.94rem;">6年生40人の「わくわく交流イベント」。3つの企画候補から、予算・広さ・アンケートのすべての条件をみたすプランを見つけ出そう。</p>
+        <div style="margin-top:4px;">
+          <button type="button" class="think-btn think-btn-primary" style="width:100%;" data-start-theme="${t.id}">${ctaTxt}</button>
+        </div>
+      </article>
+      <div class="think-home-footer">
+        <div class="think-mock-note">ほかのテーマは<a href="index.html">目次</a>から選べます。</div>
+        <button type="button" class="think-btn-ghost" id="btn-open-reset">T7の記録をリセット</button>
+      </div>
+    `;
+  }
+
+  function renderDocPane(t) {
+    const canCompare = state.docViewMode === 'compare';
+    let bodyHtml = '';
+    if (!canCompare) {
+      const tabs = t.docs.map((d) => {
+        const isActive = state.activeDocId === d.id;
+        const isHint = state.hlDocId === d.id && state.hlTarget;
+        return `<button type="button" class="think-doc-tab ${isActive ? 'active' : ''}" data-doc-tab="${d.id}">${d.label}${isHint ? '<span class="think-hint-flag">★ヒント</span>' : ''}</button>`;
+      }).join('');
+      const docObj = t.docs.find((d) => d.id === state.activeDocId) || t.docs[0];
+      const hl = state.hlDocId === docObj.id ? state.hlTarget : null;
+      bodyHtml = `
+        <div class="think-doc-tabs">${tabs}</div>
+        <div class="think-pane-scroll"><div class="think-doc-body">${docObj.renderHtml(hl, state.localUi)}</div></div>
+      `;
+    } else {
+      const makeSlot = (slotKey, badgeTxt, selectedId) => {
+        const docObj = t.docs.find((d) => d.id === selectedId) || t.docs[0];
+        const hl = state.hlDocId === docObj.id ? state.hlTarget : null;
+        const opts = t.docs.map((d) => `<option value="${d.id}" ${d.id === selectedId ? 'selected' : ''}>${d.label}</option>`).join('');
+        return `
+          <div class="think-doc-slot">
+            <div class="think-doc-slot-head">
+              <span class="think-doc-slot-badge">${badgeTxt}</span>
+              <select data-compare-slot="${slotKey}" aria-label="${badgeTxt}の資料をえらぶ">${opts}</select>
+            </div>
+            <div class="think-doc-slot-content">${docObj.renderHtml(hl, state.localUi)}</div>
+          </div>
+        `;
+      };
+      bodyHtml = `
+        <div class="think-pane-scroll">
+          <div class="think-doc-body">
+            <div class="think-doc-compare-grid ${state.compareLayout}">
+              ${makeSlot('left', 'スロット①', state.compareLeftId)}
+              ${makeSlot('right', 'スロット②', state.compareRightId)}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <aside class="think-pane think-doc-pane" aria-label="資料ペイン">
+        <div class="think-pane-head">
+          <span class="think-pane-title">資料（4まい）</span>
+          <div class="think-view-controls">
+            <div class="think-view-switch" role="group" aria-label="資料の表示方法">
+              <button type="button" class="${!canCompare ? 'active' : ''}" data-doc-mode="single">1枚で見る</button>
+              <button type="button" class="${canCompare ? 'active' : ''}" data-doc-mode="compare">2枚並べて見る</button>
+            </div>
+            ${canCompare ? `
+              <div class="think-view-switch" role="group" aria-label="2枚比較の向き">
+                <button type="button" class="${state.compareLayout === 'stack' ? 'active' : ''}" data-compare-layout="stack">たて</button>
+                <button type="button" class="${state.compareLayout === 'side' ? 'active' : ''}" data-compare-layout="side">よこ</button>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+        ${bodyHtml}
+      </aside>
+    `;
+  }
+
+  function renderIntro(t) {
+    return `
+      ${renderSubbar(t, 0)}
+      <div class="think-card" style="margin-bottom:16px;">
+        <div class="think-tags">${t.units.map((u) => `<span class="think-tag">${u}</span>`).join('')}</div>
+        <h1 style="margin:0;font-size:1.35rem;">${t.title}</h1>
+        <p style="margin:0;font-size:1.02rem;">${t.introHtml}</p>
+        <div class="think-actions">
+          <button type="button" class="think-btn think-btn-primary" id="btn-start-step1">ステップ1をはじめる</button>
+          <button type="button" class="think-tts-btn" data-tts-control="1" data-tts-text="${htmlToTtsText(t.introHtml).replace(/"/g, '&quot;')}">🔊 よむ</button>
+        </div>
+      </div>
+      ${renderDocPane(t)}
+    `;
+  }
+
+  function renderStep(t) {
+    const step = t.steps[state.stepIdx];
+    const rec = ensureThemeRecord(memoryData, t.id);
+
+    let qContent = '';
+    if (step.type === 'choice') {
+      qContent = `
+        <div class="think-choices">
+          ${step.options.map((o) => {
+            const sel = state.selectedChoice === o.id ? 'selected' : '';
+            return `
+              <button type="button" class="think-choice ${sel}" data-choice-id="${o.id}">
+                <span class="think-choice-mark">${sel ? '〇' : ''}</span>
+                <span>${o.labelHtml}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+    } else if (step.type === 'number') {
+      qContent = `
+        <div class="think-num-row">
+          <input type="text" inputmode="numeric" class="think-num-input" id="think-num-field" value="${state.numberInput}" placeholder="例：20000" aria-label="答えの数値">
+          <span class="think-unit">${step.unit}</span>
+        </div>
+      `;
+    } else if (step.type === 'explain') {
+      const mode = rec.explainMode || 'hybrid';
+      const draftNow = currentDraftText(t);
+      const usedDocs = step.detectUsedDocs(state.selectedBlockIds, draftNow, mode, step.blocks);
+      const liveRubric = step.evaluateExplain(state.stanceId, draftNow, state.selectedBlockIds, mode, step.blocks);
+
+      const lampsHtml = `
+        <div class="think-source-lamps">
+          <strong style="margin-right:4px;">使った資料チェック：</strong>
+          <span class="think-lamp ${usedDocs.includes('d1') ? 'on' : ''}">${usedDocs.includes('d1') ? '✓' : '・'} ①予算</span>
+          <span class="think-lamp ${usedDocs.includes('d2') ? 'on' : ''}">${usedDocs.includes('d2') ? '✓' : '・'} ②グラフ</span>
+          <span class="think-lamp ${usedDocs.includes('d3') ? 'on' : ''}">${usedDocs.includes('d3') ? '✓' : '・'} ③会場</span>
+          <span class="think-lamp ${usedDocs.includes('d4') ? 'on' : ''}">${usedDocs.includes('d4') ? '✓' : '・'} ④アンケート</span>
+          <span style="margin-left:auto;font-weight:800;color:${usedDocs.length >= 2 ? 'var(--think-ok)' : 'var(--think-muted)'};">${usedDocs.length >= 2 ? '✓ 2種類以上OK' : `あと${2 - usedDocs.length}種類`}</span>
+        </div>
+      `;
+
+      const selectedListHtml = state.selectedBlockIds.length ? `
+        <div class="think-selected-cards">
+          <div style="font-size:0.8rem;font-weight:800;color:var(--think-accent-dark);">ならべたカード（↑ ↓ で並べかえ、× でとりけし）</div>
+          ${state.selectedBlockIds.map((bid, i) => {
+            const b = step.blocks.find((x) => x.id === bid);
+            if (!b) return '';
+            return `
+              <div class="think-selected-item">
+                <div class="think-selected-item-text"><span class="think-doc-tag ${b.doc}">${b.tag}</span>${b.text}</div>
+                <button type="button" class="think-mini-btn" data-move-up="${i}" aria-label="上へ" ${i === 0 ? 'disabled' : ''}>↑</button>
+                <button type="button" class="think-mini-btn" data-move-down="${i}" aria-label="下へ" ${i === state.selectedBlockIds.length - 1 ? 'disabled' : ''}>↓</button>
+                <button type="button" class="think-mini-btn" data-remove-block="${bid}" aria-label="削除">×</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : '';
+
+      const hybridUi = mode === 'hybrid' ? `
+        <div>
+          <div style="font-size:0.84rem;font-weight:800;color:var(--think-muted);margin-bottom:6px;">① 立場をえらぼう</div>
+          <div class="think-stance-grid">
+            ${step.stances.map((st) => `
+              <button type="button" class="think-stance-btn ${state.stanceId === st.id ? 'selected' : ''}" data-stance-id="${st.id}">${state.stanceId === st.id ? '〇 ' : ''}${st.label}</button>
+            `).join('')}
+          </div>
+        </div>
+        <div class="think-block-groups">
+          <div style="font-size:0.82rem;font-weight:800;color:var(--think-muted);">② 根拠カードをタップして追加・解除しよう</div>
+          <div class="think-block-list">
+            ${step.blocks.map((b) => {
+              const used = state.selectedBlockIds.includes(b.id) ? 'used' : '';
+              return `<button type="button" class="think-block-chip ${used}" data-toggle-block="${b.id}"><span class="think-doc-tag ${b.doc}">${b.tag}</span>${used ? '〇 ' : '+ '}${b.text}</button>`;
+            }).join('')}
+          </div>
+        </div>
+        ${selectedListHtml}
+        <div>
+          <label for="think-extra-area" style="display:block;font-size:0.82rem;font-weight:800;color:var(--think-muted);margin-bottom:4px;">④ じぶんの言葉をつけ足す（任意）</label>
+          <textarea id="think-extra-area" class="think-textarea" style="min-height:76px;" placeholder="自分のことばで補足があれば書こう">${state.extraText}</textarea>
+        </div>
+        <div>
+          <div style="font-size:0.82rem;font-weight:800;color:var(--think-muted);margin-bottom:4px;">いまできているせつめい文（プレビュー）</div>
+          <div class="think-preview-box">${(draftNow || '（まだ立場やカードがえらばれていません）').replace(/</g, '&lt;')}</div>
+        </div>
+      ` : `
+        <div>
+          <label for="think-free-area" style="display:block;font-size:0.84rem;font-weight:800;color:var(--think-muted);margin-bottom:4px;">最初から自分で書く</label>
+          <textarea id="think-free-area" class="think-textarea" style="min-height:176px;" placeholder="立場（プランB）・2種類以上の資料の数値・理由を入れて説明しよう">${state.freeText}</textarea>
+        </div>
+      `;
+
+      const rubricItems = state.feedback && state.feedback.rubricResults ? state.feedback.rubricResults : liveRubric;
+
+      qContent = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span style="font-size:0.86rem;font-weight:800;color:var(--think-muted);">説明のしかた</span>
+          <div class="think-mode-switch" role="group" aria-label="説明モード切替">
+            <button type="button" class="${mode === 'hybrid' ? 'active' : ''}" data-explain-mode="hybrid">カードで組む</button>
+            <button type="button" class="${mode === 'free' ? 'active' : ''}" data-explain-mode="free">最初から自分で書く</button>
+          </div>
+        </div>
+        ${lampsHtml}
+        ${hybridUi}
+        <div class="think-rubric-list">
+          ${rubricItems.map((r) => {
+            const cls = r.ok ? 'ok' : (state.feedback ? (r.required ? 'ng' : 'warn') : 'pending');
+            const mk = r.ok ? '〇' : (state.feedback ? (r.required ? '×' : '△') : '・');
+            return `
+              <div class="think-rubric-item">
+                <span class="think-rubric-mark ${cls}">${mk}</span>
+                <div><strong>${r.label}</strong>${!r.ok && state.feedback && r.guide ? `<div style="font-size:0.82rem;color:var(--think-warn);">${r.guide}</div>` : ''}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    let hintHtml = '';
+    if (step.hints && state.hintLevel > 0) {
+      for (let i = 0; i < Math.min(state.hintLevel, step.hints.length); i++) {
+        hintHtml += `<div class="think-hint-box"><strong>ヒント${i + 1}</strong>${step.hints[i].text}</div>`;
+      }
+    }
+
+    let fbHtml = '';
+    if (state.feedback) {
+      const fb = state.feedback;
+      let nextBtns = '';
+      if (step.type !== 'explain') {
+        nextBtns = fb.kind === 'ok'
+          ? `<button type="button" class="think-btn think-btn-primary think-btn-sm" id="btn-next-step">次のステップへ →</button>`
+          : `<button type="button" class="think-btn think-btn-secondary think-btn-sm" id="btn-retry-focus">なおして再チェック</button>`;
+      } else {
+        nextBtns = fb.allRequiredOk
+          ? `<button type="button" class="think-btn think-btn-primary think-btn-sm" id="btn-go-result">結果を見る →</button>`
+          : `<button type="button" class="think-btn think-btn-secondary think-btn-sm" id="btn-retry-focus">なおしてよくする</button>
+             <button type="button" class="think-btn think-btn-primary think-btn-sm" id="btn-go-result">結果を見る</button>`;
+      }
+      const modelToggle = step.type === 'explain' ? `
+        <div style="margin-top:10px;">
+          <button type="button" class="think-btn-ghost" id="btn-toggle-model">${state.showModelAnswer ? '模範解答例をとじる' : '模範解答例を見る'}</button>
+          ${state.showModelAnswer ? `<div style="margin-top:8px;padding:12px;border-radius:8px;background:#fff;border:1px solid var(--think-border);font-size:0.9rem;line-height:1.7;">${step.modelAnswerHtml}</div>` : ''}
+        </div>
+      ` : '';
+      fbHtml = `
+        <div class="think-fb ${fb.kind}">
+          <div class="think-fb-head">${fb.head}</div>
+          <div>${fb.bodyHtml}</div>
+          ${modelToggle}
+          <div class="think-actions" style="margin-top:12px;">${nextBtns}</div>
+        </div>
+      `;
+    }
+
+    const checkBtnLabel = step.type === 'explain' ? 'せつめいをチェックする' : 'こたえをたしかめる';
+    const showHintBtn = step.hints && state.hintLevel < step.hints.length;
+
+    return `
+      ${renderSubbar(t, state.stepIdx + 1)}
+      <div class="think-mobile-tabs" role="tablist">
+        <button type="button" class="think-mobile-tab ${state.mobileTab === 'doc' ? 'active' : ''}" data-mobile-tab="doc">資料</button>
+        <button type="button" class="think-mobile-tab ${state.mobileTab === 'q' ? 'active' : ''}" data-mobile-tab="q">もんだい</button>
+      </div>
+      <div class="think-workspace" data-mobile-tab="${state.mobileTab}">
+        ${renderDocPane(t)}
+        <section class="think-pane think-q-pane" aria-label="もんだいペイン">
+          <div class="think-pane-scroll">
+            <div class="think-q-body">
+              <div class="think-q-top">
+                <span class="think-q-badge">ステップ${state.stepIdx + 1} ／ 3</span>
+                <button type="button" class="think-tts-btn" data-tts-control="1" data-tts-text="${htmlToTtsText(step.promptHtml).replace(/"/g, '&quot;')}">🔊 よむ</button>
+              </div>
+              <p class="think-prompt">${step.promptHtml}</p>
+              ${qContent}
+              <div class="think-actions">
+                <button type="button" class="think-btn think-btn-primary" id="btn-check-answer">${checkBtnLabel}</button>
+                ${showHintBtn ? `<button type="button" class="think-btn think-btn-secondary" id="btn-show-hint">ヒントを見る（${state.hintLevel + 1}/${step.hints.length}）</button>` : ''}
+              </div>
+              ${hintHtml}
+              ${fbHtml}
+            </div>
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  function renderResult(t) {
+    const rec = ensureThemeRecord(memoryData, t.id);
+    const step = t.steps[2];
+    const usedDocs = step.detectUsedDocs(state.selectedBlockIds, rec.lastDraft || '', rec.explainMode || 'hybrid', step.blocks);
+    const docNames = { d1: '①予算と条件メモ', d2: '②費用グラフ（比例）', d3: '③会場見取り図', d4: '④アンケート' };
+    const draftSafe = (rec.lastDraft || '（説明文がまだ入力されていません）').replace(/</g, '&lt;');
+
+    return `
+      ${renderSubbar(t, 4)}
+      <section class="think-result-card">
+        <div class="think-badge-banner">
+          <span style="font-size:2.1rem;" aria-hidden="true">◎</span>
+          <div>
+            <div style="font-size:1.28rem;font-weight:800;">総合ミッション達成おめでとう！</div>
+            <div style="font-size:0.92rem;">4つの資料を読みくらべて、自分の言葉で企画を説明できたよ！</div>
+          </div>
+        </div>
+        <div>
+          <div style="font-size:0.86rem;font-weight:800;color:var(--think-muted);margin-bottom:6px;">獲得したバッジ</div>
+          <div class="think-tags">${(rec.earnedBadges || []).map((b) => `<span class="think-badge-chip">〇 ${b}</span>`).join('')}</div>
+        </div>
+        <div>
+          <div style="font-size:0.86rem;font-weight:800;color:var(--think-muted);margin-bottom:6px;">使った資料</div>
+          <div class="think-tags">${usedDocs.map((id) => `<span class="think-tag think-tag-accent">${docNames[id] || id}</span>`).join('') || '<span class="think-tag">ー</span>'}</div>
+        </div>
+        <div>
+          <div style="font-size:0.86rem;font-weight:800;color:var(--think-muted);margin-bottom:6px;">完成したあなたのせつめい文</div>
+          <div class="think-draft-box">${draftSafe}</div>
+        </div>
+        <!-- INTEGRATION_HOOK_RESULT_NAV: 統合時はここで「次のテーマへ／まとめへ」と接続 -->
+        <div class="think-actions">
+          <button type="button" class="think-btn think-btn-primary" id="btn-copy-draft">せつめい文をコピー</button>
+          <button type="button" class="think-tts-btn" data-tts-control="1" data-tts-text="${htmlToTtsText(rec.lastDraft || '').replace(/"/g, '&quot;')}">🔊 よむ</button>
+          <button type="button" class="think-btn think-btn-secondary" data-start-theme="${t.id}">もういちど</button>
+          <button type="button" class="think-btn think-btn-secondary" id="btn-go-home">ホームへ</button>
+        </div>
+      </section>
+    `;
+  }
+
+  function render() {
+    applySettingsToDom();
+    const main = document.getElementById('think-main');
+    const t = getTheme();
+    if (!t) return;
+    if (state.view === 'S0_HOME') main.innerHTML = renderHome(t);
+    else if (state.view === 'S1_INTRO') main.innerHTML = renderIntro(t);
+    else if (state.view === 'S2_STEP') main.innerHTML = renderStep(t);
+    else if (state.view === 'S7_RESULT') main.innerHTML = renderResult(t);
+    bindEvents();
+  }
+
+  function checkCurrentStep() {
+    const t = getTheme();
+    if (!t) return;
+    const step = t.steps[state.stepIdx];
+
+    if (step.type === 'number') {
+      const normalized = (state.numberInput || '')
+        .replace(/[０-９]/g, (s) => String.fromCharCode(s.charCodeAt(0) - 0xFEE0))
+        .replace(/[,，円\s]/g, '')
+        .trim();
+      const val = Number(normalized);
+      if (!normalized || Number.isNaN(val)) {
+        sfx.warn();
+        state.feedback = { kind: 'warn', head: '△ 数字を入力してね', bodyHtml: '半角または全角の数字を入れてから確認しよう。' };
+        render();
+        return;
+      }
+      const ok = Math.abs(val - step.answer) < 0.0001;
+      state.hlDocId = step.explainDocId;
+      state.hlTarget = step.explainHl;
+      if (state.docViewMode === 'single') state.activeDocId = step.explainDocId;
+      if (ok) {
+        sfx.ok();
+        saveDataMutate((d) => {
+          const r = ensureThemeRecord(d, t.id);
+          r.bestStep = Math.max(r.bestStep, 1);
+        });
+        state.feedback = { kind: 'ok', head: '〇 せいかい！', bodyHtml: step.explainHtml };
+      } else {
+        sfx.ng();
+        const trapMsg = step.trapMessages && step.trapMessages[val];
+        state.feedback = {
+          kind: 'ng',
+          head: '× おしい！計算を見直してみよう',
+          bodyHtml: trapMsg || 'まず1つ分（30,000 ÷ 3）を求めてから、2倍してみよう。'
+        };
+      }
+      render();
+    } else if (step.type === 'choice') {
+      if (!state.selectedChoice) {
+        sfx.warn();
+        state.feedback = { kind: 'warn', head: '△ せんたくしをえらんでね', bodyHtml: 'ア・イ・ウ・エのどれか1つをタップしてから確認しよう。' };
+        render();
+        return;
+      }
+      const ok = state.selectedChoice === step.answerId;
+      state.hlDocId = step.explainDocId;
+      state.hlTarget = step.explainHl;
+      if (state.docViewMode === 'single') state.activeDocId = step.explainDocId;
+      if (ok) {
+        sfx.ok();
+        saveDataMutate((d) => {
+          const r = ensureThemeRecord(d, t.id);
+          r.bestStep = Math.max(r.bestStep, 2);
+        });
+        state.feedback = { kind: 'ok', head: '〇 せいかい！', bodyHtml: step.explainHtml };
+      } else {
+        sfx.ng();
+        const trapMsg = step.trapMessages && step.trapMessages[state.selectedChoice];
+        state.feedback = {
+          kind: 'ng',
+          head: '× おしい！資料を見直してみよう',
+          bodyHtml: trapMsg || '資料3の広さと資料4のアンケートをもういちど確認しよう。'
+        };
+      }
+      render();
+    } else if (step.type === 'explain') {
+      const rec = ensureThemeRecord(memoryData, t.id);
+      const mode = rec.explainMode || 'hybrid';
+      const draft = currentDraftText(t);
+      const results = step.evaluateExplain(state.stanceId, draft, state.selectedBlockIds, mode, step.blocks);
+      const allRequiredOk = results.filter((r) => r.required).every((r) => r.ok === true);
+      const hasAdv = results.filter((r) => !r.required).every((r) => r.ok === true);
+
+      saveDataMutate((d) => {
+        const r = ensureThemeRecord(d, t.id);
+        r.lastDraft = draft;
+        r.attempts += 1;
+        if (allRequiredOk) {
+          r.bestStep = 3;
+          r.completed = true;
+          if (!r.earnedBadges.includes('総合企画マスター')) r.earnedBadges.push('総合企画マスター');
+          if (hasAdv && !r.earnedBadges.includes('説得マスター')) r.earnedBadges.push('説得マスター');
+        }
+      });
+
+      state.hlDocId = step.explainDocId;
+      state.hlTarget = step.explainHl;
+      if (state.docViewMode === 'single') state.activeDocId = step.explainDocId;
+      if (allRequiredOk) {
+        sfx.ok();
+        state.feedback = {
+          kind: 'ok',
+          allRequiredOk: true,
+          head: hasAdv ? '◎ すばらしい！「説得マスター」レベルだよ！' : '〇 クリア！必須の観点がすべてそろっているよ',
+          bodyHtml: hasAdv
+            ? '複数の資料の数値と、選ばない案の理由までしっかり書けているね！'
+            : '必要な根拠がしっかり入っているよ。さらに「選ばない案の理由」も入れると発展バッジがとれるよ！',
+          rubricResults: results
+        };
+      } else {
+        sfx.warn();
+        state.feedback = {
+          kind: 'warn',
+          allRequiredOk: false,
+          head: '△ あと少し！下のチェックで「×」のところを見直そう',
+          bodyHtml: 'まえの入力はそのまま残してあるよ。不足している資料や数値をたしてみよう。',
+          rubricResults: results
+        };
+      }
+      render();
+    }
+  }
+
+  function copyDraft() {
+    const t = getTheme();
+    const txt = (t ? ensureThemeRecord(memoryData, t.id).lastDraft : '') || '';
+    const done = () => { sfx.copy(); showToast('せつめい文をコピーしたよ！'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done).catch(() => fallbackCopy(txt, done));
+    } else {
+      fallbackCopy(txt, done);
+    }
+  }
+  function fallbackCopy(txt, done) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      done();
+    } catch (e) {
+      showToast('コピーできませんでした');
+    }
+  }
+
+  function bindEvents() {
+    const main = document.getElementById('think-main');
+
+    main.querySelectorAll('[data-start-theme]').forEach((btn) => {
+      btn.addEventListener('click', () => { sfx.select(); startTheme(btn.getAttribute('data-start-theme')); });
+    });
+
+    const btnHome = document.getElementById('btn-go-home');
+    if (btnHome) btnHome.addEventListener('click', () => { stopTts(); state.view = 'S0_HOME'; render(); });
+
+    const btnStartStep1 = document.getElementById('btn-start-step1');
+    if (btnStartStep1) btnStartStep1.addEventListener('click', () => { sfx.select(); openStep(0); });
+
+    main.querySelectorAll('[data-doc-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => { sfx.select(); state.activeDocId = btn.getAttribute('data-doc-tab'); render(); });
+    });
+
+    main.querySelectorAll('[data-doc-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => { sfx.select(); state.docViewMode = btn.getAttribute('data-doc-mode'); render(); });
+    });
+
+    main.querySelectorAll('[data-compare-layout]').forEach((btn) => {
+      btn.addEventListener('click', () => { sfx.select(); state.compareLayout = btn.getAttribute('data-compare-layout'); render(); });
+    });
+
+    main.querySelectorAll('[data-compare-slot]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        if (sel.getAttribute('data-compare-slot') === 'left') state.compareLeftId = sel.value;
+        else state.compareRightId = sel.value;
+        render();
+      });
+    });
+
+    main.querySelectorAll('[data-mobile-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => { state.mobileTab = btn.getAttribute('data-mobile-tab'); render(); });
+    });
+
+    main.querySelectorAll('[data-t7-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sfx.select();
+        const k = btn.getAttribute('data-t7-toggle');
+        state.localUi[k] = !state.localUi[k];
+        render();
+      });
+    });
+
+    main.querySelectorAll('[data-choice-id]').forEach((btn) => {
+      btn.addEventListener('click', () => { sfx.select(); state.selectedChoice = btn.getAttribute('data-choice-id'); render(); });
+    });
+
+    const numField = document.getElementById('think-num-field');
+    if (numField) {
+      numField.addEventListener('input', () => { state.numberInput = numField.value; });
+      numField.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); checkCurrentStep(); }
+      });
+    }
+
+    main.querySelectorAll('[data-explain-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextMode = btn.getAttribute('data-explain-mode');
+        const t = getTheme();
+        const rec = ensureThemeRecord(memoryData, t.id);
+        const curMode = rec.explainMode || 'hybrid';
+        if (curMode === nextMode) return;
+        sfx.select();
+        const curText = currentDraftText(t);
+        if (nextMode === 'free') state.freeText = curText;
+        else state.extraText = curText;
+        saveDataMutate((d) => {
+          const r = ensureThemeRecord(d, t.id);
+          r.explainMode = nextMode;
+          r.lastDraft = curText;
+        });
+        render();
+      });
+    });
+
+    main.querySelectorAll('[data-stance-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sfx.select();
+        state.stanceId = btn.getAttribute('data-stance-id');
+        const t = getTheme();
+        if (t) saveDraftDebounced(t.id, currentDraftText(t));
+        render();
+      });
+    });
+
+    main.querySelectorAll('[data-toggle-block]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const bid = btn.getAttribute('data-toggle-block');
+        sfx.select();
+        const i = state.selectedBlockIds.indexOf(bid);
+        if (i >= 0) state.selectedBlockIds.splice(i, 1);
+        else state.selectedBlockIds.push(bid);
+        const t = getTheme();
+        if (t) saveDraftDebounced(t.id, currentDraftText(t));
+        render();
+      });
+    });
+
+    main.querySelectorAll('[data-move-up]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.getAttribute('data-move-up'));
+        if (i > 0) {
+          sfx.select();
+          const tmp = state.selectedBlockIds[i - 1];
+          state.selectedBlockIds[i - 1] = state.selectedBlockIds[i];
+          state.selectedBlockIds[i] = tmp;
+          render();
+        }
+      });
+    });
+
+    main.querySelectorAll('[data-move-down]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.getAttribute('data-move-down'));
+        if (i < state.selectedBlockIds.length - 1) {
+          sfx.select();
+          const tmp = state.selectedBlockIds[i + 1];
+          state.selectedBlockIds[i + 1] = state.selectedBlockIds[i];
+          state.selectedBlockIds[i] = tmp;
+          render();
+        }
+      });
+    });
+
+    main.querySelectorAll('[data-remove-block]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const bid = btn.getAttribute('data-remove-block');
+        sfx.select();
+        state.selectedBlockIds = state.selectedBlockIds.filter((x) => x !== bid);
+        render();
+      });
+    });
+
+    const extraArea = document.getElementById('think-extra-area');
+    if (extraArea) {
+      extraArea.addEventListener('input', () => {
+        state.extraText = extraArea.value;
+        const t = getTheme();
+        if (t) saveDraftDebounced(t.id, currentDraftText(t));
+      });
+    }
+
+    const freeArea = document.getElementById('think-free-area');
+    if (freeArea) {
+      freeArea.addEventListener('input', () => {
+        state.freeText = freeArea.value;
+        const t = getTheme();
+        if (t) saveDraftDebounced(t.id, state.freeText);
+      });
+    }
+
+    const btnCheck = document.getElementById('btn-check-answer');
+    if (btnCheck) btnCheck.addEventListener('click', checkCurrentStep);
+
+    const btnHint = document.getElementById('btn-show-hint');
+    if (btnHint) {
+      btnHint.addEventListener('click', () => {
+        const t = getTheme();
+        const step = t.steps[state.stepIdx];
+        if (!step.hints) return;
+        sfx.hint();
+        const h = step.hints[state.hintLevel];
+        state.hintLevel += 1;
+        if (h) {
+          state.hlDocId = h.docId;
+          state.hlTarget = h.hl;
+          if (state.docViewMode === 'single') state.activeDocId = h.docId;
+        }
+        render();
+      });
+    }
+
+    const btnNext = document.getElementById('btn-next-step');
+    if (btnNext) btnNext.addEventListener('click', () => openStep(state.stepIdx + 1));
+
+    const btnRetry = document.getElementById('btn-retry-focus');
+    if (btnRetry) btnRetry.addEventListener('click', () => { state.feedback = null; render(); });
+
+    const btnToggleModel = document.getElementById('btn-toggle-model');
+    if (btnToggleModel) {
+      btnToggleModel.addEventListener('click', () => { state.showModelAnswer = !state.showModelAnswer; render(); });
+    }
+
+    const btnResult = document.getElementById('btn-go-result');
+    if (btnResult) {
+      btnResult.addEventListener('click', () => {
+        const t = getTheme();
+        const draft = currentDraftText(t);
+        sfx.fanfare();
+        saveDataMutate((d) => {
+          const r = ensureThemeRecord(d, t.id);
+          r.lastDraft = draft;
+          r.bestStep = Math.max(r.bestStep, 3);
+        });
+        state.view = 'S7_RESULT';
+        render();
+      });
+    }
+
+    const btnCopy = document.getElementById('btn-copy-draft');
+    if (btnCopy) btnCopy.addEventListener('click', copyDraft);
+
+    const btnOpenReset = document.getElementById('btn-open-reset');
+    if (btnOpenReset) {
+      btnOpenReset.addEventListener('click', () => {
+        document.getElementById('think-modal-reset').classList.add('open');
+      });
+    }
+
+    main.querySelectorAll('.think-tts-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        speakText(btn.getAttribute('data-tts-text'), btn);
+      });
+    });
+  }
+
+  function openTeacherModal() {
+    const t = getTheme();
+    const body = document.getElementById('teacher-modal-body');
+    if (t && t.teacherNote) {
+      body.innerHTML = `
+        <p style="margin-top:0;"><strong>対応単元：</strong>${t.teacherNote.units}</p>
+        <p><strong>評価観点：</strong></p>
+        <ul>${t.teacherNote.rubric.map((x) => `<li>${x}</li>`).join('')}</ul>
+        <p><strong>よくあるつまずき：</strong></p>
+        <ul>${t.teacherNote.traps.map((x) => `<li>${x}</li>`).join('')}</ul>
+        <div class="think-note-box"><strong>模範解答例：</strong><br>${t.teacherNote.modelAnswer}</div>
+      `;
+    }
+    document.getElementById('think-modal-teacher').classList.add('open');
+  }
+
+  function closeModals() {
+    document.getElementById('think-modal-teacher').classList.remove('open');
+    document.getElementById('think-modal-reset').classList.remove('open');
+  }
+
+  document.getElementById('btn-brand-home').addEventListener('click', () => {
+    stopTts();
+    state.view = 'S0_HOME';
+    render();
+  });
+  document.getElementById('btn-toggle-ruby').addEventListener('click', () => {
+    saveDataMutate((d) => { d.settings.ruby = !d.settings.ruby; });
+    applySettingsToDom();
+  });
+  document.getElementById('btn-toggle-sfx').addEventListener('click', () => {
+    saveDataMutate((d) => { d.settings.sfx = !d.settings.sfx; });
+    applySettingsToDom();
+    if (memoryData.settings.sfx) sfx.select();
+  });
+  document.getElementById('btn-toggle-tts').addEventListener('click', () => {
+    saveDataMutate((d) => { d.settings.tts = !d.settings.tts; });
+    if (!memoryData.settings.tts) stopTts();
+    applySettingsToDom();
+  });
+  document.getElementById('btn-open-teacher').addEventListener('click', openTeacherModal);
+  document.getElementById('btn-close-teacher').addEventListener('click', closeModals);
+  document.getElementById('btn-cancel-reset').addEventListener('click', closeModals);
+  document.getElementById('btn-cancel-reset-2').addEventListener('click', closeModals);
+  document.getElementById('btn-confirm-reset').addEventListener('click', () => {
+    saveDataMutate((d) => {
+      if (!d.themes) d.themes = {};
+      d.themes.T7 = { bestStep: 0, completed: false, attempts: 0, explainMode: 'hybrid', lastDraft: '', earnedBadges: [] };
+    });
+    closeModals();
+    showToast('T7の記録をリセットしました');
+    state.view = 'S0_HOME';
+    render();
+  });
+
+  ['think-modal-teacher', 'think-modal-reset'].forEach((id) => {
+    document.getElementById(id).addEventListener('click', (e) => {
+      if (e.target.id === id) closeModals();
+    });
+  });
+
+  window.addEventListener('keydown', (e) => {
+    const tag = (document.activeElement && document.activeElement.tagName) || '';
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
+    if (e.key === 'Escape') closeModals();
+  });
+
+  window.THINK_ENGINE = {
+    startTheme,
+    goHome() { stopTts(); state.view = 'S0_HOME'; render(); },
+    refresh() { loadData(); render(); },
+    svgUid
+  };
+
+  loadData();
+  render();
+})();
+</script>
+<a href="index.html" aria-label="目次へもどる" style="position:fixed;left:10px;bottom:10px;z-index:9999;background:#0f766e;color:#fff;text-decoration:none;font:700 14px/1 sans-serif;padding:10px 14px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.25)">← 目次</a>
+</body>
+</html>

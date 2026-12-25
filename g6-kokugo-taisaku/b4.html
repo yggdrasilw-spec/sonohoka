@@ -1,0 +1,2741 @@
+<!DOCTYPE html>
+<!--
+=============================================================================
+推奨ファイル名 : b4.html
+担当機能       : 小6国語 層B「レポート下書き×参考資料」（全2セット）
+再現する出題構造:
+  複数資料（棒グラフ・アンケート・引用/聞き取りメモ）とレポート下書きを読み比べ、
+  (1) 資料照合による誤りの修正（すり替え誤答つき4択）
+  (2) 引用・出典・推敲ルールの判別（4択）
+  (3) 資料の事実と手だてを組み合わせた結び記述（空欄記述＋2要素自動チェック＋模範解答＋自己採点）
+  ※完全オリジナル教材・架空データ。特定の調査問題・過去問の本文・語句は含みません。
+
+共通CSS変数（層A a.html / b1.html と統一）:
+  --bg, --surface, --surface-soft, --primary(#1b5e73), --primary-hover(#144859),
+  --primary-soft(#dcecf0), --accent(#c96f00), --accent-soft(#fff4e0), --ok(#157347),
+  --ok-soft(#e6f4ec), --ng(#b42318), --ng-soft(#fdecec), --warn(#8a5a00), --warn-soft(#fff7e2),
+  --text(#1f2933), --muted(#52606d), --border(#cbd5db), --radius(14px),
+  --shadow(0 3px 10px rgba(27,94,115,0.08)), --hl-bg(#fff2a8), --hl-border(#d98200), --header-h(58px)
+
+主要ID / クラス名:
+  ヘッダー   : #btnHomeBrand, #btnHomeNav, #btnRubyToggle, #btnSfxToggle, #btnTeacherMemo
+  画面       : #viewSelect, #viewWork, #viewResult
+  2ペイン    : .workspace-grid, .pane-left, .pane-right, .mobile-pane-tabs, #mTabLeft, #mTabRight
+  資料切替   : #sourceTabs, #btnPlayToggle, #btnPlayStop, #ttsRateGroup, #ttsStatusText
+  資料カード : #cardDraft, #cardSource1, #cardSource2, #cardSource3, #memoFreeInput
+  設問       : #qStepTabs, #quizCard, #quizBody, #btnHint, #btnSubmit, #btnNextQ, #hintContainer, #feedbackContainer
+  モーダル   : #teacherModal
+
+localStorage キーとスキーマ:
+  キー     : kokugo6_mock_b04_v1
+  スキーマ : {
+    version: 1,
+    sets: {
+      b04_s1: { memoFree: '', bestScore: null, attempts: 0, lastResult: null },
+      b04_s2: { memoFree: '', bestScore: null, attempts: 0, lastResult: null }
+    },
+    prefs: { ruby: true, sfx: true, rate: 0.95 }
+  }
+
+INTEGRATION_MOCK_HOOKS:
+  - onNavigateHome()
+  - recordIntegratedScore(setId, resultObj)
+  - onGoNextMock()
+  - TTSManager
+  - SfxManager
+=============================================================================
+-->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>小6国語 レポート下書き×参考資料</title>
+  <style>
+    /* =====================================================================
+       1. 共通CSS変数（層A a.html / mock_b01 と統一）
+       ===================================================================== */
+    :root {
+      --bg: #f5f7f6;
+      --surface: #ffffff;
+      --surface-soft: #eef4f5;
+      --primary: #1b5e73;
+      --primary-hover: #144859;
+      --primary-soft: #dcecf0;
+      --accent: #c96f00;
+      --accent-soft: #fff4e0;
+      --ok: #157347;
+      --ok-soft: #e6f4ec;
+      --ng: #b42318;
+      --ng-soft: #fdecec;
+      --warn: #8a5a00;
+      --warn-soft: #fff7e2;
+      --text: #1f2933;
+      --muted: #52606d;
+      --border: #cbd5db;
+      --radius: 14px;
+      --shadow: 0 3px 10px rgba(27, 94, 115, 0.08);
+      --hl-bg: #fff2a8;
+      --hl-border: #d98200;
+      --header-h: 58px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "BIZ UDPGothic", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+      font-size: 16px;
+      line-height: 1.72;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    button, input, textarea, select {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    ruby { ruby-align: center; }
+    rt {
+      font-size: 0.56em;
+      color: #3f5563;
+      font-weight: 500;
+      line-height: 1.1;
+    }
+    body.hide-ruby rt { display: none; }
+
+    .hidden { display: none !important; }
+
+    /* =====================================================================
+       2. 共通ヘッダー
+       ===================================================================== */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      min-height: var(--header-h);
+      background: var(--primary);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 16px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+      flex-wrap: wrap;
+    }
+
+    .brand-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: transparent;
+      border: none;
+      color: #fff;
+      font-weight: 700;
+      font-size: 1.02rem;
+      padding: 6px 8px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .brand-btn:hover { background: rgba(255, 255, 255, 0.14); }
+    .brand-badge {
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .hdr-btn {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #fff;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      min-height: 36px;
+      transition: background 0.15s ease;
+      white-space: nowrap;
+    }
+    .hdr-btn:hover { background: rgba(255, 255, 255, 0.24); }
+    .hdr-btn.is-off { background: rgba(0, 0, 0, 0.22); opacity: 0.84; }
+    .hdr-btn.accent-outline {
+      background: rgba(255, 244, 224, 0.18);
+      border-color: rgba(255, 244, 224, 0.55);
+    }
+
+    /* =====================================================================
+       3. メイン・ボタン・トースト
+       ===================================================================== */
+    .app-main {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 8px 18px;
+      border-radius: 10px;
+      border: 1.5px solid transparent;
+      font-weight: 700;
+      font-size: 0.94rem;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-accent:hover:not(:disabled) { background: #a85c00; }
+    .btn-soft {
+      background: var(--surface);
+      color: var(--primary);
+      border-color: var(--border);
+    }
+    .btn-soft:hover:not(:disabled) {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+    }
+    .btn-ok { background: var(--ok); color: #fff; }
+    .btn-ok:hover:not(:disabled) { background: #115c39; }
+    .btn-warn {
+      background: var(--accent-soft);
+      color: var(--warn);
+      border-color: #e6b86a;
+    }
+    .btn-warn:hover:not(:disabled) { background: #ffe8c2; }
+    .btn-ng {
+      background: var(--ng-soft);
+      color: var(--ng);
+      border-color: #e6a4a0;
+    }
+    .btn-ng:hover:not(:disabled) { background: #fad7d5; }
+    .btn-sm {
+      min-height: 36px;
+      padding: 5px 12px;
+      font-size: 0.84rem;
+      border-radius: 8px;
+    }
+
+    .toast-msg {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #1f2933;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 300;
+      max-width: 92vw;
+      text-align: center;
+    }
+    .toast-msg.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* =====================================================================
+       4. VIEW 1: #viewSelect
+       ===================================================================== */
+    .hero-banner {
+      background: linear-gradient(135deg, #1b5e73 0%, #2a788e 100%);
+      color: #fff;
+      border-radius: var(--radius);
+      padding: 26px 28px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+    .hero-banner h1 {
+      margin: 0 0 8px 0;
+      font-size: clamp(1.3rem, 2.5vw, 1.72rem);
+      line-height: 1.35;
+    }
+    .hero-banner p {
+      margin: 0 0 16px 0;
+      font-size: 0.96rem;
+      opacity: 0.95;
+    }
+    .hero-points {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    .hero-points li {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .set-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+    .set-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .set-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .set-num-badge {
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 700;
+      font-size: 0.82rem;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+    .set-status-badge {
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--muted);
+    }
+    .set-status-badge.done {
+      background: var(--ok-soft);
+      color: var(--ok);
+    }
+    .set-card h2 {
+      margin: 2px 0 0 0;
+      font-size: 1.18rem;
+      color: var(--primary);
+      line-height: 1.4;
+    }
+    .set-meta { margin: 0; font-size: 0.86rem; color: var(--muted); }
+    .set-goal {
+      background: var(--surface-soft);
+      border-left: 4px solid var(--primary);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.88rem;
+      margin: 4px 0;
+    }
+    .set-card-actions {
+      margin-top: auto;
+      padding-top: 8px;
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .mock-banner {
+      background: var(--surface-soft);
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-size: 0.83rem;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    /* =====================================================================
+       5. VIEW 2: #viewWork（2ペイン構成）
+       ===================================================================== */
+    .work-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .work-title-group h2 {
+      margin: 0;
+      font-size: 1.15rem;
+      color: var(--primary);
+      line-height: 1.35;
+    }
+    .work-title-group p {
+      margin: 2px 0 0 0;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .mobile-pane-tabs {
+      display: none;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .mobile-tab-btn {
+      min-height: 44px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      cursor: pointer;
+    }
+    .mobile-tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: 54% 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    .pane-left, .pane-right {
+      max-height: calc(100vh - 138px);
+      overflow-y: auto;
+      padding-right: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* 資料切替タブ・読み上げバー */
+    .source-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px;
+      box-shadow: var(--shadow);
+    }
+    .src-tab-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--primary);
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      min-height: 34px;
+      transition: background 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
+    }
+    .src-tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .tts-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      box-shadow: var(--shadow);
+    }
+    .tts-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--primary);
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      min-height: 34px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .tts-btn.is-playing {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .wave-bars {
+      display: none;
+      align-items: flex-end;
+      gap: 2px;
+      height: 12px;
+    }
+    .is-playing .wave-bars { display: inline-flex; }
+    .wave-bars span {
+      display: block;
+      width: 2.5px;
+      height: 4px;
+      background: currentColor;
+      border-radius: 2px;
+      animation: wavePulse 0.8s ease-in-out infinite;
+    }
+    .wave-bars span:nth-child(2) { animation-delay: 0.18s; }
+    .wave-bars span:nth-child(3) { animation-delay: 0.36s; }
+    @keyframes wavePulse {
+      0%, 100% { height: 4px; }
+      50% { height: 12px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .wave-bars span { animation: none; height: 8px; }
+    }
+
+    .seg-group {
+      display: inline-flex;
+      background: var(--surface-soft);
+      border-radius: 9px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+      min-height: 30px;
+      white-space: nowrap;
+    }
+    .seg-btn.active {
+      background: var(--surface);
+      color: var(--primary);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+    .tts-status {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-left: auto;
+    }
+
+    /* 資料カード共通 */
+    .doc-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .doc-card.hl-evidence {
+      background: #fffdf0;
+      border-color: var(--hl-border);
+      box-shadow: 0 0 0 3px rgba(217, 130, 0, 0.2);
+    }
+    .doc-card-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0 0 10px 0;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--primary-soft);
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--primary);
+      flex-wrap: wrap;
+    }
+    .doc-badge {
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+    .compare-btn {
+      border: 1px solid var(--primary);
+      background: var(--surface);
+      color: var(--primary);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      cursor: pointer;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .compare-btn:hover { background: var(--primary-soft); }
+
+    /* レポート下書き段落 */
+    .draft-para {
+      border: 1px solid #e3eaee;
+      background: #fbfdfd;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      line-height: 1.85;
+      font-size: 0.96rem;
+    }
+    .draft-para:last-child { margin-bottom: 0; }
+    .draft-role {
+      display: inline-block;
+      background: var(--surface-soft);
+      color: var(--primary);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 1px 8px;
+      border-radius: 999px;
+      margin-right: 6px;
+      border: 1px solid var(--border);
+    }
+    .u-mark {
+      border-bottom: 3px solid var(--primary);
+      background: rgba(27, 94, 115, 0.08);
+      padding: 1px 4px;
+      border-radius: 4px;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    .u-mark.hl-evidence {
+      background: var(--hl-bg) !important;
+      border-bottom-color: var(--hl-border) !important;
+    }
+    .u-chip {
+      display: inline-block;
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 6px;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+    .blank-mark {
+      display: inline-block;
+      border: 2px dashed var(--accent);
+      background: var(--accent-soft);
+      color: var(--warn);
+      font-weight: 700;
+      padding: 1px 8px;
+      border-radius: 8px;
+      margin: 0 2px;
+    }
+    .blank-mark.hl-evidence {
+      background: var(--hl-bg) !important;
+      border-color: var(--hl-border) !important;
+    }
+
+    /* SVGグラフ・資料3引用カード */
+    .svg-wrap { width: 100%; overflow-x: auto; }
+    .chart-svg { display: block; width: 100%; height: auto; max-width: 100%; }
+    .chart-note {
+      margin: 8px 0 0 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .sum-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .sum-pill {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .quote-box {
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--primary);
+      border-radius: 10px;
+      padding: 10px 13px;
+      background: #f9fcfc;
+      margin-bottom: 10px;
+      font-size: 0.94rem;
+      line-height: 1.75;
+    }
+    .quote-box:last-child { margin-bottom: 0; }
+    .quote-box.is-book {
+      border-left-color: var(--accent);
+      background: #fffcf6;
+    }
+    .quote-head {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+    .quote-box.is-book .quote-head { color: var(--warn); }
+    .quote-cite {
+      margin-top: 6px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: right;
+    }
+
+    /* 任意メモらん */
+    .memo-input {
+      width: 100%;
+      min-height: 76px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 0.9rem;
+      line-height: 1.6;
+      resize: vertical;
+      background: #fcfdfd;
+    }
+    .memo-input:focus {
+      outline: none;
+      border-color: var(--primary);
+      background: #fff;
+    }
+    .memo-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 6px;
+      flex-wrap: wrap;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .inline-confirm {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--ng-soft);
+      border: 1px solid #e6a4a0;
+      border-radius: 8px;
+      padding: 3px 8px;
+      font-size: 0.78rem;
+      color: var(--ng);
+      font-weight: 700;
+    }
+
+    /* 右ペイン：設問タブ＆カード */
+    .q-step-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .q-step-btn {
+      min-height: 48px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.25;
+      padding: 5px 4px;
+    }
+    .q-step-btn small { font-size: 0.7rem; font-weight: 600; }
+    .q-step-btn.active {
+      border-color: var(--primary);
+      background: var(--primary);
+      color: #fff;
+    }
+    .q-step-btn.status-ok:not(.active) {
+      border-color: var(--ok);
+      background: var(--ok-soft);
+      color: var(--ok);
+    }
+    .q-step-btn.status-partial:not(.active) {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--warn);
+    }
+    .q-step-btn.status-ng:not(.active) {
+      border-color: var(--ng);
+      background: var(--ng-soft);
+      color: var(--ng);
+    }
+
+    .quiz-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .q-header-row { display: flex; align-items: flex-start; gap: 10px; }
+    .q-num-badge {
+      flex: 0 0 auto;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.82rem;
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+    .q-prompt { margin: 0; font-size: 1.01rem; font-weight: 700; line-height: 1.62; }
+
+    .choice-list { display: flex; flex-direction: column; gap: 9px; }
+    .choice-btn {
+      width: 100%;
+      text-align: left;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      cursor: pointer;
+      line-height: 1.6;
+      min-height: 52px;
+    }
+    .choice-btn:hover:not(:disabled) {
+      background: var(--surface-soft);
+      border-color: var(--primary);
+    }
+    .choice-btn.selected {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      font-weight: 600;
+    }
+    .choice-btn.is-correct {
+      background: var(--ok-soft);
+      border-color: var(--ok);
+      color: #0e4f30;
+    }
+    .choice-btn.is-wrong {
+      background: var(--ng-soft);
+      border-color: var(--ng);
+      color: #821810;
+    }
+    .choice-num {
+      flex: 0 0 auto;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--surface-soft);
+      color: var(--primary);
+      font-weight: 700;
+      font-size: 0.84rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+    }
+    .choice-btn.selected .choice-num { background: var(--primary); color: #fff; }
+    .choice-btn.is-correct .choice-num { background: var(--ok); color: #fff; }
+    .choice-btn.is-wrong .choice-num { background: var(--ng); color: #fff; }
+
+    /* Q3 記述 */
+    .cond-guide {
+      background: #fffaf0;
+      border: 1px solid #ecc98e;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.88rem;
+      margin-bottom: 10px;
+    }
+    .cond-guide strong { color: var(--warn); }
+    .cond-guide ul { margin: 4px 0 0 0; padding-left: 20px; }
+    .report-input {
+      width: 100%;
+      min-height: 112px;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 0.96rem;
+      line-height: 1.7;
+      resize: vertical;
+      background: #fcfdfd;
+    }
+    .report-input:focus {
+      outline: none;
+      border-color: var(--primary);
+      background: #fff;
+    }
+    .char-counter-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.84rem;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+    .char-pill {
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--muted);
+    }
+    .char-pill.ok { background: var(--ok-soft); color: var(--ok); }
+    .char-pill.warn { background: var(--accent-soft); color: var(--warn); }
+
+    .quiz-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .quiz-actions-left, .quiz-actions-right { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .hint-box {
+      background: var(--warn-soft);
+      border: 1.5px solid #e6c675;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 0.9rem;
+    }
+    .hint-box-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-weight: 700;
+      color: var(--warn);
+      margin-bottom: 4px;
+      flex-wrap: wrap;
+    }
+
+    .feedback-box {
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 0.92rem;
+      border: 1.5px solid var(--border);
+      background: var(--surface-soft);
+    }
+    .feedback-box.ok { background: var(--ok-soft); border-color: var(--ok); }
+    .feedback-box.partial { background: var(--accent-soft); border-color: var(--accent); }
+    .feedback-box.ng { background: var(--ng-soft); border-color: var(--ng); }
+    .feedback-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 0.98rem;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+    .feedback-box.ok .feedback-head { color: var(--ok); }
+    .feedback-box.partial .feedback-head { color: var(--warn); }
+    .feedback-box.ng .feedback-head { color: var(--ng); }
+
+    .check-grid { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 10px 0; }
+    .check-item {
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      flex-wrap: wrap;
+    }
+    .check-item.ok { border-color: var(--ok); color: var(--ok); background: #f2fbf6; }
+    .check-item.warn { border-color: var(--accent); color: var(--warn); background: #fff9ee; }
+
+    .model-answer-box {
+      background: #fff;
+      border: 1.5px solid var(--primary);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-top: 10px;
+      font-size: 0.9rem;
+    }
+    .model-answer-box strong {
+      color: var(--primary);
+      display: block;
+      margin-bottom: 4px;
+      font-size: 0.84rem;
+    }
+    .self-grade-panel {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+    }
+    .self-grade-panel p { margin: 0 0 8px 0; font-weight: 700; font-size: 0.9rem; }
+    .self-grade-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+
+    /* =====================================================================
+       6. VIEW 3: #viewResult
+       ===================================================================== */
+    .result-card {
+      max-width: 820px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 24px;
+      box-shadow: var(--shadow);
+      text-align: center;
+    }
+    .score-gauge-wrap { display: flex; justify-content: center; margin: 12px 0 16px 0; }
+    .result-message { font-size: 1.25rem; font-weight: 700; color: var(--primary); margin: 0 0 6px 0; }
+    .result-sub { margin: 0 0 20px 0; font-size: 0.92rem; color: var(--muted); }
+    .review-list { text-align: left; display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+    .review-item {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      background: #fafcfd;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .review-item-main { flex: 1 1 260px; min-width: 0; }
+    .review-item-main h4 { margin: 0 0 4px 0; font-size: 0.94rem; color: var(--primary); }
+    .review-item-main p { margin: 2px 0 0 0; font-size: 0.86rem; color: var(--muted); word-break: break-word; }
+    .review-score-pill {
+      flex: 0 0 auto;
+      font-weight: 700;
+      font-size: 0.84rem;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--muted);
+    }
+    .review-score-pill.ok { background: var(--ok-soft); color: var(--ok); }
+    .review-score-pill.partial { background: var(--accent-soft); color: var(--warn); }
+    .review-score-pill.ng { background: var(--ng-soft); color: var(--ng); }
+    .saved-memo-box {
+      text-align: left;
+      background: var(--surface-soft);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 18px;
+      font-size: 0.86rem;
+    }
+    .saved-memo-box strong { color: var(--primary); display: block; margin-bottom: 4px; }
+    .result-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+
+    /* =====================================================================
+       7. モーダル #teacherModal
+       ===================================================================== */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 30, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 250;
+    }
+    .modal-dialog {
+      background: var(--surface);
+      border-radius: var(--radius);
+      max-width: 900px;
+      width: 100%;
+      max-height: 88vh;
+      overflow-y: auto;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.25);
+      display: flex;
+      flex-direction: column;
+    }
+    .modal-header {
+      position: sticky;
+      top: 0;
+      background: var(--primary);
+      color: #fff;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .modal-header h3 { margin: 0; font-size: 1.05rem; }
+    .modal-close-btn {
+      background: rgba(255, 255, 255, 0.2);
+      border: none;
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.9rem;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .modal-body { padding: 18px 20px 24px 20px; font-size: 0.88rem; line-height: 1.65; }
+    .modal-body h4 {
+      margin: 16px 0 8px 0;
+      color: var(--primary);
+      font-size: 0.96rem;
+      border-bottom: 2px solid var(--primary-soft);
+      padding-bottom: 4px;
+    }
+    .modal-body h4:first-child { margin-top: 0; }
+    .teacher-table-wrap { overflow-x: auto; margin-bottom: 12px; }
+    .teacher-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    .teacher-table th, .teacher-table td {
+      border: 1px solid var(--border);
+      padding: 7px 9px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .teacher-table th { background: var(--surface-soft); color: var(--primary); font-weight: 700; }
+
+    /* =====================================================================
+       8. レスポンシブ（899px以下）
+       ===================================================================== */
+    @media (max-width: 899px) {
+      .app-main { padding: 12px; }
+      .mobile-pane-tabs { display: grid; }
+      .workspace-grid { grid-template-columns: 1fr; }
+      .pane-left, .pane-right { max-height: none; overflow-y: visible; padding-right: 0; }
+      .workspace-grid[data-mobile-pane="left"] .pane-right { display: none; }
+      .workspace-grid[data-mobile-pane="right"] .pane-left { display: none; }
+      .self-grade-btns { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 共通ヘッダー -->
+  <header class="app-header"><a href="index.html" style="flex:none;display:inline-flex;align-items:center;gap:4px;padding:8px 14px;margin-right:10px;border:2px solid #1b5e73;border-radius:999px;color:#1b5e73;background:#fff;font-weight:700;font-size:15px;text-decoration:none;white-space:nowrap;">&#8592; 目次へ</a>
+    <button type="button" id="btnHomeBrand" class="brand-btn" aria-label="セット選択へ戻る">
+      <span>小6国語 レポート<ruby>下書<rt>したが</rt></ruby>き×<ruby>参考資料<rt>さんこうしりょう</rt></ruby></span>
+      <span class="brand-badge">実力テスト対策 4</span>
+    </button>
+    <nav class="header-actions" aria-label="ヘッダーメニュー">
+      <button type="button" id="btnHomeNav" class="hdr-btn">セット選択</button>
+      <button type="button" id="btnRubyToggle" class="hdr-btn" aria-pressed="true">ふりがな ON</button>
+      <button type="button" id="btnSfxToggle" class="hdr-btn" aria-pressed="true">効果音 ON</button>
+      <button type="button" id="btnTeacherMemo" class="hdr-btn accent-outline">せんせい用メモ</button>
+    </nav>
+  </header>
+
+  <main class="app-main">
+    <!-- VIEW 1: セット選択 -->
+    <section id="viewSelect" aria-label="セット選択画面">
+      <div class="hero-banner">
+        <h1>レポートの<ruby>下書<rt>したが</rt></ruby>きを<ruby>資料<rt>しりょう</rt></ruby>とくらべて<ruby>推敲<rt>すいこう</rt></ruby>しよう！</h1>
+        <p><ruby>棒<rt>ぼう</rt></ruby>グラフ・アンケート・<ruby>聞<rt>き</rt></ruby>き<ruby>取<rt>と</rt></ruby>りメモ・<ruby>本<rt>ほん</rt></ruby>の<ruby>引用<rt>いんよう</rt></ruby>をもとに、3つの<ruby>問題<rt>もんだい</rt></ruby>にチャレンジしよう。</p>
+        <ul class="hero-points">
+          <li>① <ruby>資料<rt>しりょう</rt></ruby>と<ruby>下書<rt>したが</rt></ruby>きのまちがいを<ruby>見<rt>み</rt></ruby>つける</li>
+          <li>② <ruby>出典<rt>しゅってん</rt></ruby>・<ruby>引用<rt>いんよう</rt></ruby>のルールを<ruby>確<rt>たし</rt></ruby>かめる</li>
+          <li>③ <ruby>理由<rt>りゆう</rt></ruby>と<ruby>具体的方法<rt>ぐたいてきほうほう</rt></ruby>をむすんで<ruby>書<rt>か</rt></ruby>く</li>
+        </ul>
+      </div>
+
+      <div id="setGrid" class="set-grid" aria-live="polite"></div>
+
+      <div class="mock-banner">
+        <strong>先生用メモ：</strong>
+        本ファイルは「小6国語 実力テスト対策 4（<code>b4.html</code>）」の教材です。完全オフライン・単体動作で、進捗・メモはブラウザ内（<code>localStorage</code> キー：<code>kokugo6_mock_b04_v1</code>）にのみ保存されます。
+      </div>
+    </section>
+
+    <!-- VIEW 2: ワークスペース -->
+    <section id="viewWork" class="hidden" aria-label="学習ワークスペース">
+      <div class="work-topbar">
+        <div class="work-title-group">
+          <h2 id="workSetTitle">セットタイトル</h2>
+          <p id="workSetGoal">重点ポイント</p>
+        </div>
+        <button type="button" id="btnBackToSelect" class="btn btn-soft btn-sm">← セット選択にもどる</button>
+      </div>
+
+      <div id="mobilePaneTabs" class="mobile-pane-tabs" role="tablist" aria-label="画面切替">
+        <button type="button" id="mTabLeft" class="mobile-tab-btn" role="tab" aria-selected="false">📄 下書き・資料</button>
+        <button type="button" id="mTabRight" class="mobile-tab-btn active" role="tab" aria-selected="true">✏️ 問題に答える</button>
+      </div>
+
+      <div id="workspaceGrid" class="workspace-grid" data-mobile-pane="right">
+        <!-- 左ペイン -->
+        <div class="pane-left">
+          <!-- 1) 資料切替タブ -->
+          <div id="sourceTabs" class="source-tabs" role="tablist" aria-label="資料切替">
+            <button type="button" class="src-tab-btn active" data-src-tab="all" role="tab" aria-selected="true">すべて表示</button>
+            <button type="button" class="src-tab-btn" data-src-tab="draft" role="tab" aria-selected="false">レポート下書き</button>
+            <button type="button" class="src-tab-btn" data-src-tab="source1" role="tab" aria-selected="false">資料1（グラフ）</button>
+            <button type="button" class="src-tab-btn" data-src-tab="source2" role="tab" aria-selected="false">資料2（アンケート）</button>
+            <button type="button" class="src-tab-btn" data-src-tab="source3" role="tab" aria-selected="false">資料3（メモ・本）</button>
+          </div>
+
+          <!-- 2) コンパクト音声読み上げバー -->
+          <div class="tts-bar" role="toolbar" aria-label="読み上げコントロール">
+            <button type="button" id="btnPlayToggle" class="tts-btn" data-speech-control="1">
+              <span>▶ よみあげる</span>
+              <span class="wave-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+            </button>
+            <button type="button" id="btnPlayStop" class="tts-btn hidden" data-speech-control="1">■ 停止</button>
+            <div id="ttsRateGroup" class="seg-group" role="group" aria-label="読み上げ速度">
+              <button type="button" class="seg-btn" data-rate="0.82" data-speech-control="1" aria-pressed="false">ゆっくり</button>
+              <button type="button" class="seg-btn active" data-rate="0.95" data-speech-control="1" aria-pressed="true">ふつう</button>
+              <button type="button" class="seg-btn" data-rate="1.12" data-speech-control="1" aria-pressed="false">はやめ</button>
+            </div>
+            <span id="ttsStatusText" class="tts-status">停止中</span>
+          </div>
+
+          <!-- 3) レポート下書きカード -->
+          <article id="cardDraft" class="doc-card" aria-label="レポート下書き">
+            <h3 class="doc-card-title">
+              <span>レポート<ruby>下書<rt>したが</rt></ruby>き</span>
+              <span class="doc-badge">段落①〜④</span>
+            </h3>
+            <div id="draftBody"></div>
+          </article>
+
+          <!-- 4) 資料1カード -->
+          <article id="cardSource1" class="doc-card" aria-label="資料1 グラフ">
+            <h3 class="doc-card-title">
+              <span id="src1Title">資料1</span>
+              <span class="doc-badge">資料1（グラフ）</span>
+            </h3>
+            <div id="src1Body" class="svg-wrap"></div>
+          </article>
+
+          <!-- 5) 資料2カード -->
+          <article id="cardSource2" class="doc-card" aria-label="資料2 アンケート">
+            <h3 class="doc-card-title">
+              <span id="src2Title">資料2</span>
+              <span class="doc-badge">資料2（アンケート）</span>
+            </h3>
+            <div id="src2Body" class="svg-wrap"></div>
+          </article>
+
+          <!-- 6) 資料3カード -->
+          <article id="cardSource3" class="doc-card" aria-label="資料3 メモ・本">
+            <h3 class="doc-card-title">
+              <span><ruby>聞<rt>き</rt></ruby>き<ruby>取<rt>と</rt></ruby>りメモ・<ruby>参考図書<rt>さんこうとしょ</rt></ruby>の<ruby>引用<rt>いんよう</rt></ruby></span>
+              <span class="doc-badge">資料3</span>
+            </h3>
+            <div id="src3Body"></div>
+          </article>
+
+          <!-- 7) 任意メモらん -->
+          <article class="doc-card" aria-label="自由メモ">
+            <h3 class="doc-card-title">
+              <span>気づいたことメモ（任意）</span>
+              <span class="doc-badge">自動保存</span>
+            </h3>
+            <textarea id="memoFreeInput" class="memo-input" placeholder="気づいた数字やアイデアを自由にメモできます。"></textarea>
+            <div class="memo-foot">
+              <span id="memoSaveState">ブラウザ内に自動保存されます</span>
+              <div id="memoClearWrap">
+                <button type="button" id="btnMemoClearAsk" class="btn btn-soft btn-sm">メモを消す</button>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <!-- 右ペイン -->
+        <div class="pane-right">
+          <div id="qStepTabs" class="q-step-tabs" role="tablist" aria-label="問題ステップ"></div>
+
+          <div id="quizCard" class="quiz-card">
+            <div id="quizBody"></div>
+
+            <div class="quiz-actions">
+              <div class="quiz-actions-left">
+                <button type="button" id="btnHint" class="btn btn-warn btn-sm">ヒントを見る</button>
+                <button type="button" id="btnSubmit" class="btn btn-primary">こたえ合わせ</button>
+              </div>
+              <div class="quiz-actions-right">
+                <button type="button" id="btnNextQ" class="btn btn-accent hidden">つぎの問題へ ▶</button>
+              </div>
+            </div>
+
+            <div id="hintContainer" class="hidden" aria-live="polite"></div>
+            <div id="feedbackContainer" class="hidden" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: 結果画面 -->
+    <section id="viewResult" class="hidden" aria-label="結果画面">
+      <div class="result-card">
+        <span class="set-num-badge" style="display:inline-block;margin-bottom:6px;">セット完了</span>
+        <h2 id="resultSetTitle" style="margin:4px 0 0 0;font-size:1.3rem;color:var(--primary);"></h2>
+        <div id="scoreGaugeWrap" class="score-gauge-wrap" aria-label="スコア円グラフ"></div>
+        <p id="resultMessage" class="result-message"></p>
+        <p id="resultSub" class="result-sub"></p>
+        <div id="reviewList" class="review-list"></div>
+        <div id="savedMemoBox" class="saved-memo-box hidden">
+          <strong>あなたが書いたメモ</strong>
+          <div id="savedMemoText"></div>
+        </div>
+        <div class="result-actions">
+          <button type="button" id="btnRetrySet" class="btn btn-primary">もういちど挑戦</button>
+          <button type="button" id="btnOtherSet" class="btn btn-soft">もう1つのセットへ</button>
+          <button type="button" id="btnResultHome" class="btn btn-soft">セット選択にもどる</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- せんせい用メモ モーダル -->
+  <div id="teacherModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="teacherModalTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="teacherModalTitle">せんせい用メモ（ねらい・正答と誤答のねらい・採点基準）</h3>
+        <button type="button" id="btnCloseTeacherModal" class="modal-close-btn">✕ とじる</button>
+      </div>
+      <div class="modal-body">
+        <h4>1. 学習のねらい</h4>
+        <p style="margin:0 0 8px 0;">
+          棒グラフ・複数回答アンケート・聞き取りメモ／参考図書の引用という複数資料をレポート下書きと照合し、<strong>事実誤認の修正（Q1）</strong>・<strong>出典と引用ルール（Q2）</strong>・<strong>課題と手だてをむすぶ提案記述（Q3）</strong>を段階的に練習します。
+        </p>
+
+        <h4>2. 各セットの正答・誤答のねらい・Q3採点基準（計4点満点）</h4>
+        <div class="teacher-table-wrap">
+          <table class="teacher-table">
+            <thead>
+              <tr><th>セット</th><th>Q1（1点）資料照合</th><th>Q2（1点）引用・推敲</th><th>Q3（2点）結び記述・基準</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>セット1</strong><br>図書室の利用<br>(<code>b04_s1</code>)</td>
+                <td><strong>正答：1</strong><br>最多＝3年（4.4冊）、伸び最大＝6年（+0.9冊）。<br>誤答：2=数値・増減取り違え、3=全学年増加の見落とし、4=根拠なき言い過ぎ。</td>
+                <td><strong>正答：1</strong><br>書名提示＋「　」で引用区別。<br>誤答：2=有効根拠削除、3=無断転記、4=単一回答へのすり替え。</td>
+                <td><strong>2要素</strong>：①困りごと（場所・選びにくさ）②具体的方法（案内表示・テーマ別・POP・面陳列）。<br>◎2点＝2要素明確／△1点＝1要素／×0点＝未達</td>
+              </tr>
+              <tr>
+                <td><strong>セット2</strong><br>防災マップ<br>(<code>b04_s2</code>)</td>
+                <td><strong>正答：1</strong><br>合計最多＝北・南（各8か所）、北・東は「夜に暗い道」が多い。<br>誤答：2=比較誤り、3=地区・数値すり替え、4=合計計算ミス（正しくは14と14）。</td>
+                <td><strong>正答：1</strong><br>出典つきでハンドブック記述を引用。<br>誤答：2=数値根拠放棄、3=証言削除、4=無断転記。</td>
+                <td><strong>2要素</strong>：①マップ・安全な道の工夫 ②家族の集合場所確認・マップ掲示呼びかけ。<br>◎2点＝2要素明確／△1点＝1要素／×0点＝未達</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>3. 統合時の差し替えメモ（INTEGRATION_MOCK_HOOKS）</h4>
+        <div class="teacher-table-wrap">
+          <table class="teacher-table">
+            <thead>
+              <tr><th>フック名</th><th>この教材ではの動作</th><th>層A統合時の差し替え先</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>onNavigateHome()</code></td><td><code>#viewSelect</code> へ戻る</td><td>層A <code>#viewHome</code> へ差し替え</td></tr>
+              <tr><td><code>recordIntegratedScore(setId, resultObj)</code></td><td><code>kokugo6_mock_b04_v1</code> へ保存</td><td>共通ストア <code>report</code> 領域へ反映</td></tr>
+              <tr><td><code>onGoNextMock()</code></td><td>トースト表示後にセット選択へ戻る</td><td>次の教材または層A総合画面へ遷移</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastMsg" class="toast-msg" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =====================================================================
+         1. 定数・完全オリジナル教材データ（全2セット）
+         ===================================================================== */
+      const STORAGE_KEY = 'kokugo6_mock_b04_v1';
+
+      const SETS_DATA = [
+        {
+          id: 'b04_s1',
+          numLabel: 'セット 1',
+          titleHtml: '<ruby>学校<rt>がっこう</rt></ruby>の<ruby>図書室<rt>としょしつ</rt></ruby>の<ruby>利用<rt>りよう</rt></ruby>をふやす<ruby>提案<rt>ていあん</rt></ruby>レポート',
+          titlePlain: '学校の図書室の利用をふやす提案レポート',
+          metaHtml: '資料3つ（棒グラフ・アンケート・メモ/本）・3問・めやす10分',
+          goalHtml: 'グラフの「<ruby>最多<rt>さいた</rt></ruby>」と「<ruby>伸<rt>の</rt></ruby>び」のちがい／<ruby>引用<rt>いんよう</rt></ruby>と<ruby>出典<rt>しゅってん</rt></ruby>／<ruby>理由<rt>りゆう</rt></ruby>に<ruby>合<rt>あ</rt></ruby>った<ruby>提案<rt>ていあん</rt></ruby>づくり',
+          draftParagraphs: [
+            {
+              role: '① はじめ',
+              html: 'ぼくは、<ruby>高学年<rt>こうがくねん</rt></ruby>でも<ruby>図書室<rt>としょしつ</rt></ruby>の<ruby>本<rt>ほん</rt></ruby>をもっと<ruby>楽<rt>たの</rt></ruby>しく<ruby>読<rt>よ</rt></ruby>めるようにする<ruby>方法<rt>ほうほう</rt></ruby>を<ruby>調<rt>しら</rt></ruby>べました。'
+            },
+            {
+              role: '② 調べたこと1',
+              html: '資料1を<ruby>見<rt>み</rt></ruby>ると、4<ruby>月<rt>がつ</rt></ruby>よりも6<ruby>月<rt>がつ</rt></ruby>の<ruby>方<rt>ほう</rt></ruby>が、<ruby>全学年<rt>ぜんがくねん</rt></ruby>で<ruby>借<rt>か</rt></ruby>りる<ruby>冊数<rt>さっすう</rt></ruby>がふえています。とくに6<ruby>年生<rt>ねんせい</rt></ruby>は2.1<ruby>冊<rt>さつ</rt></ruby>から3.0<ruby>冊<rt>さつ</rt></ruby>へと0.9<ruby>冊<rt>さつ</rt></ruby>ふえました。<span id="u1" class="u-mark"><span class="u-chip">下線部①</span>また、6<ruby>月<rt>がつ</rt></ruby>の<ruby>貸出冊数<rt>かしだしさっすう</rt></ruby>が<ruby>一番多<rt>いちばんおお</rt></ruby>かったのは6<ruby>年生<rt>ねんせい</rt></ruby>です。</span><button type="button" class="compare-btn" data-compare="source1">資料1とくらべる</button>'
+            },
+            {
+              role: '③ 調べたこと2',
+              html: '資料2のアンケートでは、「<ruby>読<rt>よ</rt></ruby>みたい<ruby>本<rt>ほん</rt></ruby>がどこにあるか<ruby>分<rt>わ</rt></ruby>からない」（34<ruby>人<rt>にん</rt></ruby>）と「どんな<ruby>話<rt>はなし</rt></ruby>か<ruby>分<rt>わ</rt></ruby>からず<ruby>選<rt>えら</rt></ruby>びにくい」（27<ruby>人<rt>にん</rt></ruby>）という<ruby>理由<rt>りゆう</rt></ruby>が<ruby>上位<rt>じょうい</rt></ruby>でした。<span id="u2" class="u-mark"><span class="u-chip">下線部②</span><ruby>学校司書<rt>がっこうししょ</rt></ruby>の<ruby>高橋先生<rt>たかはしせんせい</rt></ruby>も「たなの<ruby>案内表示<rt>あんないひょうじ</rt></ruby>を<ruby>大<rt>おお</rt></ruby>きくしたり、テーマ<ruby>別<rt>べつ</rt></ruby>のコーナーを<ruby>作<rt>つく</rt></ruby>ったりすると、さらに<ruby>本<rt>ほん</rt></ruby>をさがしやすくなります。」と<ruby>話<rt>はな</rt></ruby>していました。さらに<ruby>本<rt>ほん</rt></ruby>にも、<ruby>表紙<rt>ひょうし</rt></ruby>が<ruby>見<rt>み</rt></ruby>える<ruby>並<rt>なら</rt></ruby>べ<ruby>方<rt>かた</rt></ruby>がよいと<ruby>書<rt>か</rt></ruby>いてありました。</span><button type="button" class="compare-btn" data-compare="source3">資料3とくらべる</button>'
+            },
+            {
+              role: '④ まとめ',
+              html: 'そこで、わたしたちは<span id="blankA" class="blank-mark">［ 空欄ア ］</span>ことを<ruby>提案<rt>ていあん</rt></ruby>します。'
+            }
+          ],
+          source1: {
+            title: '学年別 1か月あたりの1人平均 貸出冊数（架空データ）',
+            unit: '冊',
+            maxVal: 5,
+            legendA: '4月',
+            legendB: '6月',
+            colorA: '#8fb9c4',
+            colorB: '#1b5e73',
+            note: '※5月に図書委員による「おすすめ紹介コーナー」をスタート（単位：冊）',
+            showDiff: true,
+            items: [
+              { label: '1年', a: 3.2, b: 3.6, diff: '+0.4' },
+              { label: '2年', a: 3.8, b: 4.1, diff: '+0.3' },
+              { label: '3年', a: 4.1, b: 4.4, diff: '+0.3', badge: '6月最多' },
+              { label: '4年', a: 3.5, b: 4.0, diff: '+0.5' },
+              { label: '5年', a: 2.6, b: 3.4, diff: '+0.8' },
+              { label: '6年', a: 2.1, b: 3.0, diff: '+0.9', badge: '伸び最大' }
+            ]
+          },
+          source2: {
+            title: '本をあまり借りない理由（6年生60人アンケート・架空データ）',
+            maxCount: 40,
+            note: '※複数回答可（1人が2つ以上えらべるため、合計は60人・100%をこえます）',
+            items: [
+              { label: '読みたい本がどこにあるか分からない', count: 34, pct: 57 },
+              { label: 'どんな話か分からず選びにくい', count: 27, pct: 45 },
+              { label: '休み時間が短くて行きにくい', count: 18, pct: 30 },
+              { label: '家に自分の本がある', count: 12, pct: 20 }
+            ]
+          },
+          source3: [
+            {
+              kind: 'memo',
+              head: '【メモA】学校司書・高橋先生の話',
+              bodyHtml: '「5月に図書委員といっしょに、本のしょうかいカード（POP）をたなに置いたところ、高学年の子が手に取る回数がふえました。今後は、たなの案内表示を大きくしたり、テーマ別のコーナーを作ったりすると、さらに本をさがしやすくなります。」',
+              cite: '（聞き取りメモ・5月）'
+            },
+            {
+              kind: 'book',
+              head: '【本B】参考図書からの引用',
+              bodyHtml: '「読みたい本に出会いやすくするためには、表紙が見えるように並べる『面陳列』や、一言で中身が伝わるしょうかい文が効果的である。」',
+              cite: '出典：『みんなで作る図書室アイデア』（みどり出版・2025年）'
+            }
+          ],
+          questions: [
+            {
+              id: 'q1',
+              type: 'choice',
+              points: 1,
+              label: 'Q1 資料照合',
+              evidenceSources: ['source1'],
+              evidenceUnderline: 'u1',
+              promptHtml: '<ruby>下線部<rt>かせんぶ</rt></ruby>①の<ruby>文<rt>ぶん</rt></ruby>には、資料1と<ruby>合<rt>あ</rt></ruby>わないところがあります。資料1と<ruby>正<rt>ただ</rt></ruby>しく<ruby>合<rt>あ</rt></ruby>うように<ruby>書<rt>か</rt></ruby>き<ruby>直<rt>なお</rt></ruby>した<ruby>文<rt>ぶん</rt></ruby>はどれですか？',
+              choices: [
+                '6月の貸出冊数が最も多かったのは3年生（4.4冊）であり、4月からの伸び（+0.9冊）が最も大きかったのは6年生です。',
+                '6月の貸出冊数は5年生（3.4冊）が最も多く、6年生（3.0冊）は4月から減ってしまいました。',
+                '4月から6月にかけて、1年生から4年生は冊数が変わらず、5・6年生だけふえました。',
+                '6月の貸出冊数は、すべての学年で4月の2倍以上にふえました。'
+              ],
+              answerIndex: 0,
+              hintHtml: '資料1のグラフで、6月（濃い青色の棒）が「いちばん高い学年」と、4月と6月の「差（ふえた冊数）」がいちばん大きい学年を、べつべつに確かめよう。',
+              explainHtml: '6月の最多は<strong>3年生（4.4冊）</strong>、4月からの伸び最大は<strong>6年生（+0.9冊）</strong>です。<strong>1</strong> が正解です。'
+            },
+            {
+              id: 'q2',
+              type: 'choice',
+              points: 1,
+              label: 'Q2 引用・推敲',
+              evidenceSources: ['source3'],
+              evidenceUnderline: 'u2',
+              promptHtml: '<ruby>下線部<rt>かせんぶ</rt></ruby>②を、より<ruby>信頼<rt>しんらい</rt></ruby>でき、<ruby>説得力<rt>せっとくりょく</rt></ruby>のあるレポートにするために、どの<ruby>点<rt>てん</rt></ruby>を<ruby>工夫<rt>くふう</rt></ruby>するとよいですか？',
+              choices: [
+                '『みんなで作る図書室アイデア』のように参考にした本の書名を示し、引用した部分を「　」で区切って自分の考えと分かるように書く。',
+                '高橋先生の話をすべて消し、資料1と資料2の数字だけを箇条書きにする。',
+                '本に書いてあった内容を、自分の発見のようにそのまま書き写し、書名は書かない。',
+                '資料2のアンケートが「単一回答（1人1つ）」の結果だと説明を書き加える。'
+              ],
+              answerIndex: 0,
+              hintHtml: '「さらに本にも、〜」のところを見てみよう。どの本から調べたのか、読み手がたしかめられるようにするには何を書けばよいかな？',
+              explainHtml: '引用するときは、<strong>出典（書名）を示し、「　」で自分の考えと区別する</strong>ことが大切です。<strong>1</strong> が正解です。'
+            },
+            {
+              id: 'q3',
+              type: 'written',
+              points: 2,
+              label: 'Q3 結びの記述',
+              evidenceSources: ['source2', 'source3'],
+              evidenceUnderline: 'blankA',
+              promptHtml: 'レポートの［空欄ア］に<ruby>入<rt>はい</rt></ruby>る「<ruby>具体的<rt>ぐたいてき</rt></ruby>な<ruby>提案<rt>ていあん</rt></ruby>」を、資料2の<ruby>理由<rt>りゆう</rt></ruby>と資料3のアイデアをもとに、次の2つのことを<ruby>入<rt>い</rt></ruby>れて1〜2<ruby>文<rt>ぶん</rt></ruby>で<ruby>書<rt>か</rt></ruby>きましょう。',
+              conditions: [
+                '① どんな困りごとを解決したいか（場所が分からない・選びにくい など）',
+                '② 具体的な方法（案内表示・テーマ別コーナー・面陳列・POP など）'
+              ],
+              minChars: 35,
+              maxChars: 110,
+              checks: [
+                {
+                  label: '要素①：解決したい理由・困りごと',
+                  keywords: ['場所', 'どこ', '分からない', 'わからない', 'さがし', '探し', '選び', 'えらび', '迷う', '悩み', 'なやみ', '理由', '分かりやす']
+                },
+                {
+                  label: '要素②：具体的な方法',
+                  keywords: ['案内', '表示', 'テーマ', 'コーナー', '表紙', '面陳列', 'POP', 'ポップ', 'カード', 'しょうかい', '紹介', '並べ']
+                }
+              ],
+              hintHtml: '「〇〇というなやみをへらすために、△△をふやす（つくる）」の形で書いてみよう。',
+              modelAnswer: '『読みたい本がどこにあるか分からない』や『選びにくい』というなやみをへらすために、たなの案内表示を大きくし、テーマ別コーナーや一言しょうかいカード（POP）をふやす'
+            }
+          ]
+        },
+        {
+          id: 'b04_s2',
+          numLabel: 'セット 2',
+          titleHtml: '<ruby>地域<rt>ちいき</rt></ruby>の<ruby>防災<rt>ぼうさい</rt></ruby>マップづくり <ruby>調<rt>しら</rt></ruby>べ<ruby>学習<rt>がくしゅう</rt></ruby>レポート',
+          titlePlain: '地域の防災マップづくり 調べ学習レポート',
+          metaHtml: '資料3つ（棒グラフ・アンケート・メモ/本）・3問・めやす10分',
+          goalHtml: '<ruby>地区<rt>ちく</rt></ruby>ごとの<ruby>傾向<rt>けいこう</rt></ruby>・<ruby>合計値<rt>ごうけいち</rt></ruby>の<ruby>正確<rt>せいかく</rt></ruby>な<ruby>比較<rt>ひかく</rt></ruby>／<ruby>出典<rt>しゅってん</rt></ruby>つき<ruby>引用<rt>いんよう</rt></ruby>／マップと<ruby>家族確認<rt>かぞくかくにん</rt></ruby>の<ruby>提案<rt>ていあん</rt></ruby>',
+          draftParagraphs: [
+            {
+              role: '① はじめ',
+              html: 'わたしは、<ruby>自分<rt>じぶん</rt></ruby>の<ruby>地域<rt>ちいき</rt></ruby>で<ruby>安全<rt>あんぜん</rt></ruby>に<ruby>避難<rt>ひなん</rt></ruby>するために、<ruby>防災<rt>ぼうさい</rt></ruby>マップづくりについて<ruby>調<rt>しら</rt></ruby>べました。'
+            },
+            {
+              role: '② 調べたこと1',
+              html: '資料1を<ruby>見<rt>み</rt></ruby>ると、<ruby>地区<rt>ちく</rt></ruby>によって<ruby>見<rt>み</rt></ruby>つかった<ruby>注意箇所<rt>ちゅういかしょ</rt></ruby>の<ruby>種類<rt>しゅるい</rt></ruby>がちがいます。<span id="u1" class="u-mark"><span class="u-chip">下線部①</span><ruby>注意箇所<rt>ちゅういかしょ</rt></ruby>の<ruby>合計<rt>ごうけい</rt></ruby>が<ruby>一番多<rt>いちばんおお</rt></ruby>かったのは<ruby>西地区<rt>にしちく</rt></ruby>で、どの<ruby>地区<rt>ちく</rt></ruby>も「せまい<ruby>道<rt>みち</rt></ruby>・ブロック<ruby>塀<rt>べい</rt></ruby>」の<ruby>方<rt>ほう</rt></ruby>が「<ruby>夜<rt>よる</rt></ruby>に<ruby>暗<rt>くら</rt></ruby>い<ruby>道<rt>みち</rt></ruby>」より<ruby>多<rt>おお</rt></ruby>かったです。</span><button type="button" class="compare-btn" data-compare="source1">資料1とくらべる</button>'
+            },
+            {
+              role: '③ 調べたこと2',
+              html: '資料2のアンケートから、<ruby>水<rt>みず</rt></ruby>・<ruby>食<rt>た</rt></ruby>べ<ruby>物<rt>もの</rt></ruby>（70%）やかい<ruby>中電灯<rt>ちゅうでんとう</rt></ruby>（62%）は<ruby>多<rt>おお</rt></ruby>くの<ruby>家<rt>いえ</rt></ruby>で<ruby>準備<rt>じゅんび</rt></ruby>できていますが、「<ruby>家族<rt>かぞく</rt></ruby>で<ruby>集合場所<rt>しゅうごうばしょ</rt></ruby>を<ruby>話<rt>はな</rt></ruby>し<ruby>合<rt>あ</rt></ruby>った」<ruby>人<rt>ひと</rt></ruby>は28%、「ハザードマップを<ruby>家<rt>いえ</rt></ruby>ではっている」<ruby>人<rt>ひと</rt></ruby>は18%と<ruby>少<rt>すく</rt></ruby>ないことが<ruby>分<rt>わ</rt></ruby>かりました。<span id="u2" class="u-mark"><span class="u-chip">下線部②</span><ruby>町内会長<rt>ちょうないかいちょう</rt></ruby>の<ruby>佐藤<rt>さとう</rt></ruby>さんは「あぶない<ruby>所<rt>ところ</rt></ruby>だけでなく『<ruby>明<rt>あか</rt></ruby>るくて<ruby>広<rt>ひろ</rt></ruby>い<ruby>安全<rt>あんぜん</rt></ruby>な<ruby>道<rt>みち</rt></ruby>』もマップにのせることが<ruby>大切<rt>たいせつ</rt></ruby>です。」と<ruby>話<rt>はな</rt></ruby>していました。さらに、<ruby>家族<rt>かぞく</rt></ruby>で<ruby>集合場所<rt>しゅうごうばしょ</rt></ruby>を<ruby>前<rt>まえ</rt></ruby>もって<ruby>決<rt>き</rt></ruby>めることも<ruby>大事<rt>だいじ</rt></ruby>です。</span><button type="button" class="compare-btn" data-compare="source3">資料3とくらべる</button>'
+            },
+            {
+              role: '④ まとめ',
+              html: 'これからの<ruby>防災<rt>ぼうさい</rt></ruby>マップづくりと<ruby>学校<rt>がっこう</rt></ruby>での<ruby>呼<rt>よ</rt></ruby>びかけでは、<span id="blankA" class="blank-mark">［ 空欄ア ］</span>ようにしたいです。'
+            }
+          ],
+          source1: {
+            title: '地区別・避難経路で見つかった注意箇所の数（架空データ）',
+            unit: 'か所',
+            maxVal: 10,
+            legendA: '夜に暗い道',
+            legendB: 'せまい道・ブロック塀',
+            colorA: '#1b5e73',
+            colorB: '#c96f00',
+            note: '※各地区で見つかった箇所数（単位：か所）。合計＝暗い道＋せまい道・ブロック塀',
+            showDiff: false,
+            items: [
+              { label: '北地区', a: 5, b: 3, sum: 8 },
+              { label: '南地区', a: 2, b: 6, sum: 8 },
+              { label: '東地区', a: 4, b: 1, sum: 5 },
+              { label: '西地区', a: 3, b: 4, sum: 7 }
+            ]
+          },
+          source2: {
+            title: '家での防災の備えでできていること（6年生50人アンケート・架空データ）',
+            maxCount: 40,
+            note: '※複数回答可（1人が2つ以上えらべるため、合計は50人・100%をこえます）',
+            items: [
+              { label: '非常用の水・食べ物を置いている', count: 35, pct: 70 },
+              { label: 'かい中電灯や予備電池がある', count: 31, pct: 62 },
+              { label: '家族で集合場所を話し合った', count: 14, pct: 28 },
+              { label: 'ハザードマップを家ではっている', count: 9, pct: 18 }
+            ]
+          },
+          source3: [
+            {
+              kind: 'memo',
+              head: '【メモA】町内会長・佐藤さんの話',
+              bodyHtml: '「とくに雨や夜の避難は、いつもの道でも見通しが悪く危険です。だから、あぶない所だけでなく『明るくて広い安全な道』もマップにのせることが大切です。」',
+              cite: '（聞き取りメモ）'
+            },
+            {
+              kind: 'book',
+              head: '【本B】参考図書からの引用',
+              bodyHtml: '「地震や大雨の前に、家族で『もしはぐれたときの集合場所』と『避難場所までの安全な道』を前もって確認しておくことが、命を守ることにつながる。」',
+              cite: '出典：『市の防災ハンドブック』（令和7年版・あおい市）'
+            }
+          ],
+          questions: [
+            {
+              id: 'q1',
+              type: 'choice',
+              points: 1,
+              label: 'Q1 資料照合',
+              evidenceSources: ['source1'],
+              evidenceUnderline: 'u1',
+              promptHtml: '<ruby>下線部<rt>かせんぶ</rt></ruby>①を、資料1と<ruby>合<rt>あ</rt></ruby>う<ruby>正<rt>ただ</rt></ruby>しい<ruby>文<rt>ぶん</rt></ruby>に<ruby>直<rt>なお</rt></ruby>したものはどれですか？',
+              choices: [
+                '注意箇所の合計が最も多いのは北地区と南地区（各8か所）で、北地区と東地区では「夜に暗い道」の方が多く見つかりました。',
+                '4つの地区すべてで、「せまい道・ブロック塀」が「夜に暗い道」の2倍以上見つかりました。',
+                '東地区が合計8か所で最も多く、西地区は5か所で最も少ないです。',
+                '「夜に暗い道」は全部で20か所あり、「せまい道・ブロック塀」は8か所でした。'
+              ],
+              answerIndex: 0,
+              hintHtml: '4つの地区の「合計（暗い道＋せまい道・ブロック塀）」を計算し、それぞれの地区でどちらの棒が高いかをたしかめよう。',
+              explainHtml: '北地区（5+3=8）と南地区（2+6=8）が最多、北地区と東地区は「夜に暗い道」の方が多くなっています。<strong>1</strong> が正解です。'
+            },
+            {
+              id: 'q2',
+              type: 'choice',
+              points: 1,
+              label: 'Q2 引用・推敲',
+              evidenceSources: ['source3'],
+              evidenceUnderline: 'u2',
+              promptHtml: '<ruby>下線部<rt>かせんぶ</rt></ruby>②の「さらに、<ruby>家族<rt>かぞく</rt></ruby>で<ruby>集合場所<rt>しゅうごうばしょ</rt></ruby>を<ruby>前<rt>まえ</rt></ruby>もって<ruby>決<rt>き</rt></ruby>めることも<ruby>大事<rt>だいじ</rt></ruby>です。」の<ruby>根拠<rt>こんきょ</rt></ruby>を<ruby>明確<rt>めいかく</rt></ruby>にするための<ruby>直<rt>なお</rt></ruby>し<ruby>方<rt>かた</rt></ruby>として、<ruby>最<rt>もっと</rt></ruby>も<ruby>適切<rt>てきせつ</rt></ruby>なものはどれですか？',
+              choices: [
+                '『市の防災ハンドブック』の「家族で『もしはぐれたときの集合場所』と『避難場所までの安全な道』を前もって確認しておく」という記述を、出典とともに引用する。',
+                '資料2の70%と28%の数字を消し、「ほとんどの人が準備していない」と書き換える。',
+                '自分の感想だけで言い切るため、町内会長の佐藤さんの話を削除する。',
+                '資料3の文を、出典を書かずにそのまま「わたしが考えた言葉」として書き入れる。'
+              ],
+              answerIndex: 0,
+              hintHtml: 'なぜ「集合場所を前もって決めることが大事」だと言えるのかな？資料3の【本B】から、書名と大切な文をどう使えばよいか考えよう。',
+              explainHtml: '『市の防災ハンドブック』という<strong>出典を示して引用</strong>すると、根拠がはっきりした説得力のあるレポートになります。<strong>1</strong> が正解です。'
+            },
+            {
+              id: 'q3',
+              type: 'written',
+              points: 2,
+              label: 'Q3 結びの記述',
+              evidenceSources: ['source2', 'source3'],
+              evidenceUnderline: 'blankA',
+              promptHtml: '［空欄ア］に<ruby>入<rt>はい</rt></ruby>る「これから<ruby>取<rt>と</rt></ruby>り<ruby>入<rt>い</rt></ruby>れたいこと」を、資料2（<ruby>少<rt>すく</rt></ruby>ない<ruby>備<rt>そな</rt></ruby>え）と資料3（<ruby>佐藤<rt>さとう</rt></ruby>さん・ハンドブック）をもとに、次の2つのことを<ruby>入<rt>い</rt></ruby>れて1〜2<ruby>文<rt>ぶん</rt></ruby>で<ruby>書<rt>か</rt></ruby>きましょう。',
+              conditions: [
+                '① マップにのせる安全な道などの工夫',
+                '② 家族への呼びかけ・確認（集合場所の話し合い・マップ掲示 など）'
+              ],
+              minChars: 35,
+              maxChars: 110,
+              checks: [
+                {
+                  label: '要素①：マップ・安全な道の工夫',
+                  keywords: ['安全な道', '安全', '明るい', '広い', 'マップ', 'あぶない', '危険', '注意', '見通し', 'のせ', '載せ']
+                },
+                {
+                  label: '要素②：家族の確認・呼びかけ',
+                  keywords: ['家族', '集合', '話し合', '確認', 'かくにん', 'はって', 'はる', '貼', '呼びかけ', 'よびかけ', '備え']
+                }
+              ],
+              hintHtml: '「あぶない道だけでなく『〇〇』もマップにのせ、△△（家族で確認など）を呼びかける」と書いてみよう。',
+              modelAnswer: 'あぶない道だけでなく『明るくて広い安全な道』もマップにわかりやすくのせ、家族で集合場所を話し合ってマップを家にはるよう呼びかける'
+            }
+          ]
+        }
+      ];
+
+      /* =====================================================================
+         2. 永続ストア（localStorage を try/catch で完全保護）
+         ===================================================================== */
+      function createDefaultStore() {
+        return {
+          version: 1,
+          sets: {
+            b04_s1: { memoFree: '', bestScore: null, attempts: 0, lastResult: null },
+            b04_s2: { memoFree: '', bestScore: null, attempts: 0, lastResult: null }
+          },
+          prefs: { ruby: true, sfx: true, rate: 0.95 }
+        };
+      }
+
+      function loadStore() {
+        try {
+          const raw = window.localStorage.getItem(STORAGE_KEY);
+          if (!raw) return createDefaultStore();
+          const parsed = JSON.parse(raw);
+          const base = createDefaultStore();
+          if (parsed && typeof parsed === 'object') {
+            if (parsed.prefs && typeof parsed.prefs === 'object') {
+              base.prefs.ruby = parsed.prefs.ruby !== false;
+              base.prefs.sfx = parsed.prefs.sfx !== false;
+              if (typeof parsed.prefs.rate === 'number' && parsed.prefs.rate >= 0.7 && parsed.prefs.rate <= 1.3) {
+                base.prefs.rate = parsed.prefs.rate;
+              }
+            }
+            if (parsed.sets && typeof parsed.sets === 'object') {
+              ['b04_s1', 'b04_s2'].forEach(function (id) {
+                const s = parsed.sets[id];
+                if (s && typeof s === 'object') {
+                  base.sets[id] = {
+                    memoFree: typeof s.memoFree === 'string' ? s.memoFree : '',
+                    bestScore: typeof s.bestScore === 'number' ? s.bestScore : null,
+                    attempts: typeof s.attempts === 'number' ? s.attempts : 0,
+                    lastResult: s.lastResult && typeof s.lastResult === 'object' ? s.lastResult : null
+                  };
+                }
+              });
+            }
+          }
+          return base;
+        } catch (e) {
+          return createDefaultStore();
+        }
+      }
+
+      function saveStore() {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+        } catch (e) {
+          // プライベートモード等では静かに無視
+        }
+      }
+
+      let store = loadStore();
+
+      /* =====================================================================
+         3. INTEGRATION_MOCK_HOOKS
+         ===================================================================== */
+      function onNavigateHome() {
+        TTSManager.stop();
+        showView('select');
+        renderSetCards();
+      }
+
+      function recordIntegratedScore(setId, resultObj) {
+        const rec = store.sets[setId];
+        if (!rec) return;
+        rec.attempts += 1;
+        if (rec.bestScore === null || resultObj.totalScore > rec.bestScore) {
+          rec.bestScore = resultObj.totalScore;
+        }
+        rec.lastResult = resultObj;
+        saveStore();
+      }
+
+      function onGoNextMock() {
+        location.href='b5.html';
+      }
+
+      /* =====================================================================
+         4. SfxManager（Web Audio API オフライン合成）
+         ===================================================================== */
+      const SfxManager = (function () {
+        let ctx = null;
+        let enabled = store.prefs.sfx;
+
+        function ensureCtx() {
+          if (!ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            try { ctx = new AC(); } catch (e) { return null; }
+          }
+          if (ctx.state === 'suspended') {
+            ctx.resume().catch(function () {});
+          }
+          return ctx;
+        }
+
+        function tone(freq, dur, type, vol, delay) {
+          if (!enabled) return;
+          const ac = ensureCtx();
+          if (!ac) return;
+          try {
+            const now = ac.currentTime + (delay || 0);
+            const osc = ac.createOscillator();
+            const g = ac.createGain();
+            osc.type = type || 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.exponentialRampToValueAtTime(vol || 0.1, now + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+            osc.connect(g);
+            g.connect(ac.destination);
+            osc.start(now);
+            osc.stop(now + dur + 0.02);
+          } catch (e) {}
+        }
+
+        return {
+          unlock: ensureCtx,
+          setEnabled: function (v) { enabled = !!v; },
+          click: function () { tone(620, 0.055, 'triangle', 0.075, 0); },
+          hint: function () { tone(740, 0.09, 'sine', 0.085, 0); tone(880, 0.11, 'sine', 0.075, 0.08); },
+          ok: function () { tone(587.33, 0.12, 'sine', 0.12, 0); tone(880, 0.22, 'sine', 0.12, 0.1); },
+          partial: function () { tone(523.25, 0.12, 'triangle', 0.1, 0); tone(659.25, 0.18, 'triangle', 0.1, 0.1); },
+          ng: function () { tone(240, 0.13, 'sawtooth', 0.05, 0); tone(195, 0.2, 'sawtooth', 0.05, 0.1); },
+          finish: function () {
+            tone(523.25, 0.12, 'sine', 0.11, 0);
+            tone(659.25, 0.12, 'sine', 0.11, 0.1);
+            tone(783.99, 0.14, 'sine', 0.11, 0.2);
+            tone(1046.5, 0.28, 'sine', 0.12, 0.32);
+          }
+        };
+      })();
+
+      /* =====================================================================
+         5. TTSManager（Web Speech API 安定化読み上げ）
+         ===================================================================== */
+      const TTSManager = (function () {
+        const supported = ('speechSynthesis' in window) && ('SpeechSynthesisUtterance' in window);
+        const PREFERRED = ['Nanami', 'Kyoko', 'Haruka', 'Ayumi', 'O-Ren', 'Hattori', 'Ichiro', 'Google 日本語'];
+        let chosenVoice = null;
+        let speakToken = 0;
+        let active = false;
+        let warmed = false;
+
+        function pickVoice() {
+          if (!supported) return null;
+          try {
+            const voices = window.speechSynthesis.getVoices() || [];
+            const ja = voices.filter(function (v) { return v.lang && v.lang.toLowerCase().indexOf('ja') === 0; });
+            if (!ja.length) return null;
+            const localJa = ja.filter(function (v) { return v.localService === true; });
+            const pool = localJa.length ? localJa : ja;
+            for (let i = 0; i < PREFERRED.length; i++) {
+              const name = PREFERRED[i];
+              const hit = pool.find(function (v) { return v.name && v.name.indexOf(name) !== -1; });
+              if (hit) return hit;
+            }
+            return pool[0];
+          } catch (e) {
+            return null;
+          }
+        }
+
+        function warmup() {
+          if (!supported || warmed) return;
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) return;
+            const u = new SpeechSynthesisUtterance(' ');
+            u.lang = 'ja-JP';
+            u.volume = 0;
+            u.rate = 1;
+            window.speechSynthesis.speak(u);
+            warmed = true;
+          } catch (e) {}
+        }
+
+        if (supported) {
+          chosenVoice = pickVoice();
+          window.speechSynthesis.addEventListener('voiceschanged', function () {
+            chosenVoice = pickVoice();
+          });
+        }
+
+        function normalizeSpeechText(html) {
+          const temp = document.createElement('div');
+          temp.innerHTML = html;
+          temp.querySelectorAll('rt, rp, button').forEach(function (el) { el.remove(); });
+          return (temp.textContent || '')
+            .replace(/\+0\.9冊/g, 'プラスれいてんきゅうさつ')
+            .replace(/(\d+)\.(\d+)冊/g, '$1てん$2さつ')
+            .replace(/%/g, 'パーセント')
+            .replace(/［\s*空欄ア\s*］/g, 'くうらんア')
+            .replace(/［\s*ア\s*］/g, 'くうらんア')
+            .replace(/[①-⑥📄✏️🔊💡▶■]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        }
+
+        function updateUi(statusMsg) {
+          const bPlay = document.getElementById('btnPlayToggle');
+          const bStop = document.getElementById('btnPlayStop');
+          const st = document.getElementById('ttsStatusText');
+          if (bPlay) bPlay.classList.toggle('is-playing', active);
+          if (bStop) bStop.classList.toggle('hidden', !active);
+          if (st) st.textContent = statusMsg || (active ? 'よみあげ中…' : '停止中');
+        }
+
+        function stop() {
+          speakToken += 1;
+          active = false;
+          updateUi('停止中');
+          if (supported) {
+            try { window.speechSynthesis.cancel(); } catch (e) {}
+          }
+        }
+
+        function speak(text) {
+          if (!supported) {
+            updateUi('このブラウザは非対応です');
+            return;
+          }
+          if (active) { stop(); return; }
+          const token = ++speakToken;
+          active = true;
+          updateUi('よみあげ中…');
+
+          const run = function () {
+            if (token !== speakToken) return;
+            try {
+              const u = new SpeechSynthesisUtterance(text);
+              u.lang = 'ja-JP';
+              if (!chosenVoice) chosenVoice = pickVoice();
+              if (chosenVoice) u.voice = chosenVoice;
+              u.rate = store.prefs.rate || 0.95;
+              u.pitch = 1.0;
+              u.onend = function () {
+                if (token !== speakToken) return;
+                active = false;
+                updateUi('停止中');
+              };
+              u.onerror = function () {
+                if (token !== speakToken) return;
+                active = false;
+                updateUi('停止中');
+              };
+              window.speechSynthesis.speak(u);
+            } catch (e) {
+              active = false;
+              updateUi('停止中');
+            }
+          };
+
+          if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+            try { window.speechSynthesis.cancel(); } catch (e) {}
+            setTimeout(run, 25);
+          } else {
+            run();
+          }
+        }
+
+        return { warmup: warmup, stop: stop, speak: speak, normalizeSpeechText: normalizeSpeechText };
+      })();
+
+      /* =====================================================================
+         6. 状態・ヘルパー
+         ===================================================================== */
+      const state = {
+        currentSetId: null,
+        currentQIdx: 0,
+        activeSourceTab: 'all',
+        answers: null,
+        memoTimer: null,
+        toastTimer: null,
+        svgSeq: 0,
+        gaugeSeq: 0
+      };
+
+      function getCurrentSet() {
+        return SETS_DATA.find(function (s) { return s.id === state.currentSetId; }) || null;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function showToast(text) {
+        const el = document.getElementById('toastMsg');
+        if (!el) return;
+        el.textContent = text;
+        el.classList.add('show');
+        clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2600);
+      }
+
+      function showView(name) {
+        document.getElementById('viewSelect').classList.toggle('hidden', name !== 'select');
+        document.getElementById('viewWork').classList.toggle('hidden', name !== 'work');
+        document.getElementById('viewResult').classList.toggle('hidden', name !== 'result');
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+
+      function applyPrefs() {
+        document.body.classList.toggle('hide-ruby', !store.prefs.ruby);
+        const bRuby = document.getElementById('btnRubyToggle');
+        bRuby.textContent = store.prefs.ruby ? 'ふりがな ON' : 'ふりがな OFF';
+        bRuby.classList.toggle('is-off', !store.prefs.ruby);
+        bRuby.setAttribute('aria-pressed', String(store.prefs.ruby));
+
+        SfxManager.setEnabled(store.prefs.sfx);
+        const bSfx = document.getElementById('btnSfxToggle');
+        bSfx.textContent = store.prefs.sfx ? '効果音 ON' : '効果音 OFF';
+        bSfx.classList.toggle('is-off', !store.prefs.sfx);
+        bSfx.setAttribute('aria-pressed', String(store.prefs.sfx));
+
+        document.querySelectorAll('#ttsRateGroup .seg-btn').forEach(function (btn) {
+          const active = Math.abs(Number(btn.dataset.rate) - store.prefs.rate) < 0.02;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
+      }
+
+      /* =====================================================================
+         7. セット選択画面
+         ===================================================================== */
+      function renderSetCards() {
+        const grid = document.getElementById('setGrid');
+        grid.innerHTML = SETS_DATA.map(function (set) {
+          const rec = store.sets[set.id];
+          const done = rec && rec.bestScore !== null;
+          const statusText = done ? ('最高 ' + rec.bestScore + '/4点・' + rec.attempts + '回') : '未挑戦';
+          return (
+            '<article class="set-card">' +
+              '<div class="set-card-top">' +
+                '<span class="set-num-badge">' + escapeHtml(set.numLabel) + '</span>' +
+                '<span class="set-status-badge ' + (done ? 'done' : '') + '">' + escapeHtml(statusText) + '</span>' +
+              '</div>' +
+              '<h2>' + set.titleHtml + '</h2>' +
+              '<p class="set-meta">' + set.metaHtml + '</p>' +
+              '<div class="set-goal"><strong>重点：</strong>' + set.goalHtml + '</div>' +
+              '<div class="set-card-actions">' +
+                '<button type="button" class="btn btn-primary" data-start-set="' + escapeHtml(set.id) + '">' + (done ? 'もういちど挑戦 ▶' : 'スタート ▶') + '</button>' +
+              '</div>' +
+            '</article>'
+          );
+        }).join('');
+
+        grid.querySelectorAll('[data-start-set]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            SfxManager.click();
+            startSet(btn.dataset.startSet);
+          });
+        });
+      }
+
+      /* =====================================================================
+         8. SVGグラフ生成（縦棒比較 / 横棒アンケート）
+         ===================================================================== */
+      function buildSource1Svg(set) {
+        const s1 = set.source1;
+        state.svgSeq += 1;
+        const titleId = 's1Title_' + set.id + '_' + state.svgSeq;
+        const W = 560;
+        const H = 264;
+        const padL = 46;
+        const padR = 16;
+        const padT = 36;
+        const padB = 52;
+        const chartW = W - padL - padR;
+        const chartH = H - padT - padB;
+        const maxV = s1.maxVal;
+        const n = s1.items.length;
+        const step = chartW / n;
+        const barW = Math.min(26, Math.floor((step - 22) / 2));
+
+        let g = '<title id="' + titleId + '">' + escapeHtml(s1.title) + '</title>';
+
+        // 凡例
+        g += '<g transform="translate(' + padL + ', 10)">' +
+          '<rect x="0" y="0" width="12" height="12" rx="2" fill="' + s1.colorA + '"/>' +
+          '<text x="16" y="10" font-size="11.5" font-weight="700" fill="#1f2933">' + escapeHtml(s1.legendA) + '</text>' +
+          '<rect x="115" y="0" width="12" height="12" rx="2" fill="' + s1.colorB + '"/>' +
+          '<text x="131" y="10" font-size="11.5" font-weight="700" fill="#1f2933">' + escapeHtml(s1.legendB) + '</text>' +
+          '<text x="' + chartW + '" y="10" text-anchor="end" font-size="11" fill="#52606d">単位：' + escapeHtml(s1.unit) + '</text>' +
+        '</g>';
+
+        // 横目盛り線
+        const ticks = maxV === 5 ? [0, 1, 2, 3, 4, 5] : [0, 2, 4, 6, 8, 10];
+        ticks.forEach(function (tv) {
+          const y = padT + chartH - (tv / maxV) * chartH;
+          g += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="' + (tv === 0 ? '#52606d' : '#dce4e8') + '" stroke-width="' + (tv === 0 ? '1.4' : '1') + '"/>';
+          g += '<text x="' + (padL - 8) + '" y="' + (y + 4) + '" text-anchor="end" font-size="11" fill="#52606d">' + tv + '</text>';
+        });
+
+        // 棒
+        s1.items.forEach(function (it, i) {
+          const cx = padL + step * i + step / 2;
+          const xA = cx - barW - 2;
+          const xB = cx + 2;
+          const hA = (it.a / maxV) * chartH;
+          const hB = (it.b / maxV) * chartH;
+          const yA = padT + chartH - hA;
+          const yB = padT + chartH - hB;
+
+          g += '<rect x="' + xA + '" y="' + yA + '" width="' + barW + '" height="' + hA + '" rx="3" fill="' + s1.colorA + '"/>';
+          g += '<text x="' + (xA + barW / 2) + '" y="' + (yA - 4) + '" text-anchor="middle" font-size="10.5" font-weight="700" fill="#52606d">' + it.a + '</text>';
+
+          g += '<rect x="' + xB + '" y="' + yB + '" width="' + barW + '" height="' + hB + '" rx="3" fill="' + s1.colorB + '"/>';
+          g += '<text x="' + (xB + barW / 2) + '" y="' + (yB - 4) + '" text-anchor="middle" font-size="10.5" font-weight="700" fill="' + s1.colorB + '">' + it.b + '</text>';
+
+          g += '<text x="' + cx + '" y="' + (padT + chartH + 18) + '" text-anchor="middle" font-size="12" font-weight="700" fill="#1f2933">' + escapeHtml(it.label) + '</text>';
+          if (s1.showDiff && it.diff) {
+            g += '<text x="' + cx + '" y="' + (padT + chartH + 34) + '" text-anchor="middle" font-size="10.5" font-weight="700" fill="' + (it.badge === '伸び最大' ? '#c96f00' : '#52606d') + '">(' + escapeHtml(it.diff) + ')</text>';
+          } else if (typeof it.sum === 'number') {
+            g += '<text x="' + cx + '" y="' + (padT + chartH + 34) + '" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1b5e73">計' + it.sum + '</text>';
+          }
+        });
+
+        let pills = '';
+        if (s1.showDiff) {
+          pills = '<div class="sum-pills"><span class="sum-pill">6月最多：3年（4.4冊）</span><span class="sum-pill">伸び最大：6年（+0.9冊）</span></div>';
+        } else {
+          pills = '<div class="sum-pills">' + s1.items.map(function (it) {
+            return '<span class="sum-pill">' + escapeHtml(it.label) + '：合計 ' + it.sum + 'か所</span>';
+          }).join('') + '</div>';
+        }
+
+        return '<svg class="chart-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-labelledby="' + titleId + '">' + g + '</svg>' +
+          pills +
+          '<p class="chart-note">' + escapeHtml(s1.note) + '</p>';
+      }
+
+      function buildSource2Svg(set) {
+        const s2 = set.source2;
+        state.svgSeq += 1;
+        const titleId = 's2Title_' + set.id + '_' + state.svgSeq;
+        const W = 560;
+        const rowH = 52;
+        const padT = 14;
+        const padL = 12;
+        const padR = 16;
+        const H = padT + s2.items.length * rowH + 10;
+        const maxBarW = W - padL - padR - 108;
+
+        let g = '<title id="' + titleId + '">' + escapeHtml(s2.title) + '</title>';
+
+        s2.items.forEach(function (it, i) {
+          const y = padT + i * rowH;
+          const bw = Math.max(8, (it.count / s2.maxCount) * maxBarW);
+          const color = i === 0 ? '#1b5e73' : (i === 1 ? '#2e7d8f' : (i === 2 ? '#5d9dab' : '#8fb9c4'));
+
+          g += '<text x="' + padL + '" y="' + (y + 15) + '" font-size="12.5" font-weight="700" fill="#1f2933">' + escapeHtml(it.label) + '</text>';
+          g += '<rect x="' + padL + '" y="' + (y + 22) + '" width="' + maxBarW + '" height="18" rx="5" fill="#eef4f5"/>';
+          g += '<rect x="' + padL + '" y="' + (y + 22) + '" width="' + bw + '" height="18" rx="5" fill="' + color + '"/>';
+          g += '<text x="' + (padL + maxBarW + 10) + '" y="' + (y + 35) + '" font-size="12" font-weight="700" fill="#1b5e73">' + it.count + '人 (' + it.pct + '%)</text>';
+        });
+
+        return '<svg class="chart-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-labelledby="' + titleId + '">' + g + '</svg>' +
+          '<p class="chart-note">' + escapeHtml(s2.note) + '</p>';
+      }
+
+      /* =====================================================================
+         9. ワークスペース描画
+         ===================================================================== */
+      function startSet(setId) {
+        TTSManager.stop();
+        state.currentSetId = setId;
+        state.currentQIdx = 0;
+        state.activeSourceTab = 'all';
+        state.answers = {
+          q1: { selected: null, submitted: false, isCorrect: false, showHint: false },
+          q2: { selected: null, submitted: false, isCorrect: false, showHint: false },
+          q3: { text: '', checked: false, selfScore: null, submitted: false, showHint: false, checkResults: null }
+        };
+
+        const set = getCurrentSet();
+        if (!set) return;
+
+        document.getElementById('workSetTitle').innerHTML = set.numLabel + '：' + set.titleHtml;
+        document.getElementById('workSetGoal').innerHTML = '重点：' + set.goalHtml;
+
+        // 下書き
+        const draftBody = document.getElementById('draftBody');
+        draftBody.innerHTML = set.draftParagraphs.map(function (p) {
+          return '<div class="draft-para"><span class="draft-role">' + escapeHtml(p.role) + '</span>' + p.html + '</div>';
+        }).join('');
+        draftBody.querySelectorAll('[data-compare]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            SfxManager.click();
+            highlightEvidence([btn.dataset.compare], null, true);
+          });
+        });
+
+        // 資料1〜3
+        document.getElementById('src1Title').textContent = set.source1.title;
+        document.getElementById('src1Body').innerHTML = buildSource1Svg(set);
+
+        document.getElementById('src2Title').textContent = set.source2.title;
+        document.getElementById('src2Body').innerHTML = buildSource2Svg(set);
+
+        document.getElementById('src3Body').innerHTML = set.source3.map(function (q) {
+          return (
+            '<div class="quote-box ' + (q.kind === 'book' ? 'is-book' : '') + '">' +
+              '<div class="quote-head">' + escapeHtml(q.head) + '</div>' +
+              '<div>' + q.bodyHtml + '</div>' +
+              '<div class="quote-cite">' + escapeHtml(q.cite) + '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        // メモ復元
+        const memoInput = document.getElementById('memoFreeInput');
+        memoInput.value = (store.sets[setId] && store.sets[setId].memoFree) || '';
+        renderMemoClearButton(false);
+
+        setSourceTab('all');
+        setMobilePane('right');
+        clearHighlights();
+        applyPrefs();
+        renderQuestionSteps();
+        renderCurrentQuestion();
+        showView('work');
+      }
+
+      function setSourceTab(tab) {
+        state.activeSourceTab = tab;
+        document.querySelectorAll('#sourceTabs .src-tab-btn').forEach(function (btn) {
+          const active = btn.dataset.srcTab === tab;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-selected', String(active));
+        });
+        document.getElementById('cardDraft').classList.toggle('hidden', tab !== 'all' && tab !== 'draft');
+        document.getElementById('cardSource1').classList.toggle('hidden', tab !== 'all' && tab !== 'source1');
+        document.getElementById('cardSource2').classList.toggle('hidden', tab !== 'all' && tab !== 'source2');
+        document.getElementById('cardSource3').classList.toggle('hidden', tab !== 'all' && tab !== 'source3');
+      }
+
+      function setMobilePane(pane) {
+        document.getElementById('workspaceGrid').dataset.mobilePane = pane;
+        const bL = document.getElementById('mTabLeft');
+        const bR = document.getElementById('mTabRight');
+        bL.classList.toggle('active', pane === 'left');
+        bL.setAttribute('aria-selected', String(pane === 'left'));
+        bR.classList.toggle('active', pane === 'right');
+        bR.setAttribute('aria-selected', String(pane === 'right'));
+      }
+
+      function clearHighlights() {
+        document.querySelectorAll('.hl-evidence').forEach(function (el) { el.classList.remove('hl-evidence'); });
+      }
+
+      function highlightEvidence(sources, underlineId, shouldScroll) {
+        clearHighlights();
+        if (state.activeSourceTab !== 'all') setSourceTab('all');
+        let firstEl = null;
+        if (underlineId) {
+          const uEl = document.getElementById(underlineId);
+          if (uEl) {
+            uEl.classList.add('hl-evidence');
+            firstEl = uEl;
+          }
+        }
+        const map = { source1: 'cardSource1', source2: 'cardSource2', source3: 'cardSource3' };
+        if (sources && sources.length) {
+          sources.forEach(function (sKey) {
+            const card = document.getElementById(map[sKey]);
+            if (card) {
+              card.classList.add('hl-evidence');
+              if (!firstEl) firstEl = card;
+            }
+          });
+        }
+        if (shouldScroll && firstEl) {
+          if (window.innerWidth <= 899) setMobilePane('left');
+          setTimeout(function () {
+            firstEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 60);
+        }
+      }
+
+      function renderMemoClearButton(asking) {
+        const wrap = document.getElementById('memoClearWrap');
+        if (!asking) {
+          wrap.innerHTML = '<button type="button" id="btnMemoClearAsk" class="btn btn-soft btn-sm">メモを消す</button>';
+          document.getElementById('btnMemoClearAsk').addEventListener('click', function () {
+            const val = document.getElementById('memoFreeInput').value;
+            if (!val.trim()) { showToast('消すメモはありません。'); return; }
+            SfxManager.click();
+            renderMemoClearButton(true);
+          });
+        } else {
+          wrap.innerHTML =
+            '<span class="inline-confirm">' +
+              '本当に消しますか？' +
+              '<button type="button" id="btnMemoClearYes" class="btn btn-ng btn-sm" style="min-height:28px;padding:2px 8px;">消す</button>' +
+              '<button type="button" id="btnMemoClearNo" class="btn btn-soft btn-sm" style="min-height:28px;padding:2px 8px;">やめる</button>' +
+            '</span>';
+          document.getElementById('btnMemoClearYes').addEventListener('click', function () {
+            SfxManager.click();
+            document.getElementById('memoFreeInput').value = '';
+            if (store.sets[state.currentSetId]) {
+              store.sets[state.currentSetId].memoFree = '';
+              saveStore();
+            }
+            document.getElementById('memoSaveState').textContent = 'メモを消しました';
+            renderMemoClearButton(false);
+          });
+          document.getElementById('btnMemoClearNo').addEventListener('click', function () {
+            SfxManager.click();
+            renderMemoClearButton(false);
+          });
+        }
+      }
+
+      function getCurrentReadableText() {
+        const set = getCurrentSet();
+        if (!set) return '';
+        const tab = state.activeSourceTab;
+        const parts = [];
+        if (tab === 'all' || tab === 'draft') {
+          parts.push('レポート下書き。' + set.draftParagraphs.map(function (p) {
+            return TTSManager.normalizeSpeechText(p.html);
+          }).join(' '));
+        }
+        if (tab === 'all' || tab === 'source1') {
+          parts.push('資料1。' + set.source1.title + '。' + set.source1.items.map(function (it) {
+            return it.label + '、' + set.source1.legendA + ' ' + it.a + set.source1.unit + '、' + set.source1.legendB + ' ' + it.b + set.source1.unit;
+          }).join('。'));
+        }
+        if (tab === 'all' || tab === 'source2') {
+          parts.push('資料2。' + set.source2.title + '。' + set.source2.items.map(function (it) {
+            return it.label + ' ' + it.count + '人、' + it.pct + 'パーセント';
+          }).join('。'));
+        }
+        if (tab === 'all' || tab === 'source3') {
+          parts.push('資料3。' + set.source3.map(function (q) {
+            return q.head + '。' + TTSManager.normalizeSpeechText(q.bodyHtml);
+          }).join(' '));
+        }
+        return TTSManager.normalizeSpeechText(parts.join(' '));
+      }
+
+      function renderQuestionSteps() {
+        const set = getCurrentSet();
+        if (!set) return;
+        const wrap = document.getElementById('qStepTabs');
+        wrap.innerHTML = set.questions.map(function (q, idx) {
+          const ans = state.answers[q.id];
+          let cls = '';
+          let sub = '未回答';
+          if (q.type === 'choice' && ans.submitted) {
+            cls = ans.isCorrect ? 'status-ok' : 'status-ng';
+            sub = ans.isCorrect ? '正解 ○' : 'まちがい ×';
+          } else if (q.type === 'written' && ans.submitted) {
+            if (ans.selfScore === 2) { cls = 'status-ok'; sub = 'できた 2点'; }
+            else if (ans.selfScore === 1) { cls = 'status-partial'; sub = 'おしい 1点'; }
+            else { cls = 'status-ng'; sub = 'もういちど 0点'; }
+          } else if (q.type === 'written' && ans.checked) {
+            sub = '採点待ち';
+          }
+          return (
+            '<button type="button" class="q-step-btn ' + (idx === state.currentQIdx ? 'active' : '') + ' ' + cls + '" role="tab" data-qidx="' + idx + '">' +
+              '<span>' + escapeHtml(q.label) + '</span>' +
+              '<small>' + escapeHtml(sub) + '</small>' +
+            '</button>'
+          );
+        }).join('');
+
+        wrap.querySelectorAll('[data-qidx]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            SfxManager.click();
+            state.currentQIdx = Number(btn.dataset.qidx);
+            clearHighlights();
+            renderQuestionSteps();
+            renderCurrentQuestion();
+          });
+        });
+      }
+
+      function isAllCompleted() {
+        return !!(state.answers && state.answers.q1.submitted && state.answers.q2.submitted && state.answers.q3.submitted);
+      }
+
+      function renderCurrentQuestion() {
+        const set = getCurrentSet();
+        if (!set) return;
+        const q = set.questions[state.currentQIdx];
+        const ans = state.answers[q.id];
+        const body = document.getElementById('quizBody');
+        const btnSubmit = document.getElementById('btnSubmit');
+        const btnNextQ = document.getElementById('btnNextQ');
+        const hintContainer = document.getElementById('hintContainer');
+        const feedbackContainer = document.getElementById('feedbackContainer');
+
+        if (q.type === 'choice') {
+          const choicesHtml = q.choices.map(function (cText, i) {
+            let cls = 'choice-btn';
+            if (ans.submitted) {
+              if (i === q.answerIndex) cls += ' is-correct';
+              else if (i === ans.selected) cls += ' is-wrong';
+            } else if (i === ans.selected) {
+              cls += ' selected';
+            }
+            return (
+              '<button type="button" class="' + cls + '" data-choice="' + i + '" ' + (ans.submitted ? 'disabled' : '') + '>' +
+                '<span class="choice-num">' + (i + 1) + '</span>' +
+                '<span>' + escapeHtml(cText) + '</span>' +
+              '</button>'
+            );
+          }).join('');
+
+          body.innerHTML =
+            '<div class="q-header-row">' +
+              '<span class="q-num-badge">Q' + (state.currentQIdx + 1) + '（' + q.points + '点）</span>' +
+              '<p class="q-prompt">' + q.promptHtml + '</p>' +
+            '</div>' +
+            '<div class="choice-list" role="radiogroup">' + choicesHtml + '</div>';
+
+          body.querySelectorAll('[data-choice]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              if (ans.submitted) return;
+              SfxManager.click();
+              ans.selected = Number(btn.dataset.choice);
+              renderCurrentQuestion();
+            });
+          });
+
+          btnSubmit.classList.toggle('hidden', ans.submitted);
+          btnSubmit.textContent = 'こたえ合わせ';
+          btnSubmit.disabled = ans.selected === null;
+          btnNextQ.classList.toggle('hidden', !ans.submitted);
+          btnNextQ.textContent = isAllCompleted() ? 'けっかを見る ▶' : 'つぎの問題へ ▶';
+        } else {
+          const len = (ans.text || '').trim().length;
+          const lenOk = len >= q.minChars && len <= q.maxChars;
+          const condHtml = q.conditions.map(function (c) { return '<li>' + escapeHtml(c) + '</li>'; }).join('');
+
+          body.innerHTML =
+            '<div class="q-header-row">' +
+              '<span class="q-num-badge">Q' + (state.currentQIdx + 1) + '（' + q.points + '点）</span>' +
+              '<p class="q-prompt">' + q.promptHtml + '</p>' +
+            '</div>' +
+            '<div class="cond-guide"><strong>いれる2つのこと（めやす ' + q.minChars + '〜' + q.maxChars + '文字）</strong><ul>' + condHtml + '</ul></div>' +
+            '<textarea id="q3Input" class="report-input" placeholder="ここに［空欄ア］に入る文を書いてみよう。">' + escapeHtml(ans.text) + '</textarea>' +
+            '<div class="char-counter-row">' +
+              '<span id="q3CharPill" class="char-pill ' + (len === 0 ? '' : (lenOk ? 'ok' : 'warn')) + '">いま ' + len + ' 文字（めやす：' + q.minChars + '〜' + q.maxChars + '文字）</span>' +
+              '<span style="font-size:0.78rem;color:var(--muted);">※書き直して再チェックできます</span>' +
+            '</div>';
+
+          const q3Input = document.getElementById('q3Input');
+          q3Input.addEventListener('input', function () {
+            ans.text = q3Input.value;
+            const n = ans.text.trim().length;
+            const pill = document.getElementById('q3CharPill');
+            if (pill) {
+              pill.textContent = 'いま ' + n + ' 文字（めやす：' + q.minChars + '〜' + q.maxChars + '文字）';
+              pill.classList.remove('ok', 'warn');
+              if (n > 0) pill.classList.add((n >= q.minChars && n <= q.maxChars) ? 'ok' : 'warn');
+            }
+          });
+
+          btnSubmit.classList.remove('hidden');
+          btnSubmit.textContent = ans.checked ? '再チェックする' : 'こたえ合わせ';
+          btnSubmit.disabled = false;
+          btnNextQ.classList.toggle('hidden', !isAllCompleted());
+          btnNextQ.textContent = 'けっかを見る ▶';
+        }
+
+        // ヒント
+        if (ans.showHint) {
+          hintContainer.classList.remove('hidden');
+          hintContainer.innerHTML =
+            '<div class="hint-box">' +
+              '<div class="hint-box-head">' +
+                '<span>ヒント</span>' +
+                '<button type="button" id="btnJumpHint" class="btn btn-soft btn-sm">資料を光らせる</button>' +
+              '</div>' +
+              '<div>' + q.hintHtml + '</div>' +
+            '</div>';
+          document.getElementById('btnJumpHint').addEventListener('click', function () {
+            SfxManager.click();
+            highlightEvidence(q.evidenceSources, q.evidenceUnderline, true);
+          });
+        } else {
+          hintContainer.classList.add('hidden');
+          hintContainer.innerHTML = '';
+        }
+
+        // フィードバック
+        if (q.type === 'choice' && ans.submitted) {
+          feedbackContainer.classList.remove('hidden');
+          feedbackContainer.innerHTML =
+            '<div class="feedback-box ' + (ans.isCorrect ? 'ok' : 'ng') + '">' +
+              '<div class="feedback-head">' +
+                '<span>' + (ans.isCorrect ? '○ 正解！（1点）' : '× もういちど確認しよう') + '</span>' +
+                '<button type="button" id="btnShowEvidence" class="btn btn-soft btn-sm">根拠をハイライト</button>' +
+              '</div>' +
+              '<div>' + q.explainHtml + '</div>' +
+            '</div>';
+          document.getElementById('btnShowEvidence').addEventListener('click', function () {
+            SfxManager.click();
+            highlightEvidence(q.evidenceSources, q.evidenceUnderline, true);
+          });
+        } else if (q.type === 'written' && ans.checked && ans.checkResults) {
+          const cr = ans.checkResults;
+          const itemsHtml = cr.items.map(function (it) {
+            return '<div class="check-item ' + (it.ok ? 'ok' : 'warn') + '">' +
+              '<span>' + escapeHtml(it.label) + '</span>' +
+              '<span>' + (it.ok ? 'はいっていそう' : 'もういちどかくにん') + '</span>' +
+            '</div>';
+          }).join('');
+          const boxCls = ans.submitted ? (ans.selfScore === 2 ? 'ok' : (ans.selfScore === 1 ? 'partial' : 'ng')) : 'partial';
+          feedbackContainer.classList.remove('hidden');
+          feedbackContainer.innerHTML =
+            '<div class="feedback-box ' + boxCls + '">' +
+              '<div class="feedback-head">' +
+                '<span>' + (ans.submitted ? ('自己採点：' + (ans.selfScore === 2 ? 'できた（2点）' : ans.selfScore === 1 ? 'おしい（1点）' : 'もういちど（0点）')) : '2要素自動チェック結果') + '</span>' +
+                '<button type="button" id="btnShowEvidence" class="btn btn-soft btn-sm">根拠をハイライト</button>' +
+              '</div>' +
+              '<div class="check-grid">' +
+                '<div class="check-item ' + (cr.lenOk ? 'ok' : 'warn') + '"><span>文字数：' + cr.len + '文字（めやす ' + q.minChars + '〜' + q.maxChars + '文字）</span><span>' + (cr.lenOk ? 'ちょうどよい' : 'もういちどかくにん') + '</span></div>' +
+                itemsHtml +
+              '</div>' +
+              '<div class="model-answer-box"><strong>模範解答の例</strong><div>' + escapeHtml(q.modelAnswer) + '</div></div>' +
+              '<div class="self-grade-panel">' +
+                '<p>模範解答と比べて自己採点しよう：</p>' +
+                '<div class="self-grade-btns">' +
+                  '<button type="button" class="btn ' + (ans.selfScore === 2 ? 'btn-ok' : 'btn-soft') + ' btn-sm" data-grade="2">できた（2点）</button>' +
+                  '<button type="button" class="btn ' + (ans.selfScore === 1 ? 'btn-warn' : 'btn-soft') + ' btn-sm" data-grade="1">おしい（1点）</button>' +
+                  '<button type="button" class="btn ' + (ans.selfScore === 0 ? 'btn-ng' : 'btn-soft') + ' btn-sm" data-grade="0">もういちど（0点）</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>';
+          document.getElementById('btnShowEvidence').addEventListener('click', function () {
+            SfxManager.click();
+            highlightEvidence(q.evidenceSources, q.evidenceUnderline, true);
+          });
+          feedbackContainer.querySelectorAll('[data-grade]').forEach(function (gBtn) {
+            gBtn.addEventListener('click', function () {
+              const sc = Number(gBtn.dataset.grade);
+              ans.selfScore = sc;
+              ans.submitted = true;
+              if (sc === 2) SfxManager.ok();
+              else if (sc === 1) SfxManager.partial();
+              else SfxManager.ng();
+              renderQuestionSteps();
+              renderCurrentQuestion();
+            });
+          });
+        } else {
+          feedbackContainer.classList.add('hidden');
+          feedbackContainer.innerHTML = '';
+        }
+      }
+
+      function handleSubmit() {
+        const set = getCurrentSet();
+        if (!set) return;
+        const q = set.questions[state.currentQIdx];
+        const ans = state.answers[q.id];
+
+        if (q.type === 'choice') {
+          if (ans.selected === null) return;
+          ans.submitted = true;
+          ans.isCorrect = ans.selected === q.answerIndex;
+          if (ans.isCorrect) SfxManager.ok(); else SfxManager.ng();
+          highlightEvidence(q.evidenceSources, q.evidenceUnderline, false);
+        } else {
+          const text = (ans.text || '').trim();
+          if (!text) { showToast('まずは答えを1文以上書いてみよう。'); return; }
+          const len = text.length;
+          ans.checked = true;
+          ans.checkResults = {
+            len: len,
+            lenOk: len >= q.minChars && len <= q.maxChars,
+            items: q.checks.map(function (chk) {
+              const hit = chk.keywords.some(function (kw) { return text.indexOf(kw) !== -1; });
+              return { label: chk.label, ok: hit };
+            })
+          };
+          SfxManager.partial();
+          highlightEvidence(q.evidenceSources, q.evidenceUnderline, false);
+        }
+        renderQuestionSteps();
+        renderCurrentQuestion();
+      }
+
+      /* =====================================================================
+         10. 結果画面
+         ===================================================================== */
+      function showResult() {
+        TTSManager.stop();
+        const set = getCurrentSet();
+        if (!set) return;
+        const q1S = state.answers.q1.isCorrect ? 1 : 0;
+        const q2S = state.answers.q2.isCorrect ? 1 : 0;
+        const q3S = typeof state.answers.q3.selfScore === 'number' ? state.answers.q3.selfScore : 0;
+        const total = q1S + q2S + q3S;
+        const pct = Math.round((total / 4) * 100);
+
+        recordIntegratedScore(set.id, {
+          q1: q1S, q2: q2S, q3: q3S, totalScore: total, pct: pct,
+          q3Text: (state.answers.q3.text || '').trim(),
+          timestamp: new Date().toISOString()
+        });
+        SfxManager.finish();
+
+        document.getElementById('resultSetTitle').innerHTML = set.numLabel + '：' + set.titleHtml;
+        state.gaugeSeq += 1;
+        const gradId = 'scoreGrad_b04_' + state.gaugeSeq;
+        const r = 58;
+        const circ = 2 * Math.PI * r;
+        const offset = circ * (1 - pct / 100);
+        document.getElementById('scoreGaugeWrap').innerHTML =
+          '<svg width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="' + total + '点 / 4点">' +
+            '<defs><linearGradient id="' + gradId + '" x1="0%" y1="0%" x2="100%" y2="100%">' +
+              '<stop offset="0%" stop-color="#1b5e73"/><stop offset="100%" stop-color="#c96f00"/>' +
+            '</linearGradient></defs>' +
+            '<circle cx="80" cy="80" r="' + r + '" fill="none" stroke="#dcecf0" stroke-width="14"/>' +
+            '<circle cx="80" cy="80" r="' + r + '" fill="none" stroke="url(#' + gradId + ')" stroke-width="14" stroke-linecap="round" stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + offset.toFixed(2) + '" transform="rotate(-90 80 80)"/>' +
+            '<text x="80" y="76" text-anchor="middle" font-size="30" font-weight="700" fill="#1b5e73">' + total + '/4</text>' +
+            '<text x="80" y="102" text-anchor="middle" font-size="14" font-weight="700" fill="#52606d">' + pct + '%</text>' +
+          '</svg>';
+
+        document.getElementById('resultMessage').textContent = total === 4 ? 'まんてん達成！すばらしい推敲です！' : (total >= 3 ? 'とてもよく資料を読み比べられました！' : 'いいスタートです！根拠資料を見直してみよう。');
+        document.getElementById('resultSub').textContent = '最高スコア：' + store.sets[set.id].bestScore + '/4点（' + store.sets[set.id].attempts + '回目）';
+
+        document.getElementById('reviewList').innerHTML =
+          '<div class="review-item"><div class="review-item-main"><h4>Q1：資料照合</h4><p>正解は ' + (set.questions[0].answerIndex + 1) + ' 番です。</p></div><span class="review-score-pill ' + (q1S ? 'ok' : 'ng') + '">' + q1S + ' / 1点</span></div>' +
+          '<div class="review-item"><div class="review-item-main"><h4>Q2：引用・推敲</h4><p>正解は ' + (set.questions[1].answerIndex + 1) + ' 番です。</p></div><span class="review-score-pill ' + (q2S ? 'ok' : 'ng') + '">' + q2S + ' / 1点</span></div>' +
+          '<div class="review-item"><div class="review-item-main"><h4>Q3：結びの記述</h4><p>あなたの記述：' + escapeHtml((state.answers.q3.text || '').trim() || '（未入力）') + '</p><p>模範解答例：' + escapeHtml(set.questions[2].modelAnswer) + '</p></div><span class="review-score-pill ' + (q3S === 2 ? 'ok' : (q3S === 1 ? 'partial' : 'ng')) + '">' + q3S + ' / 2点</span></div>';
+
+        const savedMemo = (store.sets[set.id] && store.sets[set.id].memoFree || '').trim();
+        const memoBox = document.getElementById('savedMemoBox');
+        if (savedMemo) {
+          document.getElementById('savedMemoText').textContent = savedMemo;
+          memoBox.classList.remove('hidden');
+        } else {
+          memoBox.classList.add('hidden');
+        }
+
+        showView('result');
+      }
+
+      /* =====================================================================
+         11. 安全な初期化 init()
+         ===================================================================== */
+      function init() {
+        const onFirstInteract = function (ev) {
+          SfxManager.unlock();
+          const isSpeech = ev.target && ev.target.closest ? ev.target.closest('[data-speech-control]') : null;
+          if (!isSpeech) TTSManager.warmup();
+        };
+        document.addEventListener('pointerdown', onFirstInteract, { capture: true, once: true });
+        document.addEventListener('keydown', onFirstInteract, { capture: true, once: true });
+
+        document.getElementById('btnHomeBrand').addEventListener('click', function () { SfxManager.click(); onNavigateHome(); });
+        document.getElementById('btnHomeNav').addEventListener('click', function () { SfxManager.click(); onNavigateHome(); });
+        document.getElementById('btnBackToSelect').addEventListener('click', function () { SfxManager.click(); onNavigateHome(); });
+
+        document.getElementById('btnRubyToggle').addEventListener('click', function () {
+          SfxManager.click(); store.prefs.ruby = !store.prefs.ruby; saveStore(); applyPrefs();
+        });
+        document.getElementById('btnSfxToggle').addEventListener('click', function () {
+          store.prefs.sfx = !store.prefs.sfx; saveStore(); applyPrefs(); if (store.prefs.sfx) SfxManager.click();
+        });
+
+        document.getElementById('btnTeacherMemo').addEventListener('click', function () {
+          SfxManager.click(); document.getElementById('teacherModal').classList.remove('hidden');
+        });
+        document.getElementById('btnCloseTeacherModal').addEventListener('click', function () {
+          document.getElementById('teacherModal').classList.add('hidden');
+        });
+        document.getElementById('teacherModal').addEventListener('click', function (ev) {
+          if (ev.target === this) document.getElementById('teacherModal').classList.add('hidden');
+        });
+        document.addEventListener('keydown', function (ev) {
+          const tag = ev.target && ev.target.tagName ? ev.target.tagName.toUpperCase() : '';
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+          if (ev.key === 'Escape') document.getElementById('teacherModal').classList.add('hidden');
+        });
+
+        document.getElementById('mTabLeft').addEventListener('click', function () { SfxManager.click(); setMobilePane('left'); });
+        document.getElementById('mTabRight').addEventListener('click', function () { SfxManager.click(); setMobilePane('right'); });
+
+        document.querySelectorAll('#sourceTabs .src-tab-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            SfxManager.click();
+            TTSManager.stop();
+            setSourceTab(btn.dataset.srcTab);
+          });
+        });
+
+        document.getElementById('btnPlayToggle').addEventListener('click', function () {
+          TTSManager.speak(getCurrentReadableText());
+        });
+        document.getElementById('btnPlayStop').addEventListener('click', function () {
+          TTSManager.stop();
+        });
+        document.querySelectorAll('#ttsRateGroup .seg-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            SfxManager.click(); store.prefs.rate = Number(btn.dataset.rate) || 0.95; saveStore(); applyPrefs();
+          });
+        });
+
+        document.getElementById('memoFreeInput').addEventListener('input', function () {
+          const val = this.value;
+          const st = document.getElementById('memoSaveState');
+          st.textContent = '保存中…';
+          clearTimeout(state.memoTimer);
+          state.memoTimer = setTimeout(function () {
+            if (store.sets[state.currentSetId]) {
+              store.sets[state.currentSetId].memoFree = val;
+              saveStore();
+              st.textContent = '自動保存しました';
+            }
+          }, 250);
+        });
+
+        document.getElementById('btnHint').addEventListener('click', function () {
+          const set = getCurrentSet();
+          if (!set) return;
+          SfxManager.hint();
+          const q = set.questions[state.currentQIdx];
+          state.answers[q.id].showHint = !state.answers[q.id].showHint;
+          if (state.answers[q.id].showHint) {
+            highlightEvidence(q.evidenceSources, q.evidenceUnderline, false);
+          }
+          renderCurrentQuestion();
+        });
+        document.getElementById('btnSubmit').addEventListener('click', handleSubmit);
+        document.getElementById('btnNextQ').addEventListener('click', function () {
+          const set = getCurrentSet();
+          if (!set) return;
+          SfxManager.click();
+          if (isAllCompleted()) { showResult(); return; }
+          if (state.currentQIdx < set.questions.length - 1) state.currentQIdx += 1;
+          else {
+            const un = set.questions.findIndex(function (q) { return !state.answers[q.id].submitted; });
+            if (un !== -1) state.currentQIdx = un;
+          }
+          clearHighlights();
+          renderQuestionSteps();
+          renderCurrentQuestion();
+        });
+
+        document.getElementById('btnRetrySet').addEventListener('click', function () {
+          SfxManager.click(); if (state.currentSetId) startSet(state.currentSetId);
+        });
+        document.getElementById('btnOtherSet').addEventListener('click', function () {
+          SfxManager.click();
+          const other = SETS_DATA.find(function (s) { return s.id !== state.currentSetId; });
+          if (other) startSet(other.id);
+        });
+        document.getElementById('btnResultHome').addEventListener('click', function () {
+          SfxManager.click(); onNavigateHome();
+        });
+
+        applyPrefs();
+        renderSetCards();
+        showView('select');
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () {
+          try { init(); } catch (e) { console.error(e); }
+        });
+      } else {
+        try { init(); } catch (e) { console.error(e); }
+      }
+    })();
+  </script>
+</body>
+</html>
