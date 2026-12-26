@@ -125,12 +125,24 @@ function paintStory(question, highlight) {
     return true;
   }
 
+  const reviewedWholeOpenings = new Set(["chair-group", "chair-share", "colored-pencil-group", "colored-pencil-share", "flower-group", "flower-share"]);
+  const wholeOpeningClips = new Set(["ask-group-pencil-case-v2", "ask-group-vase-v2", "chairs-group-line-2", "chairs-group-line-3", "chairs-group-line-4", "chairs-group-line-5", "chairs-group-line-6", "chairs-group-line-7", "chairs-group-line-8", "chairs-group-line-9", "chairs-share-line-2", "chairs-share-line-3", "chairs-share-line-4", "chairs-share-line-5", "chairs-share-line-6", "chairs-share-line-7", "chairs-share-line-8", "chairs-share-line-9", "opening-chair-10", "opening-chair-12", "opening-chair-14", "opening-chair-15", "opening-chair-18", "opening-chair-20", "opening-chair-21", "opening-chair-24", "opening-chair-27", "opening-chair-28", "opening-chair-30", "opening-chair-32", "opening-chair-35", "opening-chair-36", "opening-chair-42", "opening-chair-45", "opening-chair-48", "opening-chair-54", "opening-chair-56", "opening-chair-6", "opening-chair-63", "opening-chair-72", "opening-chair-8", "opening-colored-pencil-10", "opening-colored-pencil-12", "opening-colored-pencil-14", "opening-colored-pencil-15", "opening-colored-pencil-18", "opening-colored-pencil-20", "opening-colored-pencil-21", "opening-colored-pencil-24", "opening-colored-pencil-27", "opening-colored-pencil-28", "opening-colored-pencil-30", "opening-colored-pencil-32", "opening-colored-pencil-35", "opening-colored-pencil-36", "opening-colored-pencil-42", "opening-colored-pencil-45", "opening-colored-pencil-48", "opening-colored-pencil-54", "opening-colored-pencil-56", "opening-colored-pencil-6", "opening-colored-pencil-63", "opening-colored-pencil-72", "opening-colored-pencil-8", "opening-flower-10", "opening-flower-12", "opening-flower-14", "opening-flower-15", "opening-flower-18", "opening-flower-20", "opening-flower-21", "opening-flower-24", "opening-flower-27", "opening-flower-28", "opening-flower-30", "opening-flower-32", "opening-flower-35", "opening-flower-36", "opening-flower-42", "opening-flower-45", "opening-flower-48", "opening-flower-54", "opening-flower-56", "opening-flower-6", "opening-flower-63", "opening-flower-72", "opening-flower-8", "pencil-case-group-long-2", "pencil-case-group-long-3", "pencil-case-group-long-4", "pencil-case-group-long-5", "pencil-case-group-long-6", "pencil-case-group-long-7", "pencil-case-group-long-8", "pencil-case-group-long-9", "pencil-case-share-long-2", "pencil-case-share-long-3", "pencil-case-share-long-4", "pencil-case-share-long-5", "pencil-case-share-long-6", "pencil-case-share-long-7", "pencil-case-share-long-8", "pencil-case-share-long-9", "vase-group-long-2", "vase-group-long-3", "vase-group-long-4", "vase-group-long-5", "vase-group-long-6", "vase-group-long-7", "vase-group-long-8", "vase-group-long-9", "vase-share-long-2", "vase-share-long-3", "vase-share-long-4", "vase-share-long-5", "vase-share-long-6", "vase-share-long-7", "vase-share-long-8", "vase-share-long-9"]);
   function longObjectRecordingIds(item,place,kind,total,divisor) {
     const conditions = {
       "box-group":"pencil-group","box-share":"pencil-share",
       "pencil-case-group":"colored-pencil-group","vase-share":"flower-share",
     };
     const verified = conditions[place+"-"+kind];
+    const route = item+"-"+kind;
+    const opening = "opening-"+item+"-"+total;
+    if (reviewedWholeOpenings.has(route)) {
+      const instructions = place+"-"+kind+"-long-"+divisor;
+      const question = kind==="share" ? "ask-share-long" : "ask-group-"+place+"-v2";
+      if (wholeOpeningClips.has(opening) && wholeOpeningClips.has(instructions)
+          && (kind==="share" || wholeOpeningClips.has(question))) {
+        return [[opening],[instructions],[question]];
+      }
+    }
     if (!reviewedLongQuestions.has(verified)) return null;
     const count = total < 10 ? "hon-"+total+"-cont" : "hon-total-"+total+"-cont";
     const instruction = place+"-"+kind+"-long-"+divisor;
@@ -154,7 +166,15 @@ function paintStory(question, highlight) {
       const sentences = [["story-" + item,mainUnit + "-total-" + total + "-cont","story-exists"],
         [divisorId,label + (share ? "-share-same" : "-group-each")],
         ["ask-" + label + (share ? "-share" : "-group")]];
-      return sentences.flat().every(approvedStory) ? sentences : null;
+      if (item === "chair" && reviewedWholeOpenings.has(item+"-"+kind)) {
+        const opening = "opening-chair-"+total;
+        const instruction = "chairs-"+kind+"-line-"+divisor;
+        if (wholeOpeningClips.has(opening) && (wholeOpeningClips.has(instruction) || divisor!==5 || !share)) {
+          sentences[0] = [opening];
+          if (wholeOpeningClips.has(instruction)) sentences[1] = [instruction];
+        }
+      }
+      return sentences.flat().every(key=>wholeOpeningClips.has(key) || approvedStory(key)) ? sentences : null;
     }
     if (scene.unit === "本") return longObjectRecordingIds(item,place,kind,total,divisor);
     const unit = {"こ":"ko","まい":"mai"}[scene.unit];
