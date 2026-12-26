@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = ROOT / 'edu-feedback/registry/apps.json'
@@ -182,10 +182,54 @@ def register(args):
     print(f'{args.app}: ' + ('would register' if args.dry_run else 'registered'))
 
 
+def portfolio_selection(source, numbers, exceptions, apps):
+    page = Page(source)
+    selected = []
+    if len(set(numbers)) != len(numbers):
+        raise ValueError('Duplicate number in release scope')
+    reasons = {}
+    for item in exceptions:
+        number, separator, reason = item.partition('=')
+        if not separator or not reason.strip() or number not in numbers or number in reasons:
+            raise ValueError('Each exception needs a unique release number and an explicit reason (NUMBER=REASON)')
+        reasons[number] = reason.strip()
+    staged = {app['appId']: app for app in apps if app['integration'] == 'staged'}
+
+    def landing(url):
+        value = urlsplit(url)
+        path = value.path.removesuffix('/index.html').rstrip('/')
+        return value.scheme, value.netloc, path
+
+    portfolio_url = urljoin(SCRIPT, '../../app_links_portfolio.html')
+    for number in numbers:
+        if not re.fullmatch(r'[1-9][0-9]*', number):
+            raise ValueError(f'Invalid portfolio number: {number}')
+        card_id = 'app-' + number
+        cards = elements(page, 'article#' + card_id)
+        if len(cards) != 1:
+            raise ValueError(f'Expected one portfolio card #{number}')
+        if number in reasons:
+            continue
+        app = staged.get('edu-' + card_id)
+        if not app:
+            raise ValueError(f'Portfolio #{number}: missing staged feedback registration')
+        links = [el['attrs']['href'] for el in elements(page, 'a')
+                 if 'primary' in el['attrs'].get('class', '').split()
+                 and 'href' in el['attrs']
+                 and any(tag == 'article' and attrs.get('id') == card_id for tag, attrs in el['ancestors'])]
+        if len(links) != 1 or landing(urljoin(portfolio_url, links[0])) != landing(app['url']):
+            raise ValueError(f'Portfolio #{number}: primary link differs from feedback registry URL')
+        selected.append(app)
+    return selected, reasons
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['register', 'install', 'verify'])
     parser.add_argument('--app')
+    parser.add_argument('--portfolio-app', action='append', default=[], metavar='NUMBER',
+                        help='Verify one of the numbered cards in the independent publication scope. Repeat for each card.')
+    parser.add_argument('--portfolio-exception', action='append', default=[], metavar='NUMBER=REASON')
     parser.add_argument('--repo', default='sonohoka')
     parser.add_argument('--source-root', type=Path, default=ROOT)
     parser.add_argument('--script-url', default=SCRIPT)
@@ -197,16 +241,29 @@ def main():
     parser.add_argument('--placement',choices=['inside','after'],default='inside')
     parser.add_argument('--version')
     args = parser.parse_args()
+    if (args.portfolio_app or args.portfolio_exception) and (
+        args.action != 'verify' or args.app or args.repo != 'sonohoka' or not args.portfolio_app
+    ):
+        parser.error('Portfolio scope applies to sonohoka verify and must name its cards')
     if args.action == 'register':
         try:
             register(args)
         except (OSError,ValueError,KeyError) as error:
             parser.exit(1,str(error)+'\n')
         return
-    selected = [app for app in registry() if app['repository'] == args.repo and
-                (app['appId'] == args.app if args.app else app['integration'] == 'staged')]
-    if not selected:
-        parser.error('No registered app selected')
+    apps = registry()
+    excluded = {}
+    if args.portfolio_app:
+        try:
+            portfolio = (args.source_root / 'app_links_portfolio.html').read_text(encoding='utf-8')
+            selected, excluded = portfolio_selection(portfolio, args.portfolio_app, args.portfolio_exception, apps)
+        except (OSError, ValueError, KeyError) as error:
+            parser.exit(1, str(error) + '\n')
+    else:
+        selected = [app for app in apps if app['repository'] == args.repo and
+                    (app['appId'] == args.app if args.app else app['integration'] == 'staged')]
+        if not selected:
+            parser.error('No registered app selected')
     problems = []
     for app, file in ((app,file) for app in selected for file in app_sources(app)):
         path = args.source_root / file
@@ -226,6 +283,8 @@ def main():
             problems.append(f'{app["appId"]} ({file}): {error}')
     if problems:
         parser.exit(1, '\n'.join(problems) + '\n')
+    for number, reason in excluded.items():
+        print(f'Portfolio #{number}: explicitly excluded ({reason})')
     print(f'{len(selected)} app(s) checked')
 
 

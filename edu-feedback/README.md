@@ -32,6 +32,12 @@ python scripts/integrate.py verify --app math-example
 
 実際に登録する際は最初のコマンドから `--dry-run` を外します。教材の実URLと既存機能の確認を終えた行に `regression: "passed"` を記録すると、管理画面の台帳同期対象になります。
 
+公開する教材番号は、台帳を見て拾う前に今回のリリース対象から列挙してください。番号ごとに `--portfolio-app` を繰り返すと、ポートフォリオの主リンク、同じ教材番号の台帳行、対象ページの入口を照合します。明示的に適用除外と決めた番号は対象から外さず、 `--portfolio-exception "番号=理由"` を添えます。
+
+```powershell
+python scripts/integrate.py verify --portfolio-app 188 --portfolio-app 189
+```
+
 ## Firebase本番の初回準備
 
 現在の専用プロジェクトと管理画面、受付開始の手順は [専用Sparkの運用](SPARK_OPERATIONS.md) を参照してください。

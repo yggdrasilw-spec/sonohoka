@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
-from integrate import install, main, validate_registry, SCRIPT
+from integrate import install, main, portfolio_selection, validate_registry, SCRIPT
 
 
 class InstallerTest(unittest.TestCase):
@@ -60,6 +60,22 @@ class InstallerTest(unittest.TestCase):
                  'source': 'part1.html', 'additionalSources': []}
         with self.assertRaises(ValueError):
             validate_registry([app, other])
+
+    def test_portfolio_scope_cannot_omit_unregistered_cards(self):
+        portfolio = ('<article id="app-188"><a class="btn primary" href="lesson-a/">Open</a></article>'
+                     '<article id="app-189"><a class="btn primary" href="lesson-b/">Open</a></article>')
+        app = {**self.app, 'appId': 'edu-app-188', 'integration': 'staged',
+               'url': 'https://yggdrasilw-spec.github.io/sonohoka/lesson-a/index.html'}
+
+        with self.assertRaisesRegex(ValueError, '#189: missing'):
+            portfolio_selection(portfolio, ['188', '189'], [], [app])
+        selected, excluded = portfolio_selection(portfolio, ['188', '189'], ['189=explicit decision'], [app])
+        self.assertEqual(selected, [app])
+        self.assertEqual(excluded, {'189': 'explicit decision'})
+        with self.assertRaisesRegex(ValueError, 'explicit reason'):
+            portfolio_selection(portfolio, ['188', '189'], ['189= '], [app])
+        with self.assertRaisesRegex(ValueError, '#188: primary link'):
+            portfolio_selection(portfolio, ['188'], [], [{**app, 'url': 'https://example.org/lesson-a/'}])
 
 
 if __name__ == '__main__':
