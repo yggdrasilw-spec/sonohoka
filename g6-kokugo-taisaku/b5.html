@@ -1977,8 +1977,13 @@ INTEGRATION_MOCK_HOOKS:
 
       function scheduleSave() {
         clearTimeout(state.saveTimer);
-        state.saveTimer = setTimeout(saveStore, 200);
+        state.saveTimer = setTimeout(() => {
+          state.saveTimer = null;
+          saveStore();
+        }, 200);
       }
+
+      window.addEventListener('pagehide', () => { if (state.saveTimer !== null) saveStore(); });
 
       function applyPrefs() {
         document.body.classList.toggle('hide-ruby', !store.prefs.ruby);
@@ -2294,6 +2299,9 @@ INTEGRATION_MOCK_HOOKS:
         const d = getCurrentData();
         if (!d) return;
         const { p1, p2 } = getParagraphTexts(d);
+        const textKey = JSON.stringify([p1, p2]);
+        if (d.selfEvalText !== undefined && d.selfEvalText !== textKey) d.selfEval = '';
+        d.selfEvalText = textKey;
         const cols = store.prefs.cols;
         const dir = store.prefs.dir;
         const built = buildManuscriptHtml(p1, p2, cols, dir);
@@ -2558,6 +2566,10 @@ INTEGRATION_MOCK_HOOKS:
         if (!theme || !d) return;
 
         const { p1, p2 } = getParagraphTexts(d);
+        if (!p1 && !p2) {
+          showToast('まずは自分の考えを書いてみよう。');
+          return;
+        }
         const built = buildManuscriptHtml(p1, p2, store.prefs.cols, store.prefs.dir);
         const evalRes = evaluateChecklist(p1, p2, built.totalLines);
         const pct = Math.round((evalRes.okCount / 8) * 100);

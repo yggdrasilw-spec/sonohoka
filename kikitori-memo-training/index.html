@@ -1187,6 +1187,7 @@
     <button type="button" class="toggle-btn drawer-item" id="btnToggleRuby" aria-pressed="true">ふりがな：ON</button>
     <button type="button" class="toggle-btn drawer-item" id="btnToggleSfx" aria-pressed="true">効果音：ON</button>
     <button type="button" class="toggle-btn drawer-item" id="btnTestVoice" title="読み上げ音声のテスト">音声テスト（読み上げ確認）</button>
+      <p id="voiceTestStatus" role="status"></p>
     <p class="drawer-note">読み上げは端末内蔵の音声（speechSynthesis）だけを使います。学習記録はこの端末の中だけに保存されます。</p>
   </div>
 </aside>
@@ -1313,7 +1314,7 @@
   const Speech = {
     supported: typeof window !== 'undefined' && 'speechSynthesis' in window,
     voice: null,
-    warmedUp: false,
+    timer: null,
     speakToken: 0,
     isPlaying: false,
     isPaused: false,
@@ -1327,43 +1328,20 @@
     onStateChange: null,
 
     init() {
-      if (!this.supported) {
-        showBanner('このブラウザは音声読み上げ（Web Speech API）に対応していません。解説画面の台本機能は利用できます。');
-        return;
-      }
-      this.pickVoice();
-      if (window.speechSynthesis.onvoiceschanged !== undefined) {
-        window.speechSynthesis.onvoiceschanged = () => {
-          this.pickVoice();
-          this.warmUp(false);
-        };
-      }
-      // 起動時ウォームアップ
-      this.warmUp(false);
-
-      // 初回ユーザージェスチャーで無音ウォームアップ＆効果音アンロック
-      const onFirstGesture = (ev) => {
+      const unlock = () => {
         Sfx.unlock();
-        const target = ev.target && ev.target.closest ? ev.target.closest('button') : null;
-        const isDirectSpeechBtn = target && (
-          target.id === 'btnTestVoice' ||
-          target.id === 'btnPlayPause' ||
-          target.id === 'btnReplayQuiz'
-        );
-        if (!isDirectSpeechBtn) {
-          this.warmUp(true);
-        }
-        window.removeEventListener('pointerdown', onFirstGesture, true);
-        window.removeEventListener('keydown', onFirstGesture, true);
+        window.removeEventListener('pointerdown', unlock, true);
+        window.removeEventListener('keydown', unlock, true);
       };
-      window.addEventListener('pointerdown', onFirstGesture, true);
-      window.addEventListener('keydown', onFirstGesture, true);
+      window.addEventListener('pointerdown', unlock, true);
+      window.addEventListener('keydown', unlock, true);
     },
 
     pickVoice() {
       if (!this.supported) return null;
       const voices = window.speechSynthesis.getVoices() || [];
       const jaVoices = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith('ja') && v.localService);
+      this.voice = null;
       if (jaVoices.length === 0) return null;
 
       const preferredNames = ['Nanami', 'Kyoko', 'Haruka', 'Ayumi', 'O-Ren', 'Hattori', 'Ichiro'];
@@ -1376,20 +1354,6 @@
       jaVoices.sort((a, b) => scoreVoice(b) - scoreVoice(a));
       this.voice = jaVoices[0];
       return this.voice;
-    },
-
-    warmUp(force) {
-      if (!this.supported) return;
-      if (this.warmedUp && !force) return;
-      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) return;
-      try {
-        const u = new SpeechSynthesisUtterance(' ');
-        u.lang = 'ja-JP';
-        u.volume = 0;
-        try { if (this.voice) u.voice = this.voice; } catch (e) {}
-        window.speechSynthesis.speak(u);
-        this.warmedUp = true;
-      } catch (e) {}
     },
 
     normalizeText(text) {
@@ -1408,51 +1372,53 @@
       this.speakToken++;
       this.isPlaying = false;
       this.isPaused = false;
+      this.currentLineIdx = 0;
       this.currentChunkIdx = 0;
+      clearTimeout(this.timer);
       if (this.supported) {
         try { window.speechSynthesis.cancel(); } catch (e) {}
       }
       if (!silent && this.onStateChange) this.onStateChange();
     },
 
-    safeSpeakSingle(text, opts = {}) {
-      if (!this.supported) return;
-      const myToken = ++this.speakToken;
-      const run = () => {
-        if (myToken !== this.speakToken) return;
-        const u = new SpeechSynthesisUtterance(this.normalizeText(text));
-        u.lang = 'ja-JP';
-        try { if (this.voice) u.voice = this.voice; } catch (e) {}
-        u.rate = opts.rate || 1.0;
-        u.pitch = opts.pitch || 1.0;
-        u.onstart = () => {
-          if (myToken !== this.speakToken) return;
-          if (opts.onstart) opts.onstart();
-        };
-        u.onend = () => {
-          if (myToken !== this.speakToken) return;
-          if (opts.onend) opts.onend();
-        };
-        u.onerror = () => {
-          if (myToken !== this.speakToken) return;
-          if (opts.onerror) opts.onerror();
-        };
-        window.speechSynthesis.speak(u);
+    speakUtterance(text, voice, rate, pitch, token, callbacks) {
+      let settled = false;
+      const finish = (ok) => {
+        if (settled || token !== this.speakToken) return;
+        settled = true;
+        clearTimeout(this.timer);
+        if (ok) callbacks.onend();
+        else callbacks.onerror();
       };
-
-      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
-        window.speechSynthesis.cancel();
-        setTimeout(run, 25);
-      } else {
-        run();
+      try {
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'ja-JP';
+        u.voice = voice;
+        u.rate = rate;
+        u.pitch = pitch;
+        u.onstart = () => {
+          if (settled || token !== this.speakToken) return;
+          clearTimeout(this.timer);
+          this.timer = setTimeout(() => finish(false), 10000 + text.length * 500 / rate);
+          if (callbacks.onstart) callbacks.onstart();
+        };
+        u.onend = () => finish(true);
+        u.onerror = () => finish(false);
+        this.timer = setTimeout(() => finish(false), 6000);
+        window.speechSynthesis.speak(u);
+      } catch (e) {
+        finish(false);
       }
     },
 
-    playScript(lines, speakers, startIndex = 0, rateMultiplier = 1.0, callbacks = {}, startChunk = 0) {
-      if (!this.supported) {
-        showToast('このブラウザでは音声読み上げが利用できません');
-        return;
-      }
+    safeSpeakSingle(text, callbacks) {
+      this.stop(true);
+      this.speakUtterance(this.normalizeText(text), this.voice, 1, 1, this.speakToken, callbacks);
+    },
+
+    playScript(lines, speakers, startIndex, rateMultiplier, callbacks, startChunk) {
+      const voice = this.voice;
+      this.stop(true);
       this.queueLines = lines;
       this.speakersMap = {};
       speakers.forEach(s => { this.speakersMap[s.id] = s; });
@@ -1467,13 +1433,19 @@
       const myToken = ++this.speakToken;
       if (this.onStateChange) this.onStateChange();
 
+      const fail = () => {
+        this.speakToken++;
+        this.isPlaying = false;
+        this.isPaused = true;
+        window.speechSynthesis.cancel();
+        callbacks.onerror();
+      };
       const speakNext = () => {
         if (myToken !== this.speakToken || !this.isPlaying) return;
         if (this.currentLineIdx >= this.queueLines.length) {
           this.isPlaying = false;
           this.isPaused = false;
           if (this.onLineChange) this.onLineChange(-1);
-          if (this.onStateChange) this.onStateChange();
           if (this.onComplete) this.onComplete();
           return;
         }
@@ -1489,38 +1461,25 @@
           if (myToken !== this.speakToken || !this.isPlaying) return;
           if (chunkIdx >= chunks.length) {
             this.currentLineIdx++;
+            this.currentChunkIdx = 0;
             setTimeout(speakNext, 180);
             return;
           }
-          const u = new SpeechSynthesisUtterance(chunks[chunkIdx]);
-          u.lang = 'ja-JP';
-          try { if (this.voice) u.voice = this.voice; } catch (e) {}
-          u.pitch = spk.pitch || 1.0;
-          u.rate = Math.max(0.5, Math.min(2.0, (spk.rate || 1.0) * this.rateMultiplier));
-          u.onend = () => {
-            if (myToken !== this.speakToken || !this.isPlaying) return;
-            chunkIdx++;
-            this.currentChunkIdx = chunkIdx;
-            speakChunk();
-          };
-          u.onerror = (ev) => {
-            if (myToken !== this.speakToken) return;
-            if (ev && (ev.error === 'interrupted' || ev.error === 'canceled')) return;
-            this.isPlaying = false;
-            this.isPaused = true;
-            if (this.onStateChange) this.onStateChange();
-          };
-          window.speechSynthesis.speak(u);
+          const rate = Math.max(0.5, Math.min(2.0, (spk.rate || 1.0) * this.rateMultiplier));
+          this.speakUtterance(chunks[chunkIdx], voice, rate, spk.pitch || 1.0, myToken, {
+            onstart: callbacks.onStart,
+            onend: () => {
+              chunkIdx++;
+              this.currentChunkIdx = chunkIdx;
+              speakChunk();
+            },
+            onerror: fail
+          });
         };
         speakChunk();
       };
 
-      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
-        window.speechSynthesis.cancel();
-        setTimeout(speakNext, 30);
-      } else {
-        speakNext();
-      }
+      speakNext();
     },
 
     pauseScript() {
@@ -1529,6 +1488,7 @@
       this.speakToken++;
       this.isPlaying = false;
       this.isPaused = true;
+      clearTimeout(this.timer);
       if (this.supported) {
         try { window.speechSynthesis.cancel(); } catch (e) {}
       }
@@ -1549,6 +1509,7 @@
     listenHintOpen: true,
     speed: 1.0,
     playCount: 0,
+    audioError: '',
     hasFinishedListening: false,
     activeLineIdx: -1,
     quizIndex: 0,
@@ -1662,7 +1623,7 @@
   });
 
   /* 状態遷移 */
-  function startProblem(problemId) {
+  function startProblem(problemId, mode = 'practice') {
     Speech.stop(true);
     const prob = PROBLEMS.find(p => p.id === problemId);
     if (!prob) return;
@@ -1670,11 +1631,12 @@
     state.selectedLevel = prob.level;
     state.testStarted = false;
     state.screen = 'S1';
-    state.mode = 'practice';
+    state.mode = mode;
     state.prepHintOpen = prob.level <= 3; // Lv.1-3は最初から表示、Lv.4-5は自力挑戦もできるよう開閉可
     state.listenHintOpen = prob.memoGuide.defaultOpenInListen;
     state.speed = 1.0;
     state.playCount = 0;
+    state.audioError = '';
     state.hasFinishedListening = false;
     state.activeLineIdx = -1;
     state.quizIndex = 0;
@@ -1714,6 +1676,7 @@
     Speech.stop(true);
     state.activeLineIdx = -1;
     state.screen = next;
+    state.audioError = '';
     Sfx.play(next === 'S5' ? 'done' : 'tap');
     if (next === 'S5') {
       persistCurrentResult();
@@ -1951,7 +1914,7 @@
     const totalLines = prob.script.length;
     const progressPct = state.hasFinishedListening
       ? 100
-      : (state.activeLineIdx >= 0 ? Math.round(((state.activeLineIdx + 1) / totalLines) * 100) : 0);
+      : (state.activeLineIdx >= 0 ? Math.floor((state.activeLineIdx / totalLines) * 100) : 0);
 
     const activeLine = state.activeLineIdx >= 0 ? prob.script[state.activeLineIdx] : null;
     const activeSpeakerId = (!isTest && Speech.isPlaying && activeLine) ? activeLine.speakerId : null;
@@ -1968,7 +1931,9 @@
     `).join('');
 
     const testUsedUp = isTest && state.hasFinishedListening;
-    const playLabel = Speech.isPlaying
+    const playLabel = state.audioError && !Speech.isPlaying
+      ? (isTest ? '最初から再生をためす' : 'もういちど再生をためす')
+      : Speech.isPlaying
       ? (isTest ? '再生中…（テストは一時停止できません）' : '一時停止する')
       : ((Speech.isPaused || state.playCount > 0) && !state.hasFinishedListening ? 'つづきから再生する' : (state.hasFinishedListening ? 'もういちど最初から聞く' : '音声を再生する'));
 
@@ -2026,6 +1991,7 @@
             </div>
           </div>
 
+          <p id="listenError" role="status" ${state.audioError ? '' : 'hidden'}>${state.audioError}</p>
           <div class="player-controls">
             <button type="button" class="${state.hasFinishedListening ? 'btn-secondary' : 'btn-primary'}" id="btnPlayPause" ${(testUsedUp || (isTest && Speech.isPlaying)) ? 'disabled' : ''}>
               ${playLabel}
@@ -2073,6 +2039,7 @@
           ${replayBtn}
         </div>
 
+        <p id="listenError" role="status" ${state.audioError ? '' : 'hidden'}>${state.audioError}</p>
         <h1 class="quiz-prompt">${q.prompt}</h1>
         <div class="choice-list">${choicesHtml}</div>
 
@@ -2313,6 +2280,8 @@
   function render() {
     renderStepBar();
     const root = document.getElementById('appRoot');
+    const focusId = document.activeElement?.id;
+    const focusedAudioControl = ['btnPlayPause', 'btnReplayQuiz', 'btnRestartAudio'].includes(focusId) ? focusId : null;
     const prob = getCurrentProblem();
 
     if (state.screen === 'COVER') {
@@ -2333,25 +2302,49 @@
       root.innerHTML = renderS5(prob);
     }
     bindEvents();
+    if (focusedAudioControl) {
+      const next = document.getElementById(focusedAudioControl);
+      if (next && !next.disabled) next.focus({preventScroll: true});
+    }
   }
 
   /* =========================================================================
    * 5. イベント接続
    * ========================================================================= */
+  function audioAvailabilityMessage() {
+    if (!Speech.supported) return 'このブラウザでは音声を再生できません。先生に相談して、読み上げが使えるブラウザで開いてね。';
+    if (!Speech.pickVoice()) return '端末に日本語の読み上げ音声が見つかりません。先生に相談して、端末の日本語音声を使えるようにしてから、もう一度押してね。';
+    return '';
+  }
+
   function startOrResumeAudio(prob, fromZero = false) {
-    const resumeIdx = Speech.isPaused ? Speech.currentLineIdx
-      : (state.activeLineIdx >= 0 ? state.activeLineIdx : (Speech.currentLineIdx || 0));
-    const startIdx = fromZero ? 0 : resumeIdx;
-    const startChunk = (!fromZero && Speech.isPaused) ? Speech.currentChunkIdx : 0;
-    if (startIdx === 0 && startChunk === 0) {
-      state.playCount++;
-      if (state.mode === 'test') {
-        state.speed = 1.0;
-        state.testStarted = true;
-      }
+    const retryTest = state.mode === 'test' && !!state.audioError;
+    state.audioError = audioAvailabilityMessage();
+    if (state.audioError) {
+      render();
+      return;
     }
-    Sfx.play('start');
+    const restart = fromZero || retryTest || !Speech.isPaused;
+    const startIdx = restart ? 0 : Speech.currentLineIdx;
+    const startChunk = restart ? 0 : Speech.currentChunkIdx;
+    let started = false;
     Speech.playScript(prob.script, prob.speakers, startIdx, state.speed, {
+      onStart: () => {
+        if (started) return;
+        started = true;
+        if (startIdx === 0 && startChunk === 0) state.playCount++;
+        if (state.mode === 'test') {
+          state.testStarted = true;
+          const back = document.getElementById('btnBackS1');
+          if (back) back.textContent = '← テストをやめる';
+        }
+      },
+      onerror: () => {
+        state.audioError = state.mode === 'test'
+          ? '音声が止まりました。はじめから再生できます。何度も止まるときは先生に相談してね。'
+          : '音声が止まりました。もう一度ためすか、先生に相談してね。';
+        render();
+      },
       onLineChange: (idx) => {
         state.activeLineIdx = idx;
         if (state.screen === 'S2') updateListenProgress(prob);
@@ -2373,7 +2366,7 @@
   function updateListenProgress(prob) {
     const total = prob.script.length;
     const idx = state.activeLineIdx;
-    const pct = state.hasFinishedListening ? 100 : (idx >= 0 ? Math.round(((idx + 1) / total) * 100) : 0);
+    const pct = state.hasFinishedListening ? 100 : (idx >= 0 ? Math.floor((idx / total) * 100) : 0);
     const fill = document.querySelector('.progress-fill');
     if (fill) fill.style.width = pct + '%';
     const meta = document.querySelectorAll('.progress-meta span');
@@ -2428,8 +2421,8 @@
     document.querySelectorAll('[data-mode]').forEach(btn => {
       btn.addEventListener('click', () => {
         if (state.testStarted) { showToast('テスト開始後はモードを変えられません'); return; }
-        state.mode = btn.dataset.mode;
-        if (state.mode === 'test') state.speed = 1.0;
+        if (state.mode === btn.dataset.mode) return;
+        startProblem(prob.id, btn.dataset.mode);
         Sfx.play('tap');
         render();
       });
@@ -2637,10 +2630,22 @@
 
   /* 共通ヘッダー操作 */
   document.getElementById('btnTestVoice').addEventListener('click', () => {
-    Sfx.play('tap');
-    const voiceName = Speech.voice ? `（音声：${Speech.voice.name}）` : '';
-    showToast('音声テストを再生します' + voiceName);
-    Speech.safeSpeakSingle('音声のテストです。紙とペンを用意して、聞き取りをはじめましょう。');
+    const status = document.getElementById('voiceTestStatus');
+    if (Speech.isPlaying || Speech.isPaused) {
+      status.textContent = '聞き取りの音声を終えてから、音声テストを使ってね。';
+      return;
+    }
+    status.textContent = audioAvailabilityMessage();
+    if (status.textContent) return;
+    status.textContent = '音声を準備しています…';
+    Speech.safeSpeakSingle('音声のテストです。紙とペンを用意して、聞き取りをはじめましょう。', {
+      onstart: () => { status.textContent = '音声を再生しています。'; },
+      onend: () => { status.textContent = '音声テストが終わりました。'; },
+      onerror: () => {
+        Speech.stop(true);
+        status.textContent = '音声を再生できませんでした。もう一度ためすか、先生に相談してね。';
+      }
+    });
   });
 
   document.getElementById('btnToggleRuby').addEventListener('click', (e) => {
@@ -2669,7 +2674,12 @@
     settingsBackdrop.hidden = !open;
     btnOpenSettings.setAttribute('aria-expanded', String(open));
     if (open) document.getElementById('btnCloseSettings').focus();
-    else btnOpenSettings.focus();
+    else {
+      const status = document.getElementById('voiceTestStatus');
+      if (!Speech.isPlaying && !Speech.isPaused && status.textContent) Speech.stop(true);
+      status.textContent = '';
+      btnOpenSettings.focus();
+    }
   }
   btnOpenSettings.addEventListener('click', () => { Sfx.play('tap'); setSettingsOpen(true); });
   document.getElementById('btnCloseSettings').addEventListener('click', () => setSettingsOpen(false));

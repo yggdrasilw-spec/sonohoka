@@ -2089,7 +2089,19 @@ INTEGRATION_MOCK_HOOKS（統合時の差し替えポイント）:
 
           const q3Input = document.getElementById('q3Input');
           q3Input.addEventListener('input', function () {
+            if (ans.text === q3Input.value) return;
             ans.text = q3Input.value;
+            if (ans.checked || ans.submitted) {
+              ans.checked = false;
+              ans.submitted = false;
+              ans.selfScore = null;
+              ans.checkResults = null;
+              feedbackContainer.classList.add('hidden');
+              feedbackContainer.replaceChildren();
+              btnNextQ.classList.add('hidden');
+              btnSubmit.textContent = 'こたえ合わせ';
+              renderQuestionSteps();
+            }
             const n = ans.text.trim().length;
             const pill = document.getElementById('q3CharPill');
             if (pill) {
@@ -2100,7 +2112,10 @@ INTEGRATION_MOCK_HOOKS（統合時の差し替えポイント）:
             if (store.sets[set.id]) {
               store.sets[set.id].q3Draft = ans.text;
               clearTimeout(state.draftTimer);
-              state.draftTimer = setTimeout(saveStore, 250);
+              state.draftTimer = setTimeout(() => {
+                state.draftTimer = null;
+                saveStore();
+              }, 250);
             }
           });
 
@@ -2213,6 +2228,8 @@ INTEGRATION_MOCK_HOOKS（統合時の差し替えポイント）:
           if (!text) { showToast('まずは答えを1文以上書いてみよう。'); return; }
           const len = text.length;
           ans.checked = true;
+          ans.submitted = false;
+          ans.selfScore = null;
           ans.checkResults = {
             len: len,
             lenOk: len >= q.minChars && len <= q.maxChars,
@@ -2228,6 +2245,8 @@ INTEGRATION_MOCK_HOOKS（統合時の差し替えポイント）:
       /* =====================================================================
          9. 結果画面
          ===================================================================== */
+      window.addEventListener('pagehide', () => { if (state.draftTimer !== null) saveStore(); });
+
       function showResult() {
         TTSManager.stop();
         const set = getCurrentSet();

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>けしごむ めいじん｜4つの コツ</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
   :root {
     --bg: #FDFAF4;
@@ -442,6 +442,17 @@
     .tip-tab-sub { display: none; }
     .conclusion-pill { font-size: 0.84rem; }
   }
+  .app-header, .header-settings, .controls-bar { flex-wrap: wrap; }
+  @media (max-width: 960px), (max-height: 640px) {
+    html, body { height: auto; overflow: auto; }
+    .app-shell { height: auto; min-height: 100dvh; }
+    .canvas-box, .tip4-stage { min-height: 230px; }
+    .canvas-box canvas, .tip4-stage canvas { position: absolute; inset: 0; }
+  }
+  @media (max-width: 620px) {
+    .tips-tabs { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .compare-grid { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
@@ -512,6 +523,7 @@
         <div id="headOk" class="panel-head">○ いい れい（すぐ したを ピタッと おさえる）</div>
         <div class="canvas-box">
           <canvas id="canvasOk"></canvas>
+          <canvas id="canvasOk3D" class="hidden"></canvas>
           <div id="hintOk" class="drag-hint hidden">ドラッグで 360° まわせるよ</div>
           <div id="toastOk" class="result-toast ok">ピンと はって 3かいで スッと きえた！</div>
         </div>
@@ -521,6 +533,7 @@
         <div id="headNg" class="panel-head">× だめな れい（とおい はしを おさえる）</div>
         <div class="canvas-box">
           <canvas id="canvasNg"></canvas>
+          <canvas id="canvasNg3D" class="hidden"></canvas>
           <div id="hintNg" class="drag-hint hidden">ドラッグで 360° まわせるよ</div>
           <div id="toastNg" class="result-toast ng">かみが クシャクシャに おれちゃった！</div>
         </div>
@@ -1282,8 +1295,8 @@
       return;
     }
     try {
-      threeCtx.views.ok = createThreeView(document.getElementById("canvasOk"), true);
-      threeCtx.views.ng = createThreeView(document.getElementById("canvasNg"), false);
+      threeCtx.views.ok = createThreeView(document.getElementById("canvasOk3D"), true);
+      threeCtx.views.ng = createThreeView(document.getElementById("canvasNg3D"), false);
       threeCtx.ok = true;
     } catch (e) {
       threeCtx.ok = false;
@@ -1722,13 +1735,21 @@
 
     const meta = TIPS_META[M.tipId];
     document.getElementById("conclusionPill").textContent = meta.conclusion;
-    document.getElementById("noteText").textContent = meta.note;
 
     const isTip2 = M.tipId === 2;
     const isTip4 = M.tipId === 4;
 
     document.getElementById("compareFilterBar").classList.toggle("hidden", isTip4);
-    document.getElementById("tip2CamBar").classList.toggle("hidden", !isTip2);
+    if (isTip2) initThreeIfNeeded();
+    const use3D = isTip2 && threeCtx.ok;
+    document.getElementById("noteText").textContent = isTip2 && !use3D
+      ? "○と×の かみへの あたりかたを くらべよう"
+      : meta.note;
+    document.getElementById("tip2CamBar").classList.toggle("hidden", !use3D);
+    for (const side of ["Ok", "Ng"]) {
+      document.getElementById("canvas" + side).classList.toggle("hidden", use3D);
+      document.getElementById("canvas" + side + "3D").classList.toggle("hidden", !use3D);
+    }
     document.getElementById("tip4MethodBar").classList.toggle("hidden", !isTip4);
 
     document.getElementById("compareGrid").classList.toggle("hidden", isTip4);
@@ -1741,8 +1762,8 @@
       document.getElementById("headNg").textContent = meta.ngHead;
       document.getElementById("toastOk").textContent = meta.okToast;
       document.getElementById("toastNg").textContent = meta.ngToast;
-      document.getElementById("hintOk").classList.toggle("hidden", !isTip2);
-      document.getElementById("hintNg").classList.toggle("hidden", !isTip2);
+      document.getElementById("hintOk").classList.toggle("hidden", !use3D);
+      document.getElementById("hintNg").classList.toggle("hidden", !use3D);
 
       const grid = document.getElementById("compareGrid");
       grid.classList.remove("mode-ok", "mode-ng");
@@ -1750,7 +1771,6 @@
       if (M.filter === "ng") grid.classList.add("mode-ng");
     }
 
-    if (isTip2) initThreeIfNeeded();
   }
 
   function setup3DDrag(canvas) {
@@ -1773,6 +1793,7 @@
     const end = () => { M.cam.dragging = false; };
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointercancel", end);
+    canvas.addEventListener("lostpointercapture", end);
   }
 
   function bindEvents() {
@@ -1799,6 +1820,7 @@
     document.querySelectorAll(".tip-tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         API.playSfx("tap");
+        M.cam.dragging = false;
         M.tipId = Number(btn.dataset.tip);
         M.time = 0;
         M.playing = true;
@@ -1889,8 +1911,8 @@
       document.getElementById("toastTip4").classList.remove("show");
     });
 
-    setup3DDrag(document.getElementById("canvasOk"));
-    setup3DDrag(document.getElementById("canvasNg"));
+    setup3DDrag(document.getElementById("canvasOk3D"));
+    setup3DDrag(document.getElementById("canvasNg3D"));
   }
 
   let lastTs = 0;

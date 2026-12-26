@@ -211,7 +211,7 @@
 
   .set-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
     gap: 16px;
   }
   .set-card {
@@ -1318,6 +1318,7 @@
 
   /* Integration Hooks (Replace during final merge with Layer A & other mocks) */
   function onNavigateHome() {
+    flushMemo();
     stopSpeech();
     showView('select');
     renderSelect();
@@ -1620,6 +1621,7 @@
   /* =====================================================================
      4. Web Speech API Manager (Hardened per Chromebook Standards)
   ===================================================================== */
+  let voiceFailed = false;
   const hasTTS = typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
   let selectedVoice = null;
   let warmedUp = false;
@@ -1632,7 +1634,11 @@
     if (!hasTTS) return null;
     const voices = window.speechSynthesis.getVoices() || [];
     const jaVoices = voices.filter(v => /^ja\b/i.test(v.lang || ''));
-    if (jaVoices.length === 0) return null;
+    if (jaVoices.length === 0) {
+      selectedVoice = null;
+      updateVoiceInfoUI();
+      return null;
+    }
 
     const scoreVoice = (v) => {
       let s = 0;
@@ -1656,6 +1662,12 @@
       elInfo.textContent = 'このブラウザは音声読み上げに非対応です。';
       elWarn.classList.remove('hidden');
       elWarn.textContent = '音声が再生できない端末です。「放送の文をひらく（支援用）」を使って問題に取り組めます。';
+      return;
+    }
+    if (voiceFailed) {
+      elInfo.textContent = '音声を再生できませんでした。';
+      elWarn.classList.remove('hidden');
+      elWarn.textContent = 'もう一度ためすか、「放送の文をひらく（支援用）」を使って取り組めます。';
       return;
     }
     if (selectedVoice) {
@@ -1796,6 +1808,7 @@
   function stopSpeech() {
     clearSpeechQueue();
     playState = 'idle';
+    voiceFailed = false;
     seqPos = 0;
     clearSpeakingHighlights();
     updatePlayerUI();
@@ -1824,6 +1837,8 @@
       seqPos = 0;
       sfx.chime();
     }
+    voiceFailed = false;
+    updateVoiceInfoUI();
     playState = 'playing';
     updatePlayerUI();
 
@@ -1870,25 +1885,36 @@
       utt.rate = baseRate;
     }
 
+    let settled = false;
+    const fail = () => {
+      if (settled || token !== speakToken || playState !== 'playing') return;
+      settled = true;
+      clearSpeechQueue();
+      playState = 'paused';
+      voiceFailed = true;
+      clearSpeakingHighlights();
+      updatePlayerUI();
+      updateVoiceInfoUI();
+    };
+    utt.onstart = () => {
+      if (settled || token !== speakToken || playState !== 'playing') return;
+      clearTimeout(pauseTimer);
+      pauseTimer = setTimeout(fail, 10000 + item.tts.length * 500 / utt.rate);
+    };
     utt.onend = () => {
-      if (token !== speakToken || playState !== 'playing') return;
+      if (settled || token !== speakToken || playState !== 'playing') return;
+      settled = true;
+      clearTimeout(pauseTimer);
       const gap = item.isCue ? (item.round === 2 ? 780 : 480) : (item.isTurnEnd ? 540 : 220);
       seqPos += 1;
       pauseTimer = setTimeout(() => playStep(token), gap);
     };
-    utt.onerror = (ev) => {
-      if (token !== speakToken || playState !== 'playing') return;
-      // Ignore canceled errors triggered intentionally
-      if (ev && (ev.error === 'canceled' || ev.error === 'interrupted')) return;
-      seqPos += 1;
-      pauseTimer = setTimeout(() => playStep(token), 150);
-    };
-
+    utt.onerror = fail;
+    pauseTimer = setTimeout(fail, 6000);
     try {
       window.speechSynthesis.speak(utt);
     } catch {
-      playState = 'idle';
-      updatePlayerUI();
+      fail();
     }
   }
 
@@ -1922,8 +1948,8 @@
       btnStop.disabled = false;
     } else if (playState === 'paused') {
       pill.classList.add('paused');
-      statusTxt.textContent = '一時停止中';
-      btnMain.textContent = '▶ つづきから';
+      statusTxt.textContent = voiceFailed ? '再生できませんでした' : '一時停止中';
+      btnMain.textContent = voiceFailed ? '▶ もう一度ためす' : '▶ つづきから';
       btnStop.disabled = false;
     } else if (playState === 'done') {
       pill.classList.add('done');
@@ -1997,6 +2023,7 @@
   }
 
   function openSet(setId) {
+    flushMemo();
     stopSpeech();
     currentSet = getSetById(setId);
     currentQIdx = 0;
@@ -2188,7 +2215,7 @@
           ${esc(q.reportBefore)}<span class="report-blank-marker">★</span>${esc(q.reportAfter)}
         </div>
         <label for="reportInput" style="display:block; font-size:0.86rem; font-weight:700; color:var(--primary); margin-bottom:4px;">★ に入る言葉を入力しよう：</label>
-        <textarea class="report-input" id="reportInput" placeholder="${esc(q.placeholder)}" ${ans.status ? 'disabled' : ''}>${esc(savedText)}</textarea>
+        <textarea class="report-input" id="reportInput" placeholder="${esc(q.placeholder)}" ${ans.status ? 'disabled' : (ans.checked ? 'readonly' : '')}>${esc(savedText)}</textarea>
         <div class="input-meta">
           <span id="reportCharCount">いま ${charCount} もじ</span>
           <span>さいごは「こと」で終わる形にしよう</span>
@@ -2377,6 +2404,7 @@
      7. Result View
   ===================================================================== */
   function renderResult() {
+    flushMemo();
     const total = currentSet.questions.length;
     const okCount = currentSet.questions.filter(q => answers[q.id] && answers[q.id].status === 'ok').length;
     const partialCount = currentSet.questions.filter(q => answers[q.id] && answers[q.id].status === 'partial').length;
@@ -2527,17 +2555,26 @@
   document.getElementById('memoTabStruct').addEventListener('click', () => switchMemoTab('struct'));
 
   let memoTimer = null;
+  function flushMemo() {
+    if (memoTimer === null) return;
+    clearTimeout(memoTimer);
+    memoTimer = null;
+    persistMemo();
+  }
+  window.addEventListener('pagehide', flushMemo);
   ['memoFreeInput', 'memoKufu', 'memoHanashi', 'memoTaisetsu'].forEach(id => {
     document.getElementById(id).addEventListener('input', () => {
       document.getElementById('memoSavedBadge').textContent = '入力中…';
       clearTimeout(memoTimer);
-      memoTimer = setTimeout(persistMemo, 260);
+      memoTimer = setTimeout(flushMemo, 260);
     });
   });
 
   document.getElementById('btnClearMemo').addEventListener('click', () => {
     if (!currentSet) return;
     if (confirm('このセットのメモをすべて消しますか？')) {
+      clearTimeout(memoTimer);
+      memoTimer = null;
       store.sets[currentSet.id].memoFree = '';
       store.sets[currentSet.id].memoStruct = { kufu: '', hanashi: '', taisetsu: '' };
       saveStore();

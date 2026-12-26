@@ -2448,7 +2448,19 @@
 
           const q3Input = document.getElementById('q3Input');
           q3Input.addEventListener('input', function () {
+            if (ans.text === q3Input.value) return;
             ans.text = q3Input.value;
+            if (ans.checked || ans.submitted) {
+              ans.checked = false;
+              ans.submitted = false;
+              ans.selfScore = null;
+              ans.checkResults = null;
+              feedbackContainer.classList.add('hidden');
+              feedbackContainer.replaceChildren();
+              btnNextQ.classList.add('hidden');
+              btnSubmit.textContent = 'こたえ合わせ';
+              renderQuestionSteps();
+            }
             const n = ans.text.trim().length;
             const pill = document.getElementById('q3CharPill');
             if (pill) {
@@ -2462,7 +2474,8 @@
           btnSubmit.textContent = ans.checked ? 'もう一度チェック' : 'こたえ合わせ';
           btnSubmit.disabled = false;
           btnNextQ.classList.toggle('hidden', !ans.submitted);
-          btnNextQ.textContent = '結果を見る ▶';
+          btnNextQ.textContent = set.questions.every(item => state.answers[item.id].submitted)
+            ? '結果を見る ▶' : '未回答の問題へ ▶';
         }
 
         // ヒント表示
@@ -2588,6 +2601,8 @@
             return { label: kw.label, ok: hit };
           });
           ans.checked = true;
+          ans.submitted = false;
+          ans.selfScore = null;
           ans.checkResults = { len: len, lenOk: lenOk, items: items };
           SfxManager.partial();
           highlightEvidence(q.evidence, false);
@@ -2814,11 +2829,13 @@
         store.sets[sid].memoFree = this.value;
         clearTimeout(state.memoTimer);
         state.memoTimer = setTimeout(function () {
+          state.memoTimer = null;
           saveStore();
           const badge = document.getElementById('memoSavedBadge');
           badge.classList.remove('hidden');
         }, 250);
       });
+      window.addEventListener('pagehide', () => { if (state.memoTimer !== null) saveStore(); });
       document.getElementById('btnClearMemo').addEventListener('click', function () {
         const sid = state.currentSetId;
         if (!sid || !store.sets[sid]) return;
@@ -2844,14 +2861,15 @@
         const set = getCurrentSet();
         if (!set) return;
         SfxManager.click();
-        if (state.currentQIdx < set.questions.length - 1) {
-          state.currentQIdx += 1;
-          clearHighlights();
-          renderQuestionSteps();
-          renderCurrentQuestion();
-        } else {
+        if (set.questions.every(q => state.answers[q.id].submitted)) {
           showResult();
+          return;
         }
+        const next = set.questions.findIndex((q, idx) => idx > state.currentQIdx && !state.answers[q.id].submitted);
+        state.currentQIdx = next === -1 ? set.questions.findIndex(q => !state.answers[q.id].submitted) : next;
+        clearHighlights();
+        renderQuestionSteps();
+        renderCurrentQuestion();
       });
 
       // 結果画面ボタン

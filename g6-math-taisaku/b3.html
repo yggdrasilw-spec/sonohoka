@@ -441,7 +441,7 @@
   }
   .think-theme-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
     gap: 16px;
     margin-bottom: 18px;
   }
@@ -2647,6 +2647,19 @@ window.THINK_THEMES.push({
     `;
   }
 
+  function renderRubric(t) {
+    const step = t.steps[state.stepIdx];
+    const rubricItems = state.feedback?.rubricResults || step.evaluateExplain(state.stanceId, currentDraftText(t));
+    return `<div class="think-rubric-list">
+          ${rubricItems.map((r) => `
+            <div class="think-rubric-item">
+              <span class="think-rubric-mark ${r.ok ? 'ok' : (state.feedback ? 'ng' : 'pending')}">${r.ok ? '〇' : (state.feedback ? '△' : '・')}</span>
+              <div><strong>${r.label}</strong>${!r.ok && state.feedback && r.guide ? `<div style="font-size:0.82rem;color:var(--think-warn);">${r.guide}</div>` : ''}</div>
+            </div>
+          `).join('')}
+        </div>`;
+  }
+
   function renderStep(t) {
     const step = t.steps[state.stepIdx];
     const rec = ensureThemeRecord(memoryData, t.id);
@@ -2669,14 +2682,13 @@ window.THINK_THEMES.push({
     } else if (step.type === 'number') {
       qContent = `
         <div class="think-num-row">
-          <input type="text" inputmode="decimal" class="think-num-input" id="think-num-field" value="${state.numberInput}" placeholder="数を入れる" aria-label="答えの数値">
+          <input type="text" inputmode="decimal" class="think-num-input" id="think-num-field" value="${state.numberInput.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')}" placeholder="数を入れる" aria-label="答えの数値">
           <span class="think-unit">${step.unit}</span>
         </div>
       `;
     } else if (step.type === 'explain') {
       const mode = rec.explainMode || 'hybrid';
       const draftNow = currentDraftText(t);
-      const liveRubric = step.evaluateExplain(state.stanceId, draftNow);
 
       const selectedListHtml = state.selectedBlockIds.length ? `
         <div class="think-selected-cards">
@@ -2730,7 +2742,6 @@ window.THINK_THEMES.push({
         </div>
       `;
 
-      const rubricItems = state.feedback && state.feedback.rubricResults ? state.feedback.rubricResults : liveRubric;
 
       qContent = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
@@ -2741,14 +2752,7 @@ window.THINK_THEMES.push({
           </div>
         </div>
         ${hybridUi}
-        <div class="think-rubric-list">
-          ${rubricItems.map((r) => `
-            <div class="think-rubric-item">
-              <span class="think-rubric-mark ${r.ok ? 'ok' : (state.feedback ? 'ng' : 'pending')}">${r.ok ? '〇' : (state.feedback ? '△' : '・')}</span>
-              <div><strong>${r.label}</strong>${!r.ok && state.feedback && r.guide ? `<div style="font-size:0.82rem;color:var(--think-warn);">${r.guide}</div>` : ''}</div>
-            </div>
-          `).join('')}
-        </div>
+        ${renderRubric(t)}
       `;
     }
 
@@ -2823,6 +2827,7 @@ window.THINK_THEMES.push({
   }
 
   function renderResult(t) {
+    const passed = state.feedback?.kind === 'ok';
     const rec = ensureThemeRecord(memoryData, t.id);
     const themes = window.THINK_THEMES || [];
     const idx = themes.findIndex((x) => x.id === t.id);
@@ -2832,10 +2837,10 @@ window.THINK_THEMES.push({
       ${renderSubbar(t, 4)}
       <section class="think-result-card">
         <div class="think-badge-banner">
-          <span style="font-size:2rem;" aria-hidden="true">〇</span>
+          <span style="font-size:2rem;" aria-hidden="true">${passed ? '〇' : '△'}</span>
           <div>
-            <div style="font-size:1.25rem;font-weight:800;">達成おめでとう！「${t.plainTitle}」</div>
-            <div style="font-size:0.9rem;">複数の資料を読みくらべて、自分の言葉で説明できたよ！</div>
+            <div style="font-size:1.25rem;font-weight:800;">${passed ? `達成おめでとう！「${t.plainTitle}」` : '見直しの結果'}</div>
+            <div style="font-size:0.9rem;">${passed ? '複数の資料を読みくらべて、自分の言葉で説明できたよ！' : 'まだ確かめるところがあります。もういちど挑戦できます。'}</div>
           </div>
         </div>
         <div>
@@ -2848,7 +2853,7 @@ window.THINK_THEMES.push({
         </div>
         <div class="think-actions">
           <button type="button" class="think-btn think-btn-primary" id="btn-copy-draft">せつめい文をコピー</button>
-          ${nextTheme ? `<button type="button" class="think-btn think-btn-secondary" data-start-theme="${nextTheme.id}">次のテーマへ →</button>` : ''}
+          ${nextTheme ? `<button type="button" class="think-btn think-btn-secondary" data-start-theme="${nextTheme.id}">次のテーマへ →</button>` : `<a class="think-btn think-btn-secondary" href="b4.html">次のパートへ →</a>`}
           <button type="button" class="think-btn think-btn-secondary" data-start-theme="${t.id}">もういちど</button>
           <button type="button" class="think-btn think-btn-secondary" id="btn-go-home">ホームへ</button>
         </div>
@@ -2856,7 +2861,23 @@ window.THINK_THEMES.push({
     `;
   }
 
+  let checkedAnswer = null;
+  function answerKey(t) {
+    const step = t.steps[state.stepIdx];
+    if (step.type === 'choice') return state.selectedChoice;
+    if (step.type === 'number') return state.numberInput;
+    return JSON.stringify([state.stanceId, currentDraftText(t)]);
+  }
+
+  function invalidateFeedback() {
+    if (state.view !== 'S2_STEP' || !state.feedback || answerKey(getTheme()) === checkedAnswer) return;
+    state.feedback = null;
+    state.showModelAnswer = false;
+    document.querySelector('.think-fb')?.remove();
+  }
+
   function render() {
+    invalidateFeedback();
     applySettingsToDom();
     const main = document.getElementById('think-main');
     const t = getTheme();
@@ -2876,6 +2897,7 @@ window.THINK_THEMES.push({
     const t = getTheme();
     if (!t) return;
     const step = t.steps[state.stepIdx];
+    checkedAnswer = answerKey(t);
 
     if (step.type === 'choice') {
       if (!state.selectedChoice) {
@@ -2911,7 +2933,7 @@ window.THINK_THEMES.push({
         .replace(/[分試合\s]/g, '')
         .trim();
       const val = Number(normalized);
-      if (!normalized || Number.isNaN(val)) {
+      if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized) || !Number.isFinite(val)) {
         sfx.warn();
         state.feedback = { kind: 'warn', head: '△ 数字を入力してね', bodyHtml: '半角または全角の数字を入れてから確認しよう。' };
         render();
@@ -3095,7 +3117,7 @@ window.THINK_THEMES.push({
 
     const numField = document.getElementById('think-num-field');
     if (numField) {
-      numField.addEventListener('input', () => { state.numberInput = numField.value; });
+      numField.addEventListener('input', () => { state.numberInput = numField.value; invalidateFeedback(); });
       numField.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
@@ -3190,7 +3212,9 @@ window.THINK_THEMES.push({
     if (extraArea) {
       extraArea.addEventListener('input', () => {
         state.extraText = extraArea.value;
+        invalidateFeedback();
         const t = getTheme();
+        document.querySelector('.think-rubric-list').outerHTML = renderRubric(t);
         if (t) saveDraftDebounced(t.id, currentDraftText(t));
       });
     }
@@ -3199,7 +3223,9 @@ window.THINK_THEMES.push({
     if (freeArea) {
       freeArea.addEventListener('input', () => {
         state.freeText = freeArea.value;
+        invalidateFeedback();
         const t = getTheme();
+        document.querySelector('.think-rubric-list').outerHTML = renderRubric(t);
         if (t) saveDraftDebounced(t.id, state.freeText);
       });
     }
@@ -3247,16 +3273,21 @@ window.THINK_THEMES.push({
     const btnResult = document.getElementById('btn-go-result');
     if (btnResult) {
       btnResult.addEventListener('click', () => {
+        invalidateFeedback();
+        if (!state.feedback) return;
+        const passed = state.feedback.kind === 'ok';
         const t = getTheme();
         const draft = currentDraftText(t);
-        sfx.fanfare();
+        if (passed) sfx.fanfare();
         saveDataMutate((d) => {
           const r = ensureThemeRecord(d, t.id);
-          r.bestStep = 3;
-          r.completed = true;
           r.lastDraft = draft;
-          const badge = t.id === 'T5' ? 'グラフ比較マスター' : '記録分析マスター';
-          if (!r.earnedBadges.includes(badge)) r.earnedBadges.push(badge);
+          if (passed) {
+            r.bestStep = 3;
+            r.completed = true;
+            const badge = t.id === 'T5' ? 'グラフ比較マスター' : '記録分析マスター';
+            if (!r.earnedBadges.includes(badge)) r.earnedBadges.push(badge);
+          }
         });
         state.view = 'S7_RESULT';
         render();

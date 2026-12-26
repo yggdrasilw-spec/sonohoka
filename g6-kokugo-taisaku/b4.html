@@ -1707,8 +1707,9 @@ INTEGRATION_MOCK_HOOKS:
       function saveStore() {
         try {
           window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+          return true;
         } catch (e) {
-          // プライベートモード等では静かに無視
+          return false;
         }
       }
 
@@ -2416,7 +2417,19 @@ INTEGRATION_MOCK_HOOKS:
 
           const q3Input = document.getElementById('q3Input');
           q3Input.addEventListener('input', function () {
+            if (ans.text === q3Input.value) return;
             ans.text = q3Input.value;
+            if (ans.checked || ans.submitted) {
+              ans.checked = false;
+              ans.submitted = false;
+              ans.selfScore = null;
+              ans.checkResults = null;
+              feedbackContainer.classList.add('hidden');
+              feedbackContainer.replaceChildren();
+              btnNextQ.classList.add('hidden');
+              btnSubmit.textContent = 'こたえ合わせ';
+              renderQuestionSteps();
+            }
             const n = ans.text.trim().length;
             const pill = document.getElementById('q3CharPill');
             if (pill) {
@@ -2537,6 +2550,8 @@ INTEGRATION_MOCK_HOOKS:
           if (!text) { showToast('まずは答えを1文以上書いてみよう。'); return; }
           const len = text.length;
           ans.checked = true;
+          ans.submitted = false;
+          ans.selfScore = null;
           ans.checkResults = {
             len: len,
             lenOk: len >= q.minChars && len <= q.maxChars,
@@ -2671,18 +2686,20 @@ INTEGRATION_MOCK_HOOKS:
         });
 
         document.getElementById('memoFreeInput').addEventListener('input', function () {
-          const val = this.value;
-          const st = document.getElementById('memoSaveState');
-          st.textContent = '保存中…';
+          const setId = state.currentSetId;
+          if (!store.sets[setId]) return;
+          store.sets[setId].memoFree = this.value;
+          const status = document.getElementById('memoSaveState');
+          status.textContent = '保存中…';
           clearTimeout(state.memoTimer);
           state.memoTimer = setTimeout(function () {
-            if (store.sets[state.currentSetId]) {
-              store.sets[state.currentSetId].memoFree = val;
-              saveStore();
-              st.textContent = '自動保存しました';
-            }
+            state.memoTimer = null;
+            const saved = saveStore();
+            if (state.currentSetId === setId) status.textContent = saved ? '自動保存しました' : 'この画面を開いている間だけ保存しています';
           }, 250);
         });
+
+        window.addEventListener('pagehide', () => { if (state.memoTimer !== null) saveStore(); });
 
         document.getElementById('btnHint').addEventListener('click', function () {
           const set = getCurrentSet();

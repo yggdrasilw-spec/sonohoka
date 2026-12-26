@@ -419,7 +419,7 @@
   }
   .think-theme-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
     gap: 16px;
     margin-bottom: 18px;
   }
@@ -2192,7 +2192,7 @@ window.THINK_THEMES.push({
     } else if (step.type === 'number') {
       qContent = `
         <div class="think-num-row">
-          <input type="text" inputmode="decimal" class="think-num-input" id="think-num-field" value="${state.numberInput}" placeholder="数を入れる" aria-label="答えの数値">
+          <input type="text" inputmode="decimal" class="think-num-input" id="think-num-field" value="${state.numberInput.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')}" placeholder="数を入れる" aria-label="答えの数値">
           <span class="think-unit">${step.unit}</span>
         </div>
       `;
@@ -2333,6 +2333,7 @@ window.THINK_THEMES.push({
   }
 
   function renderResult(t) {
+    const passed = state.feedback?.kind === 'ok';
     const rec = ensureThemeRecord(memoryData, t.id);
     const themes = window.THINK_THEMES || [];
     const idx = themes.findIndex((x) => x.id === t.id);
@@ -2341,10 +2342,10 @@ window.THINK_THEMES.push({
       ${renderSubbar(t, 4)}
       <section class="think-result-card">
         <div class="think-badge-banner">
-          <span style="font-size:2rem;" aria-hidden="true">〇</span>
+          <span style="font-size:2rem;" aria-hidden="true">${passed ? '〇' : '△'}</span>
           <div>
-            <div style="font-size:1.25rem;font-weight:800;">クリアおめでとう！「${t.plainTitle}」</div>
-            <div style="font-size:0.9rem;">複数の資料を読みくらべて、自分の言葉で説明できたよ！</div>
+            <div style="font-size:1.25rem;font-weight:800;">${passed ? `クリアおめでとう！「${t.plainTitle}」` : '見直しの結果'}</div>
+            <div style="font-size:0.9rem;">${passed ? '複数の資料を読みくらべて、自分の言葉で説明できたよ！' : 'まだ確かめるところがあります。もういちど挑戦できます。'}</div>
           </div>
         </div>
         <div>
@@ -2357,7 +2358,7 @@ window.THINK_THEMES.push({
         </div>
         <div class="think-actions">
           <button type="button" class="think-btn think-btn-primary" id="btn-copy-draft">せつめい文をコピー</button>
-          ${nextTheme ? `<button type="button" class="think-btn think-btn-secondary" data-start-theme="${nextTheme.id}">次のテーマへ →</button>` : `<button type="button" class="think-btn think-btn-secondary" id="btn-next-missing">次のテーマへ</button>`}
+          ${nextTheme ? `<button type="button" class="think-btn think-btn-secondary" data-start-theme="${nextTheme.id}">次のテーマへ →</button>` : `<a class="think-btn think-btn-secondary" href="b2.html">次のパートへ →</a>`}
           <button type="button" class="think-btn think-btn-secondary" data-start-theme="${t.id}">もういちど</button>
           <button type="button" class="think-btn think-btn-secondary" id="btn-go-home">ホームへ</button>
         </div>
@@ -2365,7 +2366,22 @@ window.THINK_THEMES.push({
     `;
   }
 
+  let checkedAnswer = null;
+  function answerKey(t) {
+    const step = t.steps[state.stepIdx];
+    if (step.type === 'choice') return state.selectedChoice;
+    if (step.type === 'number') return state.numberInput;
+    return JSON.stringify([state.stanceId, state.draft]);
+  }
+
+  function invalidateFeedback() {
+    if (state.view !== 'S2_STEP' || !state.feedback || answerKey(getTheme()) === checkedAnswer) return;
+    state.feedback = null;
+    document.querySelector('.think-fb')?.remove();
+  }
+
   function render() {
+    invalidateFeedback();
     applySettingsToDom();
     const main = document.getElementById('think-main');
     const t = getTheme();
@@ -2385,6 +2401,7 @@ window.THINK_THEMES.push({
     const t = getTheme();
     if (!t) return;
     const step = t.steps[state.stepIdx];
+    checkedAnswer = answerKey(t);
     const rec = ensureThemeRecord(memoryData, t.id);
 
     if (step.type === 'choice') {
@@ -2413,7 +2430,7 @@ window.THINK_THEMES.push({
     } else if (step.type === 'number') {
       const normalized = (state.numberInput || '').replace(/[０-９]/g, (s) => String.fromCharCode(s.charCodeAt(0) - 0xFEE0)).trim();
       const val = Number(normalized);
-      if (!normalized || Number.isNaN(val)) {
+      if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized) || !Number.isFinite(val)) {
         sfx.warn();
         state.feedback = { kind: 'warn', head: '△ 数字を入力してね', bodyHtml: '半角または全角の数字を入れてから確認しよう。' };
         render();
@@ -2553,7 +2570,7 @@ window.THINK_THEMES.push({
 
     const numField = document.getElementById('think-num-field');
     if (numField) {
-      numField.addEventListener('input', () => { state.numberInput = numField.value; });
+      numField.addEventListener('input', () => { state.numberInput = numField.value; invalidateFeedback(); });
     }
 
     main.querySelectorAll('[data-explain-mode]').forEach((btn) => {
@@ -2594,6 +2611,7 @@ window.THINK_THEMES.push({
     if (draftArea) {
       draftArea.addEventListener('input', () => {
         state.draft = draftArea.value;
+        invalidateFeedback();
         const t = getTheme();
         if (t) saveDraftDebounced(t.id, state.draft);
       });
@@ -2657,14 +2675,19 @@ window.THINK_THEMES.push({
     const btnResult = document.getElementById('btn-go-result');
     if (btnResult) {
       btnResult.addEventListener('click', () => {
+        invalidateFeedback();
+        if (!state.feedback) return;
+        const passed = state.feedback.kind === 'ok';
         const t = getTheme();
-        sfx.fanfare();
+        if (passed) sfx.fanfare();
         saveDataMutate((d) => {
           const r = ensureThemeRecord(d, t.id);
-          r.bestStep = 3;
-          r.completed = true;
           r.lastDraft = state.draft;
-          if (!r.earnedBadges.includes('clear')) r.earnedBadges.push('clear');
+          if (passed) {
+            r.bestStep = 3;
+            r.completed = true;
+            if (!r.earnedBadges.includes('clear')) r.earnedBadges.push('clear');
+          }
         });
         state.view = 'S7_RESULT';
         render();
@@ -2673,11 +2696,6 @@ window.THINK_THEMES.push({
 
     const btnCopy = document.getElementById('btn-copy-draft');
     if (btnCopy) btnCopy.addEventListener('click', copyDraft);
-
-    const btnNextMissing = document.getElementById('btn-next-missing');
-    if (btnNextMissing) {
-      btnNextMissing.addEventListener('click', () => showToast('T3以降は次の回で追加予定です'));
-    }
 
     const btnOpenReset = document.getElementById('btn-open-reset');
     if (btnOpenReset) {

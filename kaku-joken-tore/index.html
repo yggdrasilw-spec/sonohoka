@@ -262,6 +262,8 @@ state.records[q.id]=r;}
 if(!Array.isArray(r.slots)) r.slots=["",""];
 if(!Array.isArray(r.paragraphs)) r.paragraphs=["",""];
 if(!r.selfChecks) r.selfChecks={};
+ // 旧版で編集中の作文に残る自己評価・チェックを破棄する。
+ if(r.status!=="done" && r.rating){ r.rating=null; r.selfChecks={}; }
 return r;
 }
 function hasInput(q,r){
@@ -558,6 +560,20 @@ toast(label+"をコピーしました");
 let screen="HOME", curStep=1, curQ=null, hintOpen=false, peekOpen=false, recordsReturn="HOME";
 let undoStack=[], lastUndoPush=0, prevSnapshot=null;
 function snapshot(r){ return JSON.stringify({slots:r.slots,paragraphs:r.paragraphs,singleText:r.singleText});}
+function saveEditedText(r,before){
+ const after=snapshot(r);
+ if(after!==before){
+   r.selfChecks={};
+   r.rating=null;
+   r.status=hasInput(curQ,r)?"draft":"empty";
+ }
+ prevSnapshot=after;
+ persistCurrent();
+}
+function resetEditor(){
+ hintOpen=false; peekOpen=false; undoStack=[]; lastUndoPush=0;
+ prevSnapshot=snapshot(getRecord(curQ));
+}
 function setHeader(crumb,showBack){
 $("#crumb").textContent=crumb||"";
 $("#backBtn").style.display=showBack?"":"none";
@@ -671,7 +687,7 @@ window.scrollTo(0,0);
 /* ---------- S2 (+S3 hint inline) ---------- */
 function openQuestion(id){
 curQ=QUESTIONS.find(q=>q.id===id); curStep=curQ.step;
-hintOpen=false; peekOpen=false; undoStack=[]; prevSnapshot=snapshot(getRecord(curQ));
+resetEditor();
 state.lastQuestionId=id; saveState();
 goS2();
 if(state.settings.autoRead) speak(curQ.prompt+(curQ.material?"。"+curQ.material:""));
@@ -737,8 +753,9 @@ $("#undoBtn").addEventListener("click",doUndo);
 $("#clearBtn").addEventListener("click",()=>{
 confirmModal("書いた文を ぜんぶ消しますか？\n（「1つもどす」で戻せます）","ぜんぶ消す",()=>{
 pushUndo(); const rr=getRecord(q);
-rr.slots=["",""]; rr.paragraphs=["",""]; rr.singleText=""; rr.status="empty";
-persistCurrent(); goS2(); toast("消しました");
+const before=snapshot(rr);
+rr.slots=["",""]; rr.paragraphs=["",""]; rr.singleText="";
+saveEditedText(rr,before); goS2(); toast("消しました");
 });
 });
 const ib=$("#indentBtn"); if(ib) ib.addEventListener("click",()=>{
@@ -779,9 +796,9 @@ prevSnapshot=snap;
 }
 function doUndo(){
 if(!undoStack.length){ toast("もどすものがありません"); return;}
-const r=getRecord(curQ); const s=JSON.parse(undoStack.pop());
+const r=getRecord(curQ), before=snapshot(r), s=JSON.parse(undoStack.pop());
 r.slots=s.slots; r.paragraphs=s.paragraphs; r.singleText=s.singleText;
-persistCurrent(); goS2(); toast("1つもどしました");
+saveEditedText(r,before); lastUndoPush=0; goS2(); toast("1つもどしました");
 }
 function readInputs(){
 const q=curQ, r=getRecord(q);
@@ -791,15 +808,15 @@ else document.querySelectorAll("[data-para]").forEach(el=>r.paragraphs[+el.datas
 return r;
 }
 function onInput(){
+const before=snapshot(getRecord(curQ));
+const r=readInputs();
+if(snapshot(r)===before) return;
 const now=Date.now();
 if(now-lastUndoPush>1200 && prevSnapshot!==null){
 if(undoStack[undoStack.length-1]!==prevSnapshot){ undoStack.push(prevSnapshot); if(undoStack.length>50)undoStack.shift();}
 lastUndoPush=now;
 }
-const r=readInputs();
-if(r.status==="done") r.status="draft";
-persistCurrent();
-prevSnapshot=snapshot(r);
+saveEditedText(r,before);
 refreshLive();
 }
 function refreshLive(){
@@ -943,8 +960,9 @@ $("#printOne").addEventListener("click",()=>printSheets([[q,getRecord(q)]]));
 $("#readModel").addEventListener("click",()=>speak(q.modelAnswer));
 $("#retry").addEventListener("click",()=>{
 confirmModal("もう1回書きますか？\n今の文は消えます（コピーや印刷を先にどうぞ）。","消して もう1回",()=>{
-const rr=getRecord(q); rr.slots=["",""]; rr.paragraphs=["",""]; rr.singleText="";
-rr.selfChecks={}; rr.rating=null; rr.status="empty"; persistCurrent(); goS2();
+const rr=getRecord(q), before=snapshot(rr);
+rr.slots=["",""]; rr.paragraphs=["",""]; rr.singleText="";
+saveEditedText(rr,before); resetEditor(); goS2();
 });
 });
 $("#toSelect").addEventListener("click",goToc);
@@ -970,7 +988,7 @@ const r=state.records[q.id], m=measureText(q,r);
 return '<div class="recRow"><div class="grow"><b>'+dispNum(q)+"「"+esc(q.title)+"」</b> "+statusBadge(q)+
 '<div class="snippet">'+esc(m.combinedText.replace(/\n/g," "))+"</div>"+
 '<span class="small muted">'+m.charCount+"字・"+m.lineCount+"行"+
-(r.rating?"・"+({hanamaru:"◎ よくできた",maru:"○ できた",next:"△ つぎはもっと"})[r.rating]:"")+"</span></div>"+
+(isDone(q)?"・"+({hanamaru:"◎ よくできた",maru:"○ できた",next:"△ つぎはもっと"})[r.rating]:"")+"</span></div>"+
 '<button data-view="'+q.id+'">くらべる画面で見る</button>'+
 '<button data-write="'+q.id+'">かく</button></div>';
 }).join("")
@@ -980,7 +998,7 @@ return '<div class="recRow"><div class="grow"><b>'+dispNum(q)+"「"+esc(q.title)
 "</div></div>";
 $("#backSelect").addEventListener("click",()=>{ if(recordsReturn==="TOC") goToc(); else goHome(); });
 document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>{
-curQ=QUESTIONS.find(q=>q.id===b.dataset.view); curStep=curQ.step; goS5();}));
+curQ=QUESTIONS.find(q=>q.id===b.dataset.view); curStep=curQ.step; resetEditor(); goS5();}));
 document.querySelectorAll("[data-write]").forEach(b=>b.addEventListener("click",()=>openQuestion(b.dataset.write)));
 const pa=$("#printAll"); if(pa) pa.addEventListener("click",()=>
 printSheets(saved.map(q=>[q,getRecord(q)])));

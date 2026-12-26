@@ -1668,14 +1668,12 @@ const SVG_HELPERS = {
   },
 
   // U4: 二重数直線（c/d < 1 のときは1の左側に目盛り）
-  doubleNumberLine(topUnit, botUnit, isLessThan1, labels = ["ア", "イ", "ウ", "エ", "オ"], highlight = false, topVals = null, botVals = null) {
+  doubleNumberLine(topUnit, botUnit, targetValue, labels, highlight = false, topValues = null) {
     const x0 = 96;
-    const xLeft = 210;
-    const xRight = 355;
-    // isLessThan1=true なら xLeft が対象、xRight が 1
-    const x1 = isLessThan1 ? xRight : xLeft;
-    const xTarget = isLessThan1 ? xLeft : xRight;
-
+    const ratio = MathUtil.toVal(targetValue);
+    const unitWidth = 310 / Math.max(1, ratio);
+    const x1 = x0 + unitWidth;
+    const xTarget = x0 + ratio * unitWidth;
     const topLbl = (x, txt, hl) => `
       <line x1="${x}" y1="54" x2="${x}" y2="68" stroke="${hl ? "#1E8E5A" : "#0F6B75"}" stroke-width="2.5"/>
       <rect x="${x - 20}" y="18" width="40" height="28" rx="6" fill="${hl ? "#E4F6EC" : "#FDF1DF"}" stroke="${hl ? "#1E8E5A" : "#E08A1E"}" stroke-width="2"/>
@@ -1687,6 +1685,11 @@ const SVG_HELPERS = {
       <text x="${x}" y="162" text-anchor="middle" font-size="14" font-weight="800" fill="${hl ? "#1E8E5A" : "#0F6B75"}">${txt}</text>
     `;
 
+    const valueLabel = (x, value, label) => {
+      if (!topValues) return topLbl(x, label, highlight);
+      if (value) return this.drawFrac(x, 34, value.n, value.d, "#0F6B75", 13);
+      return '<text x="' + x + '" y="38" text-anchor="middle" font-size="15" font-weight="800" fill="#9A5807">□</text>';
+    };
     const arrowSvg = highlight ? `
       <path d="M ${x1} 100 Q ${(x1 + xTarget) / 2} 84 ${xTarget} 100" fill="none" stroke="#E08A1E" stroke-width="2.5"/>
       <text x="${(x1 + xTarget) / 2}" y="89" text-anchor="middle" font-size="11" font-weight="800" fill="#9A5807">同じ倍率</text>
@@ -1701,11 +1704,11 @@ const SVG_HELPERS = {
         <polygon points="445,57 456,62 445,67" fill="#0F6B75"/>
         <line x1="${x0}" y1="54" x2="${x0}" y2="68" stroke="#0F6B75" stroke-width="2"/>
         <text x="${x0}" y="42" text-anchor="middle" font-size="13" font-weight="700" fill="#536577">0</text>
-        ${topVals ? this.drawFrac(x1, 34, topVals[0].n, topVals[0].d, "#0F6B75", 13) : topLbl(x1, labels[0], highlight)}
-        ${topVals ? `<text x="${xTarget}" y="38" text-anchor="middle" font-size="15" font-weight="800" fill="#9A5807">□</text>` : topLbl(xTarget, labels[1], highlight)}
+        ${valueLabel(x1, topValues?.[0], labels[0])}
+        ${valueLabel(xTarget, topValues?.[1], labels[1])}
         <!-- 縦の破線 -->
-        <line x1="${xLeft}" y1="62" x2="${xLeft}" y2="128" stroke="#B6C8D1" stroke-width="1.5" stroke-dasharray="4 3"/>
-        <line x1="${xRight}" y1="62" x2="${xRight}" y2="128" stroke="#B6C8D1" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <line x1="${x1}" y1="62" x2="${x1}" y2="128" stroke="#B6C8D1" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <line x1="${xTarget}" y1="62" x2="${xTarget}" y2="128" stroke="#B6C8D1" stroke-width="1.5" stroke-dasharray="4 3"/>
         ${arrowSvg}
         <!-- 下段 -->
         <text x="16" y="132" font-size="12" font-weight="800" fill="#4D6373">(${botUnit})</text>
@@ -1715,8 +1718,8 @@ const SVG_HELPERS = {
         <text x="${x0}" y="158" text-anchor="middle" font-size="13" font-weight="700" fill="#536577">0</text>
         <text x="${x1}" y="160" text-anchor="middle" font-size="15" font-weight="800" fill="#1F2D3A">1</text>
         <line x1="${x1}" y1="120" x2="${x1}" y2="134" stroke="#1F2D3A" stroke-width="2.5"/>
-        ${botVals ? this.drawFrac(xTarget, 154, botVals[0].n, botVals[0].d, "#1F2D3A", 13) : botLbl(xTarget, labels[2], highlight)}
-        ${!topVals && !botVals ? `<text x="415" y="102" font-size="11" font-weight="700" fill="#536577">(${isLessThan1 ? "1より小さい" : "1より大きい"})</text>` : ""}
+        ${topValues ? this.drawFrac(xTarget, 154, targetValue.n, targetValue.d, "#0F6B75", 13) : botLbl(xTarget, labels[2], highlight)}
+        ${!topValues ? `<text x="415" y="102" font-size="11" font-weight="700" fill="#536577">(${ratio < 1 ? "1より小さい" : "1より大きい"})</text>` : ""}
       </svg>
     `;
   }
@@ -1973,17 +1976,18 @@ const GENERATORS = {
       const isSub = Math.random() < 0.6;
       const op = isSub ? "−" : "＋";
       const fa = M.frac(a, d), fb = M.frac(b, d);
-      const ansKey = `a=${M.key(fa)},b=${M.key(fb)}`;
+      const pairKey = (left, right) => M.key(left) + ',' + M.key(right);
+      const ansKey = pairKey(fa, fb);
       const cHtml = `<span class="math-expr">ア=${M.fmtRaw(fa)}、イ=${M.fmtRaw(fb)}</span>`;
 
       const choices = M.buildChoices(
         { key: ansKey, html: cHtml },
         [
-          { key: "swap", html: `<span class="math-expr">ア=${M.fmtRaw(fb)}、イ=${M.fmtRaw(fa)}</span>` },
-          { key: "c1", html: `<span class="math-expr">ア=${c}、イ=${M.fmtRaw(fb)}</span>` },
-          { key: "c2", html: `<span class="math-expr">ア=${M.fmtRaw(fa)}、イ=${c}</span>` }
+          { key: pairKey(fb, fa), html: `<span class="math-expr">ア=${M.fmtRaw(fb)}、イ=${M.fmtRaw(fa)}</span>` },
+          { key: pairKey(M.frac(c, 1), fb), html: `<span class="math-expr">ア=${c}、イ=${M.fmtRaw(fb)}</span>` },
+          { key: pairKey(fa, M.frac(c, 1)), html: `<span class="math-expr">ア=${M.fmtRaw(fa)}、イ=${c}</span>` }
         ],
-        (i) => ({ key: `f${i}`, html: `<span class="math-expr">ア=${M.fmtRaw(M.frac(a + i, d))}、イ=${M.fmtRaw(fb)}</span>` })
+        (i) => ({ key: pairKey(M.frac(a + i, d), fb), html: `<span class="math-expr">ア=${M.fmtRaw(M.frac(a + i, d))}、イ=${M.fmtRaw(fb)}</span>` })
       );
 
       return {
@@ -2105,23 +2109,25 @@ const GENERATORS = {
   u3() {
     const M = MathUtil;
     const type = M.randInt(0, 2);
-    const a = M.frac(M.pick([2, 3, 5]), M.pick([4, 7, 8, 9]));
+    const aN = M.pick([2, 3, 5]);
     const bN = M.pick([3, 5, 7, 11]);
     const bD = M.pick([2, 4, 6, 8].filter(x => M.gcd(x, bN) === 1));
     const b = M.frac(bN, bD);
+    const a = M.frac(aN, M.pick([4, 7, 8, 9].filter(den => M.key(M.frac(aN, den)) !== M.key(b))));
     const invB = M.inv(b);
 
     if (type === 0) {
       // 性質選び（すべて実際に正しい性質から選ばせる）
       const askBlank = Math.random() < 0.45;
       if (askBlank) {
+        const fractionChoice = fraction => ({
+          key: M.key(fraction),
+          html: '<span class="math-expr md">' + M.fmtRaw(fraction) + '</span>'
+        });
         const choices = M.buildChoices(
-          { key: M.key(invB), html: `<span class="math-expr md">${M.fmtRaw(invB)}</span>` },
-          [
-            { key: "b", html: `<span class="math-expr md">${M.fmtRaw(b)}</span>` },
-            { key: "invA", html: `<span class="math-expr md">${M.fmtRaw(M.inv(a))}</span>` },
-            { key: "a", html: `<span class="math-expr md">${M.fmtRaw(a)}</span>` }
-          ]
+          fractionChoice(invB),
+          [b, M.inv(a), a].map(fractionChoice),
+          i => fractionChoice(M.add(invB, M.frac(i, 1)))
         );
         return {
           unitId: "u3",
@@ -2138,7 +2144,7 @@ const GENERATORS = {
       }
 
       const choices = M.shuffle([
-        { key: "same", html: "わられる<ruby>数<rt>かず</rt></ruby>とわる<ruby>数<rt>かず</rt></ruby>に<ruby>同<rt>おな</rt></ruby>じ<ruby>数<rt>かず</rt></ruby>をかけても、<ruby>商<rt>しょう</rt></ruby>はかわらない。", isCorrect: true },
+        { key: "same", html: "わられる<ruby>数<rt>かず</rt></ruby>とわる<ruby>数<rt>かず</rt></ruby>に0でない<ruby>同<rt>おな</rt></ruby>じ<ruby>数<rt>かず</rt></ruby>をかけても、<ruby>商<rt>しょう</rt></ruby>はかわらない。", isCorrect: true },
         { key: "lt", html: "1より<ruby>大<rt>おお</rt></ruby>きい<ruby>数<rt>かず</rt></ruby>でわると、<ruby>商<rt>しょう</rt></ruby>はわられる<ruby>数<rt>かず</rt></ruby>より<ruby>小<rt>ちい</rt></ruby>さくなる。", isCorrect: false },
         { key: "check", html: "わる<ruby>数<rt>かず</rt></ruby>と<ruby>商<rt>しょう</rt></ruby>をかけたものにあまりをたすと、わられる<ruby>数<rt>かず</rt></ruby>と<ruby>等<rt>ひと</rt></ruby>しい。", isCorrect: false },
         { key: "zero", html: "どんな<ruby>数<rt>かず</rt></ruby>も、0でわることはできない。", isCorrect: false }
@@ -2153,7 +2159,7 @@ const GENERATORS = {
         choices,
         cols: 1,
         hint: `2つの<ruby>矢印<rt>やじるし</rt></ruby>を見てみよう。わられる<ruby>数<rt>かず</rt></ruby>とわる<ruby>数<rt>かず</rt></ruby>の両方に、何をしているかな？`,
-        explain: `両方に同じ数（${M.fmtRaw(invB)}）をかけても商（答え）が変わらない性質を使っています。`,
+        explain: `両方に0でない同じ数（${M.fmtRaw(invB)}）をかけても商（答え）が変わらない性質を使っています。`,
         trap: `選択肢はどれも<strong>ほんとうに正しい性質</strong>だよ！「いまこの図で使っているのはどれか」をえらぼう。`
       };
     }
@@ -2221,7 +2227,7 @@ const GENERATORS = {
     const themes = [
       { top: "赤いひも", bot: "青いひも", u: "m" },
       { top: "白のテープ", bot: "黄のテープ", u: "m" },
-      { top: "長い棒", bot: "短い棒", u: "m" },
+      { top: "赤い棒", bot: "白い棒", u: "m" },
       { top: "Aのリボン", bot: "Bのリボン", u: "m" }
     ];
 
@@ -2230,7 +2236,7 @@ const GENERATORS = {
       const th = M.pick(themes);
       const a = M.frac(M.pick([2, 3, 4, 5]), M.pick([3, 5, 7]));
       const ratioList = [M.frac(2, 3), M.frac(3, 4), M.frac(5, 7), M.frac(4, 3), M.frac(3, 2), M.frac(5, 4)];
-      const r = M.pick(ratioList);
+      const r = M.pick(ratioList.filter(ratio => M.key(ratio) !== M.key(a)));
 
       const choices = M.shuffle([
         { key: "div", html: `<span class="math-expr md">${M.fmtRaw(a)} ÷ ${M.fmtRaw(r)}</span>`, isCorrect: true },
@@ -2257,9 +2263,10 @@ const GENERATORS = {
       // 何倍かを求めるわり算（主語逆・1未満も出題）
       const th = M.pick(themes);
       const a = M.frac(M.pick([2, 3, 4, 5]), M.pick([3, 5, 7]));
-      const b = M.frac(M.pick([3, 4, 5, 7]), M.pick([3, 4, 5, 6]));
+      const bN = M.pick([3, 4, 5, 7]);
+      const bD = M.pick([3, 4, 5, 6].filter(den => M.key(M.frac(bN, den)) !== M.key(a)));
+      const b = M.frac(bN, bD);
       const r = M.div(a, b);
-      const clampedR = MathUtil.toVal(r) > 2 ? M.frac(5, 3) : MathUtil.toVal(r) < 0.4 ? M.frac(1, 2) : r;
 
       const choices = M.shuffle([
         { key: "ok", html: `<span class="math-expr md">${M.fmtRaw(a)} ÷ ${M.fmtRaw(b)}</span>`, isCorrect: true },
@@ -2273,7 +2280,7 @@ const GENERATORS = {
         tag: "「は・の」に注目！",
         typeLabel: "何倍かを求める",
         prompt: `${th.top}は ${M.fmtRaw(a)}${th.u}、${th.bot}は ${M.fmtRaw(b)}${th.u} です。<strong>${th.top}</strong>の長さは、<strong>${th.bot}</strong>の長さの<ruby>何倍<rt>なんばい</rt></ruby>ですか？`,
-        visualHTML: SVG_HELPERS.tapeDiagram(th.top, a, th.u, th.bot, b, th.u, clampedR, "ratio"),
+        visualHTML: SVG_HELPERS.tapeDiagram(th.top, a, th.u, th.bot, b, th.u, r, "ratio"),
         choices,
         cols: 2,
         hint: `「<strong>くらべる<ruby>量<rt>りょう</rt></ruby></strong> ÷ <strong>もとにする<ruby>量<rt>りょう</rt></ruby></strong>」＝<ruby>何倍<rt>なんばい</rt></ruby>だよ。「〜の」のまえがもとにする量！`,
@@ -2302,7 +2309,7 @@ const GENERATORS = {
         tag: "二重数直線マスター",
         typeLabel: "場所あて",
         prompt: `1Lの重さが ${M.fmtRaw(a)}kg の<ruby>砂<rt>すな</rt></ruby>があります。この<ruby>砂<rt>すな</rt></ruby> <strong>${M.fmtRaw(c)}L</strong> の重さ □kg を<ruby>求<rt>もと</rt></ruby>めるとき、それぞれの<ruby>場所<rt>ばしょ</rt></ruby>のくみあわせはどれですか？`,
-        visualHTML: SVG_HELPERS.doubleNumberLine("重さ kg", "かさ L", isLt1, labels, false),
+        visualHTML: SVG_HELPERS.doubleNumberLine("重さ kg", "かさ L", c, labels),
         choices,
         cols: 1,
         hint: `下の段の <strong>1（1L）の真上</strong>が「1Lの重さ」だよ。${M.fmtRaw(c)}L が <strong>1より<ruby>大<rt>おお</rt></ruby>きいか<ruby>小<rt>ちい</rt></ruby>さいか</strong>も確認しよう！`,
@@ -2313,8 +2320,9 @@ const GENERATORS = {
 
     // type === 3: 単位量の立式選択（かけ算 vs わり算逆算ミックス）
     const isMul = Math.random() < 0.5;
-    const a = M.frac(M.pick([3, 4, 5]), M.pick([4, 5, 7]));
-    const c = M.frac(M.pick([2, 3, 6]), 5);
+    const aN = M.pick([3, 4, 5]);
+    const a = M.frac(aN, M.pick([4, 5, 7].filter(den => den !== aN)));
+    const c = M.pick([2, 3, 6].map(num => M.frac(num, 5)).filter(amount => M.key(amount) !== M.key(a)));
     const items = [
       { name: "ペンキ", topU: "m²", botU: "L" },
       { name: "お米", topU: "kg", botU: "L" },
@@ -2338,7 +2346,7 @@ const GENERATORS = {
       tag: isMul ? "1あたりが分かっている！" : "1あたりを求める！",
       typeLabel: "立式チャレンジ",
       prompt,
-      visualHTML: SVG_HELPERS.doubleNumberLine(it.topU, it.botU, MathUtil.toVal(c) < 1, ["ア", "イ", "ウ"], true, isMul ? [a] : null, [c]),
+      visualHTML: SVG_HELPERS.doubleNumberLine(it.topU, it.botU, c, ["ア", "イ", "ウ"], true, isMul ? [a, null] : [null, a]),
       choices,
       cols: 2,
       hint: `<strong>1${it.botU}あたり</strong>の量が分かっているなら「×」、<strong>1${it.botU}あたり</strong>を求めたいなら「÷」だよ！`,
