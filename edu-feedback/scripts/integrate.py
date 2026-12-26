@@ -131,18 +131,21 @@ def install(source, app, script_url, version=None):
     return source
 
 
+def app_sources(app):
+    return [app['source'], *([app['mirror']] if app.get('mirror') else []), *app.get('additionalSources', [])]
+
+
 def validate_registry(apps):
     ids = set()
     urls = set()
     paths = set()
     for app in apps:
         url = urlsplit(app['url'])
-        path = Path(app['source'])
-        mirror = Path(app['mirror']) if app.get('mirror') else None
-        identities = {(app['repository'], p.as_posix()) for p in [path,mirror] if p is not None}
+        sources = [Path(source) for source in app_sources(app)]
+        identities = {(app['repository'], source.as_posix()) for source in sources}
         if (not ID.fullmatch(app['appId']) or app['appId'] in ids or not app['name'] or
                 not url.netloc or url.scheme != 'https' or url.query or url.fragment or app['url'] in urls or
-                any(p.is_absolute() or '..' in p.parts for p in [path,mirror] if p is not None) or
+                any(p.is_absolute() or '..' in p.parts for p in sources) or len(identities) != len(sources) or
                 identities & paths):
             raise ValueError(f'Invalid or duplicate registry row: {app["appId"]}')
         ids.add(app['appId'])
@@ -205,14 +208,17 @@ def main():
     if not selected:
         parser.error('No registered app selected')
     problems = []
-    for app, file in ((app,file) for app in selected for file in [app['source'],app.get('mirror')] if file):
+    for app, file in ((app,file) for app in selected for file in app_sources(app)):
         path = args.source_root / file
         try:
             original = path.read_bytes().decode('utf-8')
-            modified = install(original, app, args.script_url, app.get('version'))
+            mount = app
+            if file in app.get('additionalSources', []):
+                mount = {**app, 'screenId': Path(file).stem}
+            modified = install(original, mount, args.script_url, app.get('version'))
             if modified != original:
                 if args.action == 'verify':
-                    problems.append(f'{app["appId"]}: integration missing or mismatched')
+                    problems.append(f'{app["appId"]} ({file}): integration missing or mismatched')
                 elif not args.dry_run:
                     path.write_bytes(modified.encode('utf-8'))
                 print(f'{app["appId"]}: ' + ('would update' if args.dry_run else 'difference'))

@@ -1,9 +1,11 @@
 import sys
 from pathlib import Path
 import unittest
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
-from integrate import install, SCRIPT
+from integrate import install, main, validate_registry, SCRIPT
 
 
 class InstallerTest(unittest.TestCase):
@@ -34,6 +36,30 @@ class InstallerTest(unittest.TestCase):
         self.assertNotEqual(changed,self.html)
         with self.assertRaises(ValueError):
             install(changed.replace('data-edu-feedback-loader','data-other'),self.app,SCRIPT)
+
+    def test_verify_requires_each_page_for_a_registered_app(self):
+        app = {**self.app, 'repository': 'sonohoka', 'url': 'https://example.org/lesson/',
+               'source': 'index.html', 'integration': 'staged', 'additionalSources': ['part1.html']}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'index.html').write_text(install(self.html, app, SCRIPT), encoding='utf-8')
+            lesson = root / 'part1.html'
+            lesson.write_text(self.html, encoding='utf-8')
+            args = ['integrate.py', 'verify', '--app', app['appId'], '--source-root', directory]
+            with patch('integrate.registry', return_value=[app]), patch.object(sys, 'argv', args):
+                with self.assertRaises(SystemExit) as failure:
+                    main()
+                self.assertEqual(failure.exception.code, 1)
+                lesson.write_text(install(self.html, {**app, 'screenId': 'part1'}, SCRIPT), encoding='utf-8')
+                main()
+
+    def test_additional_page_cannot_share_another_apps_path(self):
+        app = {**self.app, 'repository': 'sonohoka', 'url': 'https://example.org/lesson/',
+               'source': 'index.html', 'additionalSources': ['part1.html']}
+        other = {**app, 'appId': 'other-lesson', 'url': 'https://example.org/other/',
+                 'source': 'part1.html', 'additionalSources': []}
+        with self.assertRaises(ValueError):
+            validate_registry([app, other])
 
 
 if __name__ == '__main__':
