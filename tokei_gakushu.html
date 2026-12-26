@@ -9213,6 +9213,38 @@ body.modal-open{overflow:hidden;}
     'practice-clock-hint', 'practice-elapsed-from', 'practice-elapsed-until',
     'practice-first-back', 'practice-first-forward', 'practice-forward-result',
     'practice-then-forward', 'practice-time-q',
+    'g3-ask-after-20',
+    'g3-ask-after-30',
+    'g3-ask-after-40',
+    'g3-ask-after-50',
+    'g3-ask-before-20',
+    'g3-ask-before-30',
+    'g3-ask-before-40',
+    'g3-ask-before-50',
+    'g3-elapsed-q-ending',
+    'noon-interval-end-1',
+    'noon-interval-end-2',
+    'noon-interval-end-3',
+    'noon-interval-end-4',
+    'noon-interval-first-10',
+    'noon-interval-first-7',
+    'noon-interval-first-8',
+    'noon-interval-first-9',
+    'noon-interval-second-1',
+    'noon-interval-second-2',
+    'noon-interval-second-3',
+    'noon-interval-second-4',
+    'noon-interval-start-10',
+    'noon-interval-start-7',
+    'noon-interval-start-8',
+    'noon-interval-start-9',
+    'noon-interval-total-3',
+    'noon-interval-total-4',
+    'noon-interval-total-5',
+    'noon-interval-total-6',
+    'noon-interval-total-7',
+    'noon-interval-total-8',
+    'noon-interval-total-9',
     'g3-first-back-10',
     'g3-first-back-15',
     'g3-first-back-20',
@@ -9477,10 +9509,10 @@ body.modal-open{overflow:hidden;}
         return true;
       }
       const answer=changed.find(({el})=>el.dataset.lessonAnswer || el.dataset.lessonRecording?.endsWith('-answer'));
-      const lesson=answer || changed.find(({el})=>el.dataset.lessonRecording);
+      const lesson=answer || changed.find(({el})=>el.dataset.lessonRecording || el.dataset.lessonParts);
       if(!lesson)return false;
       const key=lesson.el.dataset.lessonRecording;
-      const recordings=[lessonRecording(key)];
+      const recordings=(lesson.el.dataset.lessonParts?.split(' ') || [key]).map(lessonRecording);
       const choices=optionTextFor(lesson.el);
       const numericChoices=choices
         ? choices.replace(/^。えらぶものは、|。$/g,'').split('、').map(value=>AppAudio.timeParts(value))
@@ -10587,6 +10619,21 @@ function unitConceptAudio(prompt){
   match=/^「(\d+)分間」は、時刻と時間のどちらですか。$/.exec(prompt);
   return match?['unit-concept-duration-'+match[1],'unit-concept-why-duration-'+match[1]]:[];
 }
+function markNoonNarration(p){
+  delete unitPromptEl.dataset.lessonParts;
+  delete unitExplainEl.dataset.lessonParts;
+  const match=/^午前(\d+)時から 午後(\d+)時までは、何時間ですか。$/.exec(p.prompt);
+  if(!match)return;
+  const [,start,end]=match;
+  const prompt=['noon-interval-start-'+start,'noon-interval-end-'+end];
+  const explanation=['noon-interval-first-'+start,'noon-interval-second-'+end,
+    'noon-interval-total-'+(12-Number(start)+Number(end))];
+  if(prompt.every(lessonRecording))unitPromptEl.dataset.lessonParts=prompt.join(' ');
+  if(explanation.every(lessonRecording)){
+    unitExplainEl.dataset.lessonParts=explanation.join(' ');
+    unitExplainEl.dataset.lessonAnswer='true';
+  }
+}
 function renderUnitProblem(){
   AppAudio.stopSpeech();
   unitShowingSummary=false;unitAnswered=false;const p=unitProblems[unitIndex];
@@ -10597,6 +10644,7 @@ function renderUnitProblem(){
   markLessonNarration(unitExplainEl,conceptExplain);
   if(lessonRecording(conceptExplain))unitExplainEl.dataset.lessonAnswer='true';
   else delete unitExplainEl.dataset.lessonAnswer;
+  markNoonNarration(p);
   unitPromptEl.textContent=p.prompt;unitVisualEl.innerHTML=p.visual||'';unitFactsEl.innerHTML=(p.facts||[]).map(x=>`<span class="sch-back-chip">${x}</span>`).join('');
   unitChoicesEl.innerHTML=p.choices.map((x,i)=>`<button class="sch-unit-choice" data-i="${i}">${x}</button>`).join('');setScheduleFeedback(unitFeedbackEl,'答えをえらぼう。');unitExplainEl.innerHTML=p.explain;unitHintBtn.disabled=false;unitHintBtn.textContent='💡 ヒント';unitNextBtn.disabled=true;unitNextBtn.textContent=unitIndex===unitProblems.length-1?'結果を見る':'つぎの問題 →';
   unitChoicesEl.querySelectorAll('.sch-unit-choice').forEach(btn=>btn.addEventListener('click',()=>{
@@ -12536,12 +12584,16 @@ secResetBtn.addEventListener('click',()=>{
       let match;
       if((match=/^(.+?) の (\d+)分(前|後)は？$/.exec(question))){
         const [,base,delta,direction]=match;
-        if(![5,10,15,20,30,40,45].includes(Number(delta)))return null;
-        const offset='tokei-before-after/minute-'+delta+(direction==='前'?'-before':'-after');
-        groups=[AppAudio.timeParts(base),[lessonRecording('practice-at'),offset,lessonRecording('practice-time-q')]];
+        const suffix=lessonRecording('g3-ask-'+(direction==='前'?'before':'after')+'-'+delta);
+        if(suffix)groups=[AppAudio.timeParts(base),[suffix]];
+        else {
+          if(![5,10,15,20,30,40,45].includes(Number(delta)))return null;
+          const offset='tokei-before-after/minute-'+delta+(direction==='前'?'-before':'-after');
+          groups=[AppAudio.timeParts(base),[lessonRecording('practice-at'),offset,lessonRecording('practice-time-q')]];
+        }
       }else if((match=/^(.+?) から (.+?) までの時間は？$/.exec(question))){
         groups=[AppAudio.timeParts(match[1]),[lessonRecording('practice-elapsed-from')],
-          AppAudio.timeParts(match[2]),[lessonRecording('practice-elapsed-until')]];
+          AppAudio.timeParts(match[2]),[lessonRecording('g3-elapsed-q-ending') || lessonRecording('practice-elapsed-until')]];
       }else if((match=/^(.+?) ＋ (.+?)は？$/.exec(question))){
         groups=[AppAudio.timeParts(match[1]),AppAudio.timeParts(match[2]),[lessonRecording('practice-add')]];
       }else return null;

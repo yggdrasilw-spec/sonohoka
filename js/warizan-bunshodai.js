@@ -135,6 +135,13 @@ function paintStory(question, highlight) {
     const verified = conditions[place+"-"+kind];
     const route = item+"-"+kind;
     const opening = "opening-"+item+"-"+total;
+    if (item === "pencil" && {"28": ["group", "share"]}[total]?.includes(kind)) {
+      const instruction = "box-"+kind+"-long-"+divisor;
+      const question = kind==="share" ? "ask-share-long" : "ask-group-box-v2";
+      if (supplementalRecordings.has(instruction) && supplementalRecordings.has(question)) {
+        return [[opening],[instruction],[question]];
+      }
+    }
     if (reviewedWholeOpenings.has(route)) {
       const instructions = place+"-"+kind+"-long-"+divisor;
       const question = kind==="share" ? "ask-share-long" : "ask-group-"+place+"-v2";
