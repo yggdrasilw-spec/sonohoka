@@ -135,11 +135,12 @@ function paintStory(question, highlight) {
     const verified = conditions[place+"-"+kind];
     const route = item+"-"+kind;
     const opening = "opening-"+item+"-"+total;
-    if (item === "pencil" && {"28": ["group", "share"]}[total]?.includes(kind)) {
+    const pencilOpening = total===48 ? "opening-pencil-48-clear" : opening;
+    if (item === "pencil" && {"28": ["group", "share"], "48": ["share", "group"]}[total]?.includes(kind)) {
       const instruction = "box-"+kind+"-long-"+divisor;
       const question = kind==="share" ? "ask-share-long" : "ask-group-box-v2";
       if (supplementalRecordings.has(instruction) && supplementalRecordings.has(question)) {
-        return [[opening],[instruction],[question]];
+        return [[pencilOpening],[instruction],[question]];
       }
     }
     if (reviewedWholeOpenings.has(route)) {
@@ -203,9 +204,12 @@ function paintStory(question, highlight) {
       const quantity = unit + "-" + divisor;
       sentences = [first, [place + "-group", quantity, "group-each"], prompt];
     }
+    const instruction = place+"-"+kind+"-line-"+divisor;
+    if (reviewedContainerInstructions.has(instruction)) sentences[1] = [instruction];
     return sentences.flat().every(approvedStory) ? sentences : null;
   }
 
+  const reviewedContainerInstructions = new Set(["envelope-share-line-2", "envelope-share-line-3", "envelope-share-line-4", "envelope-share-line-5", "envelope-share-line-6", "envelope-share-line-7", "envelope-share-line-8", "envelope-share-line-9", "file-share-line-2", "file-share-line-3", "file-share-line-4", "file-share-line-5", "file-share-line-6", "file-share-line-7", "file-share-line-8", "file-share-line-9", "plate-group-line-2", "plate-group-line-3", "plate-group-line-4", "plate-group-line-5", "plate-group-line-6", "plate-group-line-7", "plate-group-line-8", "plate-group-line-9"]);
   let readingContext;
   let readingSources = [];
   let readingGeneration = 0;
