@@ -205,11 +205,17 @@ function paintStory(question, highlight) {
       sentences = [first, [place + "-group", quantity, "group-each"], prompt];
     }
     const instruction = place+"-"+kind+"-line-"+divisor;
-    if (reviewedContainerInstructions.has(instruction)) sentences[1] = [instruction];
+    if (reviewedContainerInstructions.has(instruction) || additionalContainerInstructions.has(instruction)) {
+      sentences[1] = [instruction];
+      const exact = exactContainerPrompts[place+"-"+kind];
+      if (exact) sentences[2] = [exact];
+    }
     return sentences.flat().every(approvedStory) ? sentences : null;
   }
 
   const reviewedContainerInstructions = new Set(["envelope-share-line-2", "envelope-share-line-3", "envelope-share-line-4", "envelope-share-line-5", "envelope-share-line-6", "envelope-share-line-7", "envelope-share-line-8", "envelope-share-line-9", "file-share-line-2", "file-share-line-3", "file-share-line-4", "file-share-line-5", "file-share-line-6", "file-share-line-7", "file-share-line-8", "file-share-line-9", "plate-group-line-2", "plate-group-line-3", "plate-group-line-4", "plate-group-line-5", "plate-group-line-6", "plate-group-line-7", "plate-group-line-8", "plate-group-line-9"]);
+  const additionalContainerInstructions = new Set(["cup-group-line-2", "cup-group-line-3", "cup-group-line-4", "cup-group-line-5", "cup-group-line-6", "cup-group-line-7", "cup-group-line-8", "cup-group-line-9", "cup-share-line-3", "cup-share-line-4", "cup-share-line-5", "cup-share-line-6", "cup-share-line-7", "cup-share-line-8", "cup-share-line-9", "envelope-group-line-2", "envelope-group-line-3", "envelope-group-line-4", "envelope-group-line-6", "envelope-group-line-7", "envelope-group-line-8", "envelope-group-line-9", "file-group-line-2", "file-group-line-3", "file-group-line-4", "file-group-line-5", "file-group-line-6", "file-group-line-7", "file-group-line-8", "file-group-line-9", "plate-share-line-3", "plate-share-line-4", "plate-share-line-5", "plate-share-line-6", "plate-share-line-7", "plate-share-line-8", "plate-share-line-9"]);
+  const exactContainerPrompts = {"plate-share": "ask-share-plate-exact", "cup-group": "ask-group-cup-exact", "cup-share": "ask-share-cup-exact", "envelope-group": "ask-group-envelope-exact", "file-group": "ask-group-file-exact"};
   let readingContext;
   let readingSources = [];
   let readingGeneration = 0;
