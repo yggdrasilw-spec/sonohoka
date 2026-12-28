@@ -6,7 +6,7 @@ function buildProtractorScale(prefix, { rotation = 0, readable = false } = {}) {
   let html = '';
 
   const outerPath = `M ${-R - 10} 0 A ${R + 10} ${R + 10} 0 0 1 ${R + 10} 0 v ${baseH} h ${-(2 * (R + 10))} Z`;
-  html += `<path d="${outerPath}" fill="none" stroke="#2c3e50" stroke-width="2"/>`;
+  html += `<path d="${outerPath}" fill="transparent" stroke="#2c3e50" stroke-width="2"/>`;
 
   html += `<line x1="${-R - 10}" y1="0" x2="${R + 10}" y2="0" stroke="#2c3e50" stroke-width="2"/>`;
 
@@ -34,8 +34,8 @@ function buildProtractorScale(prefix, { rotation = 0, readable = false } = {}) {
       const tyOuter = -(R - 26) * sin;
       html += `<text x="${txOuter}" y="${tyOuter}" class="${prefix}-num-outer ${prefix}-deg-${deg}" font-size="${readable ? 15 : 11}" transform="rotate(${-rotation} ${txOuter} ${tyOuter})" font-weight="bold" text-anchor="middle" dominant-baseline="central" fill="#2c3e50" stroke="#ffffff" stroke-width="3" paint-order="stroke fill">${deg}</text>`;
 
-      const txInner = (R - 44) * cos;
-      const tyInner = -(R - 44) * sin;
+      const txInner = (R - (readable ? 50 : 44)) * cos;
+      const tyInner = -(R - (readable ? 50 : 44)) * sin;
       html += `<text x="${txInner}" y="${tyInner}" class="${prefix}-num-inner ${prefix}-deg-${180 - deg}" font-size="${readable ? 14 : 10}" transform="rotate(${-rotation} ${txInner} ${tyInner})" font-weight="bold" text-anchor="middle" dominant-baseline="central" fill="#7f8c8d" stroke="#ffffff" stroke-width="3" paint-order="stroke fill">${180 - deg}</text>`;
     }
   }
