@@ -1929,10 +1929,13 @@ function playNextNarration() {
 }
 
 function speakText(parts, callbacks = {}) {
-    if (!ttsEnabled) return;
+    if (!ttsEnabled) { callbacks.onEnd?.(); return; }
     const texts = Array.isArray(parts) ? parts : [parts];
-    const clips = texts.flatMap(text => narrationAtoms(text, narrationFullLines))
-        .map(atom => narrationRecordings[recordingKey(atom)]);
+    speakAtoms(texts.flatMap(text => narrationAtoms(text, narrationFullLines)), callbacks);
+}
+function speakAtoms(atoms, callbacks = {}) {
+    if (!ttsEnabled) { callbacks.onEnd?.(); return; }
+    const clips = atoms.map(atom => narrationRecordings[recordingKey(atom)]);
     if (!clips.length) {
         callbacks.onEnd?.();
         return;
@@ -5474,8 +5477,21 @@ function finishWriting(showFollowing = true) {
     for (const node of session.hidden) node.classList.remove('ink-hidden','ink-top','ink-bottom','ink-still');
     if (showFollowing) session.after?.();
 }
+// Preserve the existing full-sentence recording for the description, then use the
+// already recorded number/operation atoms for the displayed equation. A group is
+// one spoken operand (plus the following operator), not a fixed-duration guess.
+function equationSpeechGroups(html) {
+    const text=normalizeNarration(html), matches=[...text.matchAll(counterRe)];
+    if (!matches.length) return null;
+    const groups=matches.map((m,i)=>({
+        atoms:[...numberAtoms(m[1],m[2]),...narrationAtoms(text.slice(m.index+m[0].length,matches[i+1]?.index??text.length))]
+    }));
+    const prefix=narrationAtoms(text.slice(0,matches[0].index));
+    if (![...prefix,...groups.flatMap(g=>g.atoms)].every(atom=>narrationRecordings[recordingKey(atom)])) return null;
+    return {prefix,groups};
+}
 function writeWithPencil(step) {
-    if (!pencilEnabled || motion.matches || document.querySelector('dialog[open]')) return;
+    if (!pencilEnabled || motion.matches || document.querySelector('dialog[open]')) return false;
     const notebook = byId('notebook-container');
     const origin = notebook.getBoundingClientRect();
     const hints = byId('hint-svg');
@@ -5690,22 +5706,58 @@ function writeWithPencil(step) {
             decimalPoint(dot);
         }
     }
-    if (!actions.length) { finishWriting(); return; }
-    const canSpeakSetup = phase==='init' && ttsEnabled &&
-        (navigator.userActivation?.hasBeenActive ?? true);
-    function startSetupSpeech(text) {
+    if (!actions.length) { finishWriting(); return false; }
+    const canSpeak = ttsEnabled && (navigator.userActivation?.hasBeenActive ?? true);
+    const canSpeakSetup = phase==='init' && canSpeak;
+    const equationPhases=['cover','hide','hide-check','skip','build','build-zero','multiply','trial-multiply','subtract','drop','remainder-drop','trial-build','complete'];
+    const formulaRaw=step.formulaHtml || (phase==='complete' ? step.description : '');
+    // If an infrequent expression has no complete set of segmented recordings,
+    // retain its existing full recording and at least wait for playback to begin.
+    const plan=canSpeak && formulaRaw && equationPhases.includes(phase) ?
+        (equationSpeechGroups(formulaRaw) || {prefix:[],groups:[{atoms:narrationAtoms(formulaRaw,narrationFullLines)}]}) : null;
+    if (plan) {
+        const groups=plan.groups.map(g=>({...g,actions:[]})), refs=actions.map(a=>/^ref-(\d+)-(\d+)$/.exec(a.label)).filter(Boolean);
+        const productRow=Math.max(-1,...refs.map(m=>+m[1]));
+        const preparation=[];
+        for (const action of actions) {
+            const ref=/^ref-(\d+)-(\d+)$/.exec(action.label);
+            let group=groups.length-1;
+            if (ref && !drop) {
+                const r=+ref[1],c=+ref[2];
+                if (phase==='trial-build') { preparation.push(action); continue; }
+                if (phase==='complete') group=0;
+                else group=multiply ? (r===0?1:0) : phase==='subtract' ? (r===productRow?1:0) : (c<appState.M?1:0);
+            }
+            groups[Math.min(group,groups.length-1)].actions.push(action);
+        }
+        const first=actions[0];
+        actions.length=0;
+        function appendGroup(marks,atoms,raw) {
+            // Intro/operator-only speech has no false reference mark. Keep the pencil
+            // hidden until the actual number starts, even if the device buffers audio.
+            const group=Symbol('spoken-equation');
+            if (!marks.length) marks=[{x:first.x,y:first.y-16,label:'speech-wait',duration:35,formulaCue:true}];
+            for (const mark of marks) mark.speechGroup=group;
+            if (atoms?.length || raw) { marks[0].narration=raw; marks[0].narrationAtoms=atoms; }
+            actions.push(...marks);
+        }
+        const introAtoms=[...(step.formulaHtml ? narrationAtoms(step.description,narrationFullLines) : []),...plan.prefix];
+        if (introAtoms.length || preparation.length) appendGroup(preparation,introAtoms);
+        for (const group of groups) appendGroup(group.actions,group.atoms);
+    }
+    function startSetupSpeech(text, atoms) {
         const state = session.speech = {started:false,done:false,timeout:null};
         const settle = (failed = false) => {
             if (session !== writing || state.done) return;
             state.started = state.done = true;
             clearTimeout(state.timeout);
-            if (failed) {
+            if (failed && phase==='init') {
                 byId('setup-replay').hidden = false;
                 byId('setup-voice-status').hidden = false;
             }
         };
-        speakText(text, {onStart:()=>{state.started=true},
-            onEnd:()=>settle(), onError:()=>settle(true)});
+        const callbacks={onStart:()=>{state.started=true},onEnd:()=>settle(),onError:()=>settle(true)};
+        if (atoms) speakAtoms(atoms, callbacks); else speakText(text, callbacks);
         return state;
     }
     if (canSpeakSetup && actions[0].formulaCue) {
@@ -5733,8 +5785,8 @@ function writeWithPencil(step) {
         }
         const travel = index===0 && a.speech ? 0 : Math.min(460,95+Math.hypot(a.x-from.x,a.y-from.y)*.62);
         let t = travel===0 ? 1 : Math.max(0,Math.min(1,(now-start)/travel));
-        if (t===1 && a.narration && canSpeakSetup) {
-            a.speech ??= startSetupSpeech(a.narration);
+        if (t===1 && (a.narration || a.narrationAtoms?.length) && (canSpeakSetup || plan)) {
+            a.speech ??= startSetupSpeech(a.narration,a.narrationAtoms);
             if (!a.speech.started) t = .99;
         }
         if (t===1 && (a.path || a.dot) && a.contactAt===undefined && canPlayWritingSound() && writingAudio &&
@@ -5786,10 +5838,12 @@ function writeWithPencil(step) {
                 sheet.scrollTop += top - bounds.top - bounds.height*.5;
         }
         const tool = a.erase ? eraser : pen;
-        tool.style.visibility = a.formulaCue ? 'hidden' : '';
+        tool.style.visibility = a.formulaCue || (a.speech && !a.speech.started) ? 'hidden' : '';
+        tool.dataset.contact = t===1 ? 'true' : 'false';
         tool.dataset.action = a.label;
         tool.setAttribute('transform','translate('+x+' '+y+')');
-        if (f===1 && (actions[index+1]?.formulaTarget===a.formulaTarget || !session.speech || session.speech.done)) {
+        const sameGroup=plan ? actions[index+1]?.speechGroup===a.speechGroup : actions[index+1]?.formulaTarget===a.formulaTarget;
+        if (f===1 && (sameGroup || !session.speech || session.speech.done)) {
             from = {x,y};
             start = now;
             if (++index===actions.length) { finishWriting(); return; }
@@ -5797,6 +5851,9 @@ function writeWithPencil(step) {
         session.frame = requestAnimationFrame(tick);
     }
     tick(start);
+    // Init has its own formula-part speech; a normal step owns speech only when
+    // it has a complete set of existing recording atoms.
+    return phase==='init' || !!plan;
 }
 
 
@@ -5892,20 +5949,34 @@ function applyStepUI() {
     byId('setup-voice-status').hidden = true;
     byId('setup-replay').hidden = step.phase!=='init' || !ttsEnabled || !pencilEnabled ||
         motion.matches || navigator.userActivation?.hasBeenActive!==false;
-    const diagramFirst = illusAvailable && !isCoverPhase && illusOrderMode === 'illus-first';
-    if (!diagramFirst) writeWithPencil(step);
-    const syncedSetupSpeech = step.phase==="init" && !!writing;
+    // A single owner starts narration. A sequential diagram waits for both the
+    // last spoken phrase and the last pencil stroke; cancellation invalidates both.
+    function presentPaper(after) {
+        const version=presentationId;
+        const ownsSpeech=writeWithPencil(step);
+        let paperDone=!writing, voiceDone=ownsSpeech ? paperDone : false, completed=false;
+        function finish() {
+            if (version!==presentationId || completed || !paperDone || !voiceDone) return;
+            completed=true; after?.();
+        }
+        if (writing) writing.after=()=>{paperDone=true;if(ownsSpeech)voiceDone=true;finish();};
+        if (!ownsSpeech) {
+            if (after) speakThenRun(narrationRaw,()=>{voiceDone=true;finish();});
+            else {speakText(narrationRaw);voiceDone=true;}
+        }
+        finish();
+    }
     if (!illusAvailable) {
         if (illusPanelEl) illusPanelEl.style.display = "none";
         clearHissanIllusTimers(); clearHissanRoundTimers(); clearHissanRevealTimers();
         setHissanSideOpacity(true);
-        if (!syncedSetupSpeech) speakText(narrationRaw);
+        presentPaper();
     } else if (isCoverPhase) {
         // 導入演出は常に「図解を見せながら」＝同時扱い（筆算側の書き込みが無いステップのため）
         if (illusPanelEl) illusPanelEl.style.display = "flex";
         setHissanSideOpacity(true);
         buildHissanIllustration(step);
-        speakText(narrationRaw);
+        presentPaper();
     } else {
         const captionRaw = getIllustrationCaptionText(step);
         if (illusOrderMode === "hissan-first") {
@@ -5919,10 +5990,7 @@ function applyStepUI() {
                 if (keepDiagram) bringDiagramIntoView();
                 if (captionRaw) speakText(captionRaw);
             };
-            speakThenRun(narrationRaw, () => {
-                if (writing) writing.after = showDiagram;
-                else showDiagram();
-            });
+            presentPaper(showDiagram);
         } else if (illusOrderMode === "illus-first") {
             // 図解 → 筆算：先に図解を見せて読み上げ、その後で筆算側をあらわす
             if (illusPanelEl) illusPanelEl.style.display = "flex";
@@ -5930,16 +5998,14 @@ function applyStepUI() {
             buildHissanIllustration(step);
             speakThenRun(captionRaw || narrationRaw, () => {
                 setHissanSideOpacity(true);
-                writeWithPencil(step);
-                speakText(narrationRaw);
+                presentPaper();
             });
         } else {
             // 同時に表示：筆算の説明を読み上げた後に続けて図解の説明を読む
             if (illusPanelEl) illusPanelEl.style.display = "flex";
             setHissanSideOpacity(true);
             buildHissanIllustration(step);
-            speakText(narrationRaw);
-            if (captionRaw) speakText(captionRaw);
+            presentPaper(captionRaw ? ()=>speakText(captionRaw) : undefined);
         }
     }
     followStep(step, keepDiagram && illusPanelEl.style.display !== "none");
