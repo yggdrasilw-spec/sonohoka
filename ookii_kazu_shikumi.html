@@ -77,10 +77,13 @@
   .explain{display:none;margin-top:16px}
   .explain.on{display:block}
   .score{font-size:24px;font-weight:700;color:#1d5c46}
+  .toast{position:absolute;left:50%;bottom:196px;transform:translateX(-50%) scale(.94);background:#7a3b12;color:#fff;font-size:26px;font-weight:700;padding:16px 34px;border-radius:18px;box-shadow:0 8px 24px rgba(80,40,0,.35);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;z-index:80;white-space:nowrap}
+  .toast.on{opacity:1;transform:translateX(-50%) scale(1)}
 </style>
 </head>
 <body>
 <div id="wrap"><div id="stage">
+  <div class="toast" id="limit-msg" role="status" aria-live="polite"></div>
   <div id="toggles">
     <button id="tg-speech" title="読み上げ">🔊</button>
     <button id="tg-sound" title="効果音">🎵</button>
@@ -212,6 +215,9 @@ let AC=null;
 function beep(f=660,d=.12,type='sine',g=.12){if(!opt.sound)return;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),gn=AC.createGain();o.type=type;o.frequency.value=f;gn.gain.setValueAtTime(g,AC.currentTime);gn.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(gn).connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){}}
 function fanfare(){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.22,'triangle',.14),i*110));}
 function speak(text,lang='ja-JP'){if(!opt.speech)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=lang;u.rate=lang==='ja-JP'?.92:.85;speechSynthesis.speak(u);}
+let limitTimer=null;
+function showLimit(msg='72桁までだよ'){const el=document.getElementById('limit-msg');el.textContent=msg;el.classList.add('on');clearTimeout(limitTimer);limitTimer=setTimeout(()=>el.classList.remove('on'),2800);beep(220,.18,'square',.07);speak(msg);}
+function significantDigits(v){return String(v).replace(/[^0-9]/g,'').replace(/^0+(?=\d)/,'');}
 
 /* ===== 画面遷移 ===== */
 function go(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));beep(520,.07,'sine',.06);if(id==='quiz')newQuiz();}
@@ -437,6 +443,7 @@ function showFuyasu(newIndex=-1,glow=false){
     `<span class="kana" style="font-size:${long?15:20}px">${ja.kana}</span>　<span class="kana" style="font-size:${long?15:20}px">English: ${commafy(fuyasu)} = ${en.text}</span>`;
 }
 function setFuyasu(next,opts={}){
+  if(significantDigits(next).length>72){showLimit('72桁までだよ');return false;}
   next=norm(next);
   const grew=next.length>fuyasu.length;
   const newUnit=unitIndexOf(next)>unitIndexOf(fuyasu);
@@ -444,9 +451,9 @@ function setFuyasu(next,opts={}){
   showFuyasu(grew?0:-1,newUnit);
   if(newUnit){fanfare();speak(JA_UNITS[unitIndexOf(fuyasu)]+'の位に入ったよ');}
   else if(opts.sound!==false)beep(grew?880:660,.12,'triangle',.1);
-  document.getElementById('btn-x10').disabled=fuyasu.length>=72;
+  return true;
 }
-document.getElementById('btn-x10').onclick=()=>{if(fuyasu.length<72)setFuyasu(fuyasu+'0');};
+document.getElementById('btn-x10').onclick=()=>setFuyasu(fuyasu+'0');
 document.getElementById('btn-plus1').onclick=()=>setFuyasu((BigInt(fuyasu)+1n).toString());
 document.getElementById('btn-div10').onclick=()=>setFuyasu(fuyasu.length>1?fuyasu.slice(0,-1):'0');
 document.getElementById('btn-9999').onclick=()=>setFuyasu('9999');
@@ -490,6 +497,7 @@ function showYomu(){
   }
 }
 document.getElementById('btn-yomu-set').onclick=()=>{
+  if(significantDigits(document.getElementById('yomu-input').value).length>72){showLimit('72桁までだよ');return;}
   const v=norm(document.getElementById('yomu-input').value);
   if(v==='0'&&!/0/.test(document.getElementById('yomu-input').value)){beep(220,.15,'square',.06);return;}
   yomu=v;yomuShown=false;showYomu();beep(700,.1,'triangle',.08);
@@ -558,12 +566,24 @@ function makeQuiz(){
   if(type===0){ // カンマ位置
     const d=randomDigits(7+Math.floor(Math.random()*6));
     const correct=commafy(d);
-    const wrongs=new Set();
-    while(wrongs.size<3){
-      const pos=1+Math.floor(Math.random()*(d.length-1));
-      const w=d.slice(0,pos)+','+d.slice(pos);
-      if(w!==correct)wrongs.add(w);
-    }
+    const commaCount=(correct.match(/,/g)||[]).length;
+    const correctPos=[];{let seen=0;for(let i=0;i<correct.length;i++){if(correct[i]===',')correctPos.push(seen);else seen++;}}
+    // 誤答も正解と同じ個数のカンマを、ずれた位置に入れる（個数では見分けられないように）
+    const candidates=[];
+    (function pick(start,chosen){
+      if(chosen.length===commaCount){
+        if(chosen.join()!==correctPos.join()){
+          let w='',prev=0;chosen.forEach(pos=>{w+=d.slice(prev,pos)+',';prev=pos;});w+=d.slice(prev);
+          candidates.push(w);
+        }
+        return;
+      }
+      for(let pos=start;pos<d.length;pos++){
+        if(d.length-pos<commaCount-chosen.length)break;
+        pick(pos+1,[...chosen,pos]);
+      }
+    })(1,[]);
+    const wrongs=shuffle([...new Set(candidates)]).slice(0,3);
     return{q:`${d} に英語のカンマを付けると？`,choices:shuffle([correct,...wrongs]),answer:correct,
       explain:`英語は3桁ごとにカンマ。${correct} と切るよ。日本語なら ${jaReading(d).kanji}。`};
   }
@@ -622,7 +642,7 @@ function newQuiz(){
 document.getElementById('btn-quiz-next').onclick=newQuiz;
 
 /* テスト用公開 */
-window.__test={jaReading,enReading,commafy,norm,renderRibbon};
+window.__test={jaReading,enReading,commafy,norm,renderRibbon,makeQuiz};
 </script>
 </body>
 </html>
