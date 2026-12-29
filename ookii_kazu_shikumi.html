@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大きい数のしくみ ―4桁と3桁―</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;background:#dfe9e4;font-family:"Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif;color:#263238;overflow:hidden}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  #stage{position:relative;width:1280px;height:720px;flex:none;transform-origin:center center;background:linear-gradient(160deg,#fdfbf4 0%,#f2f8f0 55%,#e8f3ee 100%);border-radius:18px;overflow:hidden;box-shadow:0 10px 40px rgba(38,70,60,.25)}
+  .screen{position:absolute;inset:0;padding:26px 40px;display:none;flex-direction:column}
+  .screen.on{display:flex}
+  h1{font-size:64px;letter-spacing:.04em;color:#1d5c46}
+  h2{font-size:40px;color:#1d5c46}
+  .sub{font-size:24px;color:#4a6a5e;margin-top:8px}
+  button{font-family:inherit;cursor:pointer;border:none;border-radius:16px;background:#fff;color:#263238;box-shadow:0 3px 0 rgba(38,70,60,.25);transition:transform .12s,box-shadow .12s,background .12s}
+  button:active{transform:scale(.96)}
+  button.primary{background:#2e9e74;color:#fff;font-weight:700}
+  button.primary:hover{background:#35b183}
+  button:disabled{opacity:.4;cursor:default}
+  .topbar{display:flex;align-items:center;gap:16px;margin-bottom:10px}
+  .topbar h2{flex:1}
+  .backbtn{font-size:20px;padding:10px 20px;font-weight:700}
+  #toggles{position:absolute;top:16px;right:20px;display:flex;gap:10px;z-index:50}
+  #toggles button{width:54px;height:54px;font-size:27px;border-radius:50%;background:#fff}
+  #toggles button.off{filter:grayscale(1);opacity:.45}
+  .hintbar{display:none;background:#fff8dd;border:2px dashed #e3b93e;border-radius:14px;padding:10px 18px;font-size:20px;margin-bottom:10px}
+  .hintbar.on{display:block}
+  /* cover */
+  #cover{align-items:center;justify-content:center;text-align:center}
+  #cover .ribbonbox{width:1060px;height:230px;margin:6px 0 2px}
+  #cover .start{font-size:32px;padding:18px 70px;margin-top:18px}
+  .legend{display:flex;gap:22px;font-size:20px;margin-top:16px;align-items:center}
+  .legend .sw{display:inline-block;width:26px;height:26px;border-radius:7px;border:2px solid #7a8a84;vertical-align:-6px;margin-right:6px}
+  /* menu */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:26px}
+  .card{background:#fff;border-radius:22px;padding:28px 24px;text-align:left;min-height:196px;box-shadow:0 4px 0 rgba(38,70,60,.18)}
+  .card:hover{transform:scale(1.02)}
+  .card .ic{font-size:52px}
+  .card .t{font-size:31px;font-weight:700;color:#1d5c46;margin:8px 0 6px}
+  .card .d{font-size:19px;color:#546e64;line-height:1.45}
+  /* ribbon */
+  .ribbonbox{width:100%;position:relative}
+  .ribbonbox svg{width:100%;height:100%;display:block;overflow:visible}
+  .tilepop{transform-box:fill-box;transform-origin:center;animation:pop .45s ease}
+  @keyframes pop{0%{transform:scale(.2)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
+  .glow{animation:glow 1s ease}
+  @keyframes glow{0%{filter:drop-shadow(0 0 0 rgba(255,190,40,0))}40%{filter:drop-shadow(0 0 18px rgba(255,190,40,.95))}100%{filter:drop-shadow(0 0 0 rgba(255,190,40,0))}}
+  .controls{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:12px}
+  .controls button{font-size:23px;padding:13px 26px;font-weight:700}
+  .info{font-size:22px;background:#fff;border-radius:14px;padding:12px 20px;line-height:1.55;box-shadow:0 2px 0 rgba(38,70,60,.15)}
+  .info b{color:#1d5c46}
+  .reading{font-size:27px;font-weight:700;color:#1d5c46;word-break:break-all;line-height:1.5}
+  .kana{font-size:20px;color:#546e64;word-break:break-all;line-height:1.5}
+  input[type=text]{font-family:inherit;font-size:26px;padding:12px 18px;border:3px solid #9fc6b5;border-radius:14px;width:520px;background:#fff;color:#263238}
+  input[type=range]{width:280px;height:34px;accent-color:#2e9e74}
+  .chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+  .chip{background:#eef6f1;border:2px solid #9fc6b5;border-radius:12px;padding:8px 14px;font-size:22px;font-weight:700}
+  .chip small{display:block;font-size:16px;color:#546e64;font-weight:400}
+  .langlabel{font-size:23px;font-weight:700;color:#fff;background:#2e9e74;border-radius:10px;padding:4px 16px;display:inline-block}
+  .langlabel.en{background:#5b7fa6}
+  /* prefix ladder */
+  .ladder{display:flex;gap:7px;margin-top:8px}
+  .pfx{flex:1;background:#fff;border-radius:12px;padding:10px 2px;text-align:center;box-shadow:0 2px 0 rgba(38,70,60,.15);min-width:0}
+  .pfx .sym{font-size:27px;font-weight:700;color:#1d5c46}
+  .pfx .nm{font-size:14px;color:#546e64;word-break:break-all}
+  .pfx .ex{font-size:14px;color:#8a6d1d;font-weight:700}
+  .pfx.sel{background:#fff3c4;outline:3px solid #e3b93e}
+  .pfx.base{background:#dff2e6;outline:3px solid #2e9e74}
+  /* quiz */
+  .qtext{font-size:32px;font-weight:700;line-height:1.5;margin:14px 0}
+  .choices{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:8px}
+  .choice{font-size:27px;padding:22px;font-weight:700;background:#fff;word-break:break-all}
+  .choice.correct{background:#c9f2d8;outline:4px solid #2e9e74;animation:pop .4s ease}
+  .choice.wrong{background:#f6d9d9;outline:4px solid #c65b5b}
+  .explain{display:none;margin-top:16px}
+  .explain.on{display:block}
+  .score{font-size:24px;font-weight:700;color:#1d5c46}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <div id="toggles">
+    <button id="tg-speech" title="読み上げ">🔊</button>
+    <button id="tg-sound" title="効果音">🎵</button>
+    <button id="tg-hint" title="ヒント">💡</button>
+  </div>
+
+  <!-- 表紙 -->
+  <section class="screen on" id="cover">
+    <h1>大きい数のしくみ</h1>
+    <div class="sub">日本語は <b>4桁</b> ごと、英語は <b>3桁</b> ごと。無量大数まで数えよう</div>
+    <div class="ribbonbox" id="cover-ribbon"></div>
+    <button class="primary start" data-go="menu">はじめる ▶</button>
+    <div class="legend">
+      <span><span class="sw" style="background:#ffb7d5"></span>一の位</span>
+      <span><span class="sw" style="background:#ffec96"></span>十の位</span>
+      <span><span class="sw" style="background:#ade1ff"></span>百の位</span>
+      <span><span class="sw" style="background:#ffffff"></span>千の位</span>
+      <span style="color:#546e64">…この4色がくり返されるよ</span>
+    </div>
+  </section>
+
+  <!-- 目次 -->
+  <section class="screen" id="menu">
+    <div class="topbar"><button class="backbtn" data-go="cover">◀ 表紙</button><h2>どれで遊ぶ？</h2></div>
+    <div class="cards">
+      <button class="card" data-go="fuyasu"><div class="ic">🐉</div><div class="t">ふやす</div><div class="d">×10で数を伸ばそう。新しい単位が生まれる瞬間を見よう。</div></button>
+      <button class="card" data-go="kuraberu"><div class="ic">⚖️</div><div class="t">くらべる</div><div class="d">同じ数を、日本語4桁と英語3桁で切って比べよう。</div></button>
+      <button class="card" data-go="yomu"><div class="ic">📖</div><div class="t">よむ</div><div class="d">ランダムな数や、自分で入れた数を読んでみよう。</div></button>
+      <button class="card" data-go="prefix"><div class="ic">🪜</div><div class="t">接頭辞のはしご</div><div class="d">kilo・mega・milli・nano…メートル法も3桁刻み。</div></button>
+      <button class="card" data-go="quiz"><div class="ic">❓</div><div class="t">クイズ</div><div class="d">カンマの位置、0の個数、億とmillionの変換。</div></button>
+      <button class="card" data-go="cover"><div class="ic">🏠</div><div class="t">表紙にもどる</div><div class="d">色の約束をもう一度確かめよう。</div></button>
+    </div>
+  </section>
+
+  <!-- ふやす -->
+  <section class="screen" id="fuyasu">
+    <div class="topbar"><button class="backbtn" data-go="menu">◀ 目次</button><h2>ふやす</h2></div>
+    <div class="hintbar" data-hint>×10を押すたびに左へ1桁伸びるよ。9999のつぎは「一万」。新しい名前が生まれる瞬間に注目！</div>
+    <div class="ribbonbox" id="fuyasu-ribbon" style="height:300px"></div>
+    <div class="info" id="fuyasu-info"></div>
+    <div class="controls">
+      <button class="primary" id="btn-x10">×10 ふやす</button>
+      <button id="btn-plus1">＋1</button>
+      <button id="btn-div10">÷10</button>
+      <button id="btn-9999">9999にする</button>
+      <button id="btn-muryo">一無量大数へ</button>
+      <button id="btn-max">最大72桁</button>
+      <button id="btn-reset">1にもどす</button>
+      <button id="btn-speak-fuyasu">🔊 よむ</button>
+    </div>
+  </section>
+
+  <!-- くらべる -->
+  <section class="screen" id="kuraberu">
+    <div class="topbar"><button class="backbtn" data-go="menu">◀ 目次</button><h2>くらべる ―4桁と3桁―</h2></div>
+    <div class="hintbar" data-hint>上の日本語は4桁ごと、下の英語は3桁ごとに切れているよ。切る場所がずれるのがポイント。</div>
+    <div><span class="langlabel">日本語：4桁ごと</span></div>
+    <div class="ribbonbox" id="kura-ja" style="height:148px"></div>
+    <div><span class="langlabel en">English：3桁ごと（カンマ）</span></div>
+    <div class="ribbonbox" id="kura-en" style="height:148px"></div>
+    <div class="info" id="kura-info"></div>
+    <div class="controls">
+      <button data-kura="123456789">123456789</button>
+      <button data-kura="100000000">1億</button>
+      <button data-kura="1234567890123">13桁</button>
+      <button id="btn-kura-random">🎲 ランダム</button>
+      <label style="font-size:20px">桁数 <span id="kura-digits-label">9</span></label>
+      <input type="range" id="kura-digits" min="4" max="36" value="9">
+    </div>
+  </section>
+
+  <!-- よむ -->
+  <section class="screen" id="yomu">
+    <div class="topbar"><button class="backbtn" data-go="menu">◀ 目次</button><h2>よむ</h2></div>
+    <div class="hintbar" data-hint>日本語は「4桁の数＋単位」、英語は「3桁の数＋単位」のくり返し。0だけのまとまりは読み飛ばすよ。</div>
+    <div class="controls" style="margin:0 0 8px">
+      <input type="text" id="yomu-input" inputmode="numeric" placeholder="数字を入れてね（72桁まで）" value="123456789">
+      <button class="primary" id="btn-yomu-set">この数を出す</button>
+      <button id="btn-yomu-random">🎲 ランダム</button>
+      <label style="font-size:20px">桁数 <span id="yomu-digits-label">12</span></label>
+      <input type="range" id="yomu-digits" min="1" max="72" value="12">
+    </div>
+    <div class="ribbonbox" id="yomu-ribbon" style="height:250px"></div>
+    <div class="controls">
+      <button id="btn-yomu-lang">🇯🇵 日本語／🇺🇸 English 切替</button>
+      <button class="primary" id="btn-yomu-answer">読み方を見る</button>
+      <button id="btn-yomu-speak">🔊 読み上げ</button>
+    </div>
+    <div class="info" id="yomu-info" style="margin-top:12px;display:none"></div>
+  </section>
+
+  <!-- 接頭辞 -->
+  <section class="screen" id="prefix">
+    <div class="topbar"><button class="backbtn" data-go="menu">◀ 目次</button><h2>接頭辞のはしご</h2></div>
+    <div class="hintbar" data-hint>メートル法の接頭辞も、英語と同じ3桁（1000倍）刻み。kilo＝thousand倍、mega＝million倍だよ。</div>
+    <div style="font-size:21px;font-weight:700;color:#1d5c46">大きい側（1000倍ずつ）→</div>
+    <div class="ladder" id="ladder-big"></div>
+    <div style="font-size:21px;font-weight:700;color:#5b7fa6;margin-top:14px">小さい側（1000分の1ずつ）→</div>
+    <div class="ladder" id="ladder-small"></div>
+    <div class="info" id="prefix-info" style="margin-top:16px"></div>
+    <div class="kana" style="margin-top:10px">例外：deci（10分の1）・centi（100分の1、cmのc）・deca（10倍）・hecto（100倍）は1桁刻みの古い接頭辞。基本は3桁刻みと覚えよう。</div>
+  </section>
+
+  <!-- クイズ -->
+  <section class="screen" id="quiz">
+    <div class="topbar"><button class="backbtn" data-go="menu">◀ 目次</button><h2>クイズ</h2><div class="score" id="quiz-score"></div></div>
+    <div class="hintbar" data-hint>日本語は4桁、英語は3桁。1億＝100 million（100×100万）だよ。</div>
+    <div class="qtext" id="quiz-q"></div>
+    <div class="choices" id="quiz-choices"></div>
+    <div class="info explain" id="quiz-explain"></div>
+    <div class="controls"><button class="primary" id="btn-quiz-next" style="display:none">つぎの問題 ▶</button></div>
+  </section>
+</div></div>
+<script>
+"use strict";
+/* ===== ステージ縮小 ===== */
+const stage=document.getElementById('stage');
+function fit(){const s=Math.min(innerWidth/1280,innerHeight/720);stage.style.transform=`scale(${s})`;}
+addEventListener('resize',fit);fit();
+
+/* ===== 設定トグル ===== */
+const opt={speech:true,sound:true,hint:false};
+function bindToggle(id,key){const b=document.getElementById(id);b.onclick=()=>{opt[key]=!opt[key];b.classList.toggle('off',!opt[key]);if(key==='hint')document.querySelectorAll('[data-hint]').forEach(e=>e.classList.toggle('on',opt.hint));if(key==='speech'&&!opt.speech)speechSynthesis.cancel();};}
+bindToggle('tg-speech','speech');bindToggle('tg-sound','sound');bindToggle('tg-hint','hint');
+document.getElementById('tg-hint').classList.add('off');
+
+/* ===== 音 ===== */
+let AC=null;
+function beep(f=660,d=.12,type='sine',g=.12){if(!opt.sound)return;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),gn=AC.createGain();o.type=type;o.frequency.value=f;gn.gain.setValueAtTime(g,AC.currentTime);gn.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(gn).connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){}}
+function fanfare(){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.22,'triangle',.14),i*110));}
+function speak(text,lang='ja-JP'){if(!opt.speech)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=lang;u.rate=lang==='ja-JP'?.92:.85;speechSynthesis.speak(u);}
+
+/* ===== 画面遷移 ===== */
+function go(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));beep(520,.07,'sine',.06);if(id==='quiz')newQuiz();}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+
+/* ===== 単位データ ===== */
+const JA_UNITS=['','万','億','兆','京','垓','𥝱','穣','溝','澗','正','載','極','恒河沙','阿僧祇','那由他','不可思議','無量大数'];
+const JA_KANA=['','まん','おく','ちょう','けい','がい','じょ','じょう','こう','かん','せい','さい','ごく','ごうがしゃ','あそうぎ','なゆた','ふかしぎ','むりょうたいすう'];
+const EN_UNITS=['','thousand','million','billion','trillion','quadrillion','quintillion','sextillion','septillion','octillion','nonillion','decillion','undecillion','duodecillion','tredecillion','quattuordecillion','quindecillion','sexdecillion','septendecillion','octodecillion','novemdecillion','vigintillion','unvigintillion','duovigintillion'];
+const COLORS=['#ffb7d5','#ffec96','#ade1ff','#ffffff']; // 一・十・百・千
+
+function norm(s){s=String(s).replace(/[^0-9]/g,'').replace(/^0+(?=\d)/,'');return s.slice(0,72)||'0';}
+function blocksOf(digits,size){const b=[];for(let i=digits.length;i>0;i-=size)b.unshift(digits.slice(Math.max(0,i-size),i));return b;}
+
+/* ===== 日本語読み ===== */
+const KANJI_D='零一二三四五六七八九';
+function jaBlockKanji(v){ // 0..9999, '' if 0
+  if(v===0)return'';let s='';const th=Math.floor(v/1000),hu=Math.floor(v/100)%10,te=Math.floor(v/10)%10,on=v%10;
+  if(th)s+=(th>1?KANJI_D[th]:'')+'千';
+  if(hu)s+=(hu>1?KANJI_D[hu]:'')+'百';
+  if(te)s+=(te>1?KANJI_D[te]:'')+'十';
+  if(on)s+=KANJI_D[on];
+  return s;
+}
+const KANA_TH=['','せん','にせん','さんぜん','よんせん','ごせん','ろくせん','ななせん','はっせん','きゅうせん'];
+const KANA_HU=['','ひゃく','にひゃく','さんびゃく','よんひゃく','ごひゃく','ろっぴゃく','ななひゃく','はっぴゃく','きゅうひゃく'];
+const KANA_TE=['','じゅう','にじゅう','さんじゅう','よんじゅう','ごじゅう','ろくじゅう','ななじゅう','はちじゅう','きゅうじゅう'];
+const KANA_ON=['','いち','に','さん','よん','ご','ろく','なな','はち','きゅう'];
+function jaBlockKana(v){
+  if(v===0)return'';
+  return KANA_TH[Math.floor(v/1000)]+KANA_HU[Math.floor(v/100)%10]+KANA_TE[Math.floor(v/10)%10]+KANA_ON[v%10];
+}
+function jaReading(digits){ // {kanji,kana,parts:[{block,unit,kanji,kana}]}
+  digits=norm(digits);
+  if(digits==='0')return{kanji:'零',kana:'れい',parts:[{block:'0',unit:'',kanji:'零',kana:'れい'}]};
+  const bs=blocksOf(digits,4),parts=[];
+  bs.forEach((b,i)=>{
+    const bi=bs.length-1-i,v=parseInt(b,10);
+    if(v===0)return; // 0ブロック読み飛ばし
+    let k=jaBlockKanji(v),kn=jaBlockKana(v);
+    if(v===1&&bi>0){k='一';kn='いち';} // 一万・一億
+    parts.push({block:b,unit:JA_UNITS[bi],kanji:k+JA_UNITS[bi],kana:kn+JA_KANA[bi]});
+  });
+  return{kanji:parts.map(p=>p.kanji).join(''),kana:parts.map(p=>p.kana).join(' '),parts};
+}
+
+/* ===== 英語読み ===== */
+const EN_ONES=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'];
+const EN_TENS=['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
+function enBlock(v){
+  if(v===0)return'';let s='';
+  if(v>=100){s+=EN_ONES[Math.floor(v/100)]+' hundred';v%=100;if(v)s+=' ';}
+  if(v>=20){s+=EN_TENS[Math.floor(v/10)];if(v%10)s+='-'+EN_ONES[v%10];}
+  else if(v>0)s+=EN_ONES[v];
+  return s;
+}
+function enReading(digits){
+  digits=norm(digits);
+  if(digits==='0')return{text:'zero',parts:[{block:'0',unit:'',text:'zero'}]};
+  const bs=blocksOf(digits,3),parts=[];
+  bs.forEach((b,i)=>{
+    const bi=bs.length-1-i,v=parseInt(b,10);
+    if(v===0)return;
+    parts.push({block:b,unit:EN_UNITS[bi],text:enBlock(v)+(EN_UNITS[bi]?' '+EN_UNITS[bi]:'')});
+  });
+  return{text:parts.map(p=>p.text).join(' '),parts};
+}
+function commafy(digits){return blocksOf(norm(digits),3).join(',');}
+
+/* ===== リボン描画 =====
+   竜のようにうねる曲線に沿ってタイルを密着配置。数字は正立。
+   主役区間（先頭行）はほぼ真っすぐ、行が増えるほどS字にうねる。 */
+function ribbonPoints(n,W,H,waveScale=1){
+  if(n===1)return{pts:[{x:W/2,y:H/2+8}],tile:58,rows:1,spacing:0};
+  const rows=n<=24?1:(n<=48?2:3);
+  const rowSpacing=rows>1?Math.min(rows===3?90:110,(H-96)/(rows-1)):0;
+  const centers=rows===1?[H/2+8]:Array.from({length:rows},(_,r)=>H/2+(r-(rows-1)/2)*rowSpacing);
+  // うねり: 少ない桁はほぼ真っすぐ、桁が増えて段が増えるほど強く波打つ
+  let amp=(rows===1?(n<=9?7:13):rows===2?24:34)*waveScale;
+  amp=Math.max(0,Math.min(amp,centers[0]-28,H-28-centers[rows-1]));
+  const cycles=rows===3?2.5:2;
+  const turnR=rowSpacing/2;
+  const usableRun=W-96-2*turnR;
+  const spacingTarget=rows===1?62:(rows===2?50:46);
+  const turnLen=(rows-1)*Math.PI*turnR;
+  const desiredRun=((n-1)*spacingTarget-turnLen)/rows;
+  const run=Math.max(Math.min(420,usableRun),Math.min(usableRun,desiredRun));
+  const xL=(W-run)/2,xR=xL+run;
+  // 中心線を密にサンプリング: 各段は2周期の波、段の継ぎ目は半円で連続させる。
+  // 波の位相はx座標だけで決めるので、段同士の間隔が一定に保たれる。
+  const dense=[];
+  for(let r=0;r<rows;r++){
+    const dir=r%2===0?1:-1;
+    const samples=260;
+    for(let k=0;k<=samples;k++){
+      const t=k/samples;
+      const x=dir>0?xL+run*t:xR-run*t;
+      const y=centers[r]+amp*Math.sin((x-xL)/run*Math.PI*2*cycles);
+      if(!dense.length||Math.hypot(x-dense[dense.length-1].x,y-dense[dense.length-1].y)>0.5)dense.push({x,y});
+    }
+    if(r<rows-1){
+      const xEnd=dir>0?xR:xL,cy=(centers[r]+centers[r+1])/2;
+      for(let k=1;k<=70;k++){
+        const a=-Math.PI/2+(k/70)*Math.PI;
+        dense.push({x:xEnd+dir*turnR*Math.cos(a),y:cy+turnR*Math.sin(a)});
+      }
+    }
+  }
+  // 弧長で等間隔にタイルを置く（曲線に沿って密着する）
+  const cum=[0];
+  for(let i=1;i<dense.length;i++)cum.push(cum[i-1]+Math.hypot(dense[i].x-dense[i-1].x,dense[i].y-dense[i-1].y));
+  const total=cum[cum.length-1],spacing=total/(n-1);
+  const pts=[];let seg=1;
+  for(let i=0;i<n;i++){
+    const d=spacing*i;
+    while(seg<cum.length-1&&cum[seg]<d)seg++;
+    const segLen=Math.max(1e-6,cum[seg]-cum[seg-1]);
+    const t=Math.min(1,Math.max(0,(d-cum[seg-1])/segLen));
+    pts.push({x:dense[seg-1].x+(dense[seg].x-dense[seg-1].x)*t,
+              y:dense[seg-1].y+(dense[seg].y-dense[seg-1].y)*t});
+  }
+  let tile=Math.max(24,Math.min(58,spacing*0.97));
+  if(rows>1)tile=Math.min(tile,rowSpacing*0.86);
+  return{pts,tile,rows,spacing};
+}
+function smoothPath(pts){
+  if(pts.length<2)return pts.length?`M${pts[0].x},${pts[0].y} L${pts[0].x+1},${pts[0].y}`:'';
+  let d=`M${pts[0].x},${pts[0].y}`;
+  for(let i=0;i<pts.length-1;i++){
+    const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
+    const c1x=p1.x+(p2.x-p0.x)/6,c1y=p1.y+(p2.y-p0.y)/6;
+    const c2x=p2.x-(p3.x-p1.x)/6,c2y=p2.y-(p3.y-p1.y)/6;
+    d+=` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+let ribbonSeq=0;
+function renderRibbon(el,digits,lang,opts={}){
+  digits=norm(digits);
+  const W=opts.w||1200,H=opts.h||300;
+  const n=digits.length;
+  const{pts,tile,rows}=ribbonPoints(n,W,H,opts.wave==null?1:opts.wave);
+  const size=lang==='ja'?4:3;
+  const gid='rg'+(++ribbonSeq);
+  // ブロックごとの帯（交互色で枠の代わり）
+  let bands='';
+  const blockId=i=>Math.floor((n-1-i)/size);
+  let start=0;
+  for(let i=1;i<=n;i++){
+    if(i===n||blockId(i)!==blockId(start)){
+      const seg=pts.slice(start,i);
+      if(seg.length>1){
+        const bi=blockId(start);
+        bands+=`<path d="${smoothPath(seg)}" fill="none" stroke="${bi%2?'rgba(91,127,166,.22)':'rgba(255,214,90,.20)'}" stroke-width="${tile+15}" stroke-linecap="round"/>`;
+      }
+      start=i;
+    }
+  }
+  let tiles='',flags='';
+  const fs=Math.round(tile*0.58);
+  for(let i=0;i<n;i++){
+    const p=pts[i],posFromRight=n-1-i;
+    const fill=lang==='ja'?COLORS[posFromRight%4]:'#ffffff';
+    const isNew=opts.newIndex===i;
+    tiles+=`<g class="${isNew?'tilepop':''}"><rect x="${(p.x-tile/2).toFixed(1)}" y="${(p.y-tile/2).toFixed(1)}" width="${tile}" height="${tile}" rx="${Math.round(tile*0.24)}" fill="${fill}" stroke="#6d7f78" stroke-width="2.2"/><text x="${p.x.toFixed(1)}" y="${(p.y+fs*0.36).toFixed(1)}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#263238">${digits[i]}</text></g>`;
+    // 単位の旗: 単位の位そのもの（万の位・thousandの位など）の上に立てる
+    const bi=Math.floor(posFromRight/size);
+    const isUnitPlace=posFromRight>0&&posFromRight%size===0;
+    if(isUnitPlace&&bi>0){
+      const label=lang==='ja'?JA_UNITS[bi]:EN_UNITS[bi];
+      if(label){
+        const fw=Math.min(150,Math.max(30,label.length*(lang==='ja'?17:7.8)+14));
+        const fx=Math.min(W-fw-4,Math.max(4,p.x-fw/2)),fy=Math.max(2,p.y-tile/2-27);
+        flags+=`<g><line x1="${p.x}" y1="${p.y-tile/2}" x2="${p.x}" y2="${fy+22}" stroke="#8a6d1d" stroke-width="2.4"/><rect x="${fx}" y="${fy}" width="${fw}" height="24" rx="7" fill="#fff3c4" stroke="#d9a92c" stroke-width="1.8"/><text x="${fx+fw/2}" y="${fy+17}" text-anchor="middle" font-size="${lang==='ja'?16:(label.length>12?11:13)}" font-weight="700" fill="#7a5c10">${label}</text></g>`;
+      }
+    }
+    // 英語カンマ: ブロック境界の後ろ
+    if(lang==='en'&&posFromRight%3===0&&posFromRight>0&&i<n-1){
+      const q=pts[i+1];
+      if(Math.hypot(q.x-p.x,q.y-p.y)<tile*1.8)tiles+=`<text x="${((p.x+q.x)/2).toFixed(1)}" y="${(p.y+tile*0.52).toFixed(1)}" text-anchor="middle" font-size="${Math.round(tile*0.62)}" font-weight="700" fill="#5b7fa6">,</text>`;
+    }
+  }
+  // 進行方向（大きい位→小さい位）の小さな矢印。S字の段の向きが分かるように
+  let arrows='';
+  if(rows>1&&n>4){
+    [0.16,0.36,0.56,0.76].forEach(f=>{
+      const k=Math.min(n-2,Math.max(0,Math.floor(f*(n-1))));
+      const a=pts[k],b=pts[k+1];
+      const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+      const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
+      const ux=dx/len,uy=dy/len,nx=-uy,ny=ux,s2=tile*0.30;
+      const tip=[mx+ux*s2,my+uy*s2],b1=[mx-ux*s2*0.7+nx*s2*0.75,my-uy*s2*0.7+ny*s2*0.75],b2=[mx-ux*s2*0.7-nx*s2*0.75,my-uy*s2*0.7-ny*s2*0.75];
+      arrows+=`<polygon points="${tip[0].toFixed(1)},${tip[1].toFixed(1)} ${b1[0].toFixed(1)},${b1[1].toFixed(1)} ${b2[0].toFixed(1)},${b2[1].toFixed(1)}" fill="#1d5c46" opacity=".55" stroke="rgba(255,255,255,.8)" stroke-width="1.4"/>`;
+    });
+  }
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${digits}">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#57b98c"/><stop offset=".55" stop-color="#7cc7a4"/><stop offset="1" stop-color="#a8dcc0"/>
+    </linearGradient></defs>
+    <path d="${smoothPath(pts)}" fill="none" stroke="url(#${gid})" stroke-width="${tile+15}" stroke-linecap="round" opacity=".92"/>
+    ${bands}
+    <path d="${smoothPath(pts)}" fill="none" stroke="rgba(255,255,255,.20)" stroke-width="${tile*0.55}" stroke-linecap="round"/>
+    ${tiles}${arrows}${flags}</svg>`;
+  if(opts.glow){const svg=el.querySelector('svg');svg.classList.remove('glow');void svg.getBoundingClientRect();svg.classList.add('glow');}
+}
+function randomDigits(len){let s=String(1+Math.floor(Math.random()*9));for(let i=1;i<len;i++)s+=Math.floor(Math.random()*10);return s;}
+
+/* ===== 表紙 ===== */
+renderRibbon(document.getElementById('cover-ribbon'),'123456789012345678','ja',{w:1060,h:230,wave:2.2});
+
+/* ===== ふやす ===== */
+let fuyasu='1';
+function unitIndexOf(digits){return Math.floor((norm(digits).length-1)/4);}
+function showFuyasu(newIndex=-1,glow=false){
+  renderRibbon(document.getElementById('fuyasu-ribbon'),fuyasu,'ja',{w:1200,h:300,newIndex,glow});
+  const ja=jaReading(fuyasu),en=enReading(fuyasu);
+  const zeros=(fuyasu.match(/0/g)||[]).length;
+  const long=fuyasu.length>24;
+  const infoEl=document.getElementById('fuyasu-info');
+  infoEl.style.maxHeight='168px';infoEl.style.overflowY='auto';
+  infoEl.innerHTML=
+    `<b>${fuyasu.length}桁</b>（0は${zeros}個）　<span class="reading" style="font-size:${long?19:27}px">${ja.kanji}</span><br>`+
+    `<span class="kana" style="font-size:${long?15:20}px">${ja.kana}</span>　<span class="kana" style="font-size:${long?15:20}px">English: ${commafy(fuyasu)} = ${en.text}</span>`;
+}
+function setFuyasu(next,opts={}){
+  next=norm(next);
+  const grew=next.length>fuyasu.length;
+  const newUnit=unitIndexOf(next)>unitIndexOf(fuyasu);
+  fuyasu=next;
+  showFuyasu(grew?0:-1,newUnit);
+  if(newUnit){fanfare();speak(JA_UNITS[unitIndexOf(fuyasu)]+'の位に入ったよ');}
+  else if(opts.sound!==false)beep(grew?880:660,.12,'triangle',.1);
+  document.getElementById('btn-x10').disabled=fuyasu.length>=72;
+}
+document.getElementById('btn-x10').onclick=()=>{if(fuyasu.length<72)setFuyasu(fuyasu+'0');};
+document.getElementById('btn-plus1').onclick=()=>setFuyasu((BigInt(fuyasu)+1n).toString());
+document.getElementById('btn-div10').onclick=()=>setFuyasu(fuyasu.length>1?fuyasu.slice(0,-1):'0');
+document.getElementById('btn-9999').onclick=()=>setFuyasu('9999');
+document.getElementById('btn-muryo').onclick=()=>setFuyasu('1'+'0'.repeat(68));
+document.getElementById('btn-max').onclick=()=>setFuyasu('9'.repeat(72));
+document.getElementById('btn-reset').onclick=()=>setFuyasu('1');
+document.getElementById('btn-speak-fuyasu').onclick=()=>speak(jaReading(fuyasu).kana.replace(/ /g,'、'));
+showFuyasu();
+
+/* ===== くらべる ===== */
+let kura='123456789';
+function showKura(){
+  renderRibbon(document.getElementById('kura-ja'),kura,'ja',{w:1200,h:148,wave:0.5});
+  renderRibbon(document.getElementById('kura-en'),kura,'en',{w:1200,h:148,wave:0.5});
+  const ja=jaReading(kura),en=enReading(kura);
+  document.getElementById('kura-info').innerHTML=
+    `日本語：<span class="reading">${ja.kanji}</span>（${ja.parts.map(p=>p.block+(p.unit||'')).join('｜')}）<br>`+
+    `English：<b>${commafy(kura)}</b> = ${en.text}（${en.parts.map(p=>p.block+(p.unit?' '+p.unit:'')).join('｜')}）`;
+}
+document.querySelectorAll('[data-kura]').forEach(b=>b.onclick=()=>{kura=b.dataset.kura;showKura();beep(700,.1,'triangle',.08);});
+const kuraRange=document.getElementById('kura-digits');
+kuraRange.oninput=()=>document.getElementById('kura-digits-label').textContent=kuraRange.value;
+document.getElementById('btn-kura-random').onclick=()=>{kura=randomDigits(+kuraRange.value);showKura();beep(700,.1,'triangle',.08);};
+showKura();
+
+/* ===== よむ ===== */
+let yomu='123456789',yomuLang='ja',yomuShown=false;
+function showYomu(){
+  renderRibbon(document.getElementById('yomu-ribbon'),yomu,yomuLang,{w:1200,h:250,wave:0.85});
+  const info=document.getElementById('yomu-info');
+  if(!yomuShown){info.style.display='none';return;}
+  info.style.display='block';
+  if(yomuLang==='ja'){
+    const ja=jaReading(yomu);
+    info.innerHTML=`<span class="reading">${ja.kanji}</span><br><span class="kana">${ja.kana}</span>`+
+      `<div class="chips">${ja.parts.map(p=>`<span class="chip">${p.block}${p.unit}<small>${p.kana}</small></span>`).join('')}</div>`;
+  }else{
+    const en=enReading(yomu);
+    info.innerHTML=`<b style="font-size:27px">${commafy(yomu)}</b><br><span class="reading" style="color:#35506e">${en.text}</span>`+
+      `<div class="chips">${en.parts.map(p=>`<span class="chip">${p.block}${p.unit?' '+p.unit:''}</span>`).join('')}</div>`;
+  }
+}
+document.getElementById('btn-yomu-set').onclick=()=>{
+  const v=norm(document.getElementById('yomu-input').value);
+  if(v==='0'&&!/0/.test(document.getElementById('yomu-input').value)){beep(220,.15,'square',.06);return;}
+  yomu=v;yomuShown=false;showYomu();beep(700,.1,'triangle',.08);
+};
+const yomuRange=document.getElementById('yomu-digits');
+yomuRange.oninput=()=>document.getElementById('yomu-digits-label').textContent=yomuRange.value;
+document.getElementById('btn-yomu-random').onclick=()=>{yomu=randomDigits(+yomuRange.value);document.getElementById('yomu-input').value=yomu;yomuShown=false;showYomu();beep(700,.1,'triangle',.08);};
+document.getElementById('btn-yomu-lang').onclick=()=>{yomuLang=yomuLang==='ja'?'en':'ja';showYomu();beep(600,.09,'sine',.07);};
+document.getElementById('btn-yomu-answer').onclick=()=>{yomuShown=true;showYomu();beep(880,.14,'triangle',.1);};
+document.getElementById('btn-yomu-speak').onclick=()=>{
+  if(yomuLang==='ja')speak(jaReading(yomu).kana.replace(/ /g,'、'),'ja-JP');
+  else speak(enReading(yomu).text,'en-US');
+};
+showYomu();
+
+/* ===== 接頭辞のはしご ===== */
+const PREFIXES=[
+  // [exp, symbol, name, 例（長さ中心）, 英語との関係]
+  [30,'Q','quetta','宇宙全体の大きさ（約880 Ym）よりずっと大きい。名前だけ先に用意された単位',''],
+  [27,'R','ronna','地球の重さは約6 Rg（6×10の27乗グラム）',''],
+  [24,'Y','yotta','観測できる宇宙の大きさは約880 Ym',''],
+  [21,'Z','zetta','天の川銀河の直径は約1 Zm',''],
+  [18,'E','exa','天の川銀河の直径は約950 Em',''],
+  [15,'P','peta','光が1年で進む距離（1光年）は約9.5 Pm',''],
+  [12,'T','tera','地球から太陽までは約0.15 Tm（150 Gm）',''],
+  [9,'G','giga','太陽の直径は約1.4 Gm','1 Gm ＝ 10億 m（one billion meters）'],
+  [6,'M','mega','地球の直径は約12.7 Mm','1 Mm ＝ 100万 m（one million meters）'],
+  [3,'k','kilo','1 km ＝ 1000 m。歩いて約15分','1 km ＝ 1000 m（one thousand meters）'],
+  [0,'','メートル','1 m。身長や教室の幅をはかる単位',''],
+  [-3,'m','milli','1 mm。ものさしの1目盛り','1000分の1'],
+  [-6,'μ','micro','細菌の大きさは数 μm','100万分の1'],
+  [-9,'n','nano','DNAの太さは約2 nm','10億分の1'],
+  [-12,'p','pico','原子の大きさは約100 pm',''],
+  [-15,'f','femto','陽子の大きさは約0.84 fm',''],
+  [-18,'a','atto','光が1秒の100京分の1で進む距離くらい',''],
+  [-21,'z','zepto','直接はかれる長さの例はほぼない、名前の単位',''],
+  [-24,'y','yocto','直接はかれる長さの例はほぼない、名前の単位',''],
+  [-27,'r','ronto','2022年に新しく決まった接頭辞',''],
+  [-30,'q','quecto','2022年に新しく決まった、いちばん小さい接頭辞',''],
+];
+function pfxCard(p){
+  const[exp,sym,name]=p;
+  return `<button class="pfx${exp===0?' base':''}" data-exp="${exp}"><div class="sym" style="${exp===0?'font-size:20px;padding-top:6px':''}">${exp===0?'（なし）':sym}</div><div class="nm">${name}</div><div class="ex">10<sup>${exp}</sup></div></button>`;
+}
+document.getElementById('ladder-big').innerHTML=PREFIXES.filter(p=>p[0]>=0).slice().reverse().map(pfxCard).join('');
+document.getElementById('ladder-small').innerHTML=PREFIXES.filter(p=>p[0]<0).map(pfxCard).join('');
+function showPrefix(exp){
+  const p=PREFIXES.find(x=>x[0]===exp);if(!p)return;
+  document.querySelectorAll('.pfx').forEach(e=>e.classList.toggle('sel',+e.dataset.exp===exp));
+  const[e,sym,name,ex,rel]=p;
+  const zeros=Math.abs(e);
+  document.getElementById('prefix-info').innerHTML=
+    `<span class="reading">${sym?sym+'（'+name+'）':'接頭辞なし'} ＝ 10<sup>${e}</sup> 倍</span>`+
+    (e>0?`　1${sym}m は 1の後ろに0が${zeros}個ついたメートル`:e<0?`　1${sym}m は 1 m を 1の後ろに0が${zeros}個ついた数で割った長さ`:'')+
+    `<br>${ex}${rel?`<br><b>${rel}</b> ― 英語の3桁区切りと同じ刻みだね`:''}`;
+  beep(640,.09,'triangle',.07);
+}
+document.querySelectorAll('.pfx').forEach(b=>b.onclick=()=>showPrefix(+b.dataset.exp));
+showPrefix(3);
+
+/* ===== クイズ ===== */
+let quizScore=0,quizCount=0,quizAnswer=null;
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function makeQuiz(){
+  const type=Math.floor(Math.random()*4);
+  if(type===0){ // カンマ位置
+    const d=randomDigits(7+Math.floor(Math.random()*6));
+    const correct=commafy(d);
+    const wrongs=new Set();
+    while(wrongs.size<3){
+      const pos=1+Math.floor(Math.random()*(d.length-1));
+      const w=d.slice(0,pos)+','+d.slice(pos);
+      if(w!==correct)wrongs.add(w);
+    }
+    return{q:`${d} に英語のカンマを付けると？`,choices:shuffle([correct,...wrongs]),answer:correct,
+      explain:`英語は3桁ごとにカンマ。${correct} と切るよ。日本語なら ${jaReading(d).kanji}。`};
+  }
+  if(type===1){ // 0の個数
+    const bi=1+Math.floor(Math.random()*8);
+    const unit=JA_UNITS[bi],zeros=bi*4;
+    const opts=shuffle([zeros,zeros-1,zeros+1,zeros+3].map(String));
+    return{q:`一${unit} は、1の後ろに0が何個ついた数？`,choices:opts,answer:String(zeros),
+      explain:`日本語は4桁ごとに単位が変わるから、一${unit}＝10の${zeros}乗、0は${zeros}個。`};
+  }
+  if(type===2){ // 億とmillion変換
+    const cases=[
+      {q:'1億は、英語で何 million？',a:'100 million',w:['10 million','1 million','1000 million'],e:'1 million＝100万。1億は100万の100倍だから 100 million。'},
+      {q:'1兆は、英語で何 billion？',a:'1,000 billion',w:['100 billion','10 billion','1 billion'],e:'1 billion＝10億。1兆は10億の1000倍だから 1,000 billion（＝one trillion）。'},
+      {q:'one million は日本語でいくつ？',a:'100万',w:['10万','1000万','1億'],e:'million は0が6個。日本語では100万。'},
+      {q:'one billion は日本語でいくつ？',a:'10億',w:['1億','100億','1兆'],e:'billion は0が9個。日本語では10億。'},
+    ];
+    const c=cases[Math.floor(Math.random()*cases.length)];
+    return{q:c.q,choices:shuffle([c.a,...c.w]),answer:c.a,explain:c.e};
+  }
+  // 接頭辞
+  const cases=[
+    {q:'1 km は何 m？',a:'1000 m',w:['100 m','10000 m','10 m'],e:'kilo は1000倍。英語の thousand と同じ3桁刻み。'},
+    {q:'1 GB（ギガバイト）は約何バイト？',a:'10億バイト',w:['100万バイト','1兆バイト','100億バイト'],e:'giga は10の9乗＝10億。英語の billion と同じ。'},
+    {q:'milli（ミリ）のつぎに小さい接頭辞は？',a:'micro（マイクロ）',w:['nano（ナノ）','centi（センチ）','pico（ピコ）'],e:'3桁刻みで milli→micro→nano→pico と小さくなる。centi は例外の1桁刻み。'},
+    {q:'mega（メガ）は kilo の何倍？',a:'1000倍',w:['100倍','10000倍','10倍'],e:'接頭辞は1000倍ずつ。kilo→mega→giga と進む。'},
+  ];
+  const c=cases[Math.floor(Math.random()*cases.length)];
+  return{q:c.q,choices:shuffle([c.a,...c.w]),answer:c.a,explain:c.e};
+}
+function newQuiz(){
+  const quiz=makeQuiz();quizAnswer=quiz.answer;
+  document.getElementById('quiz-q').textContent=quiz.q;
+  document.getElementById('quiz-score').textContent=quizCount?`${quizScore}／${quizCount} 問正解`:'';
+  const ex=document.getElementById('quiz-explain');ex.className='info explain';ex.textContent='';
+  document.getElementById('btn-quiz-next').style.display='none';
+  const box=document.getElementById('quiz-choices');box.innerHTML='';
+  quiz.choices.forEach(c=>{
+    const b=document.createElement('button');b.className='choice';b.textContent=c;
+    b.onclick=()=>{
+      if(b.disabled)return;
+      quizCount++;
+      const ok=c===quizAnswer;
+      if(ok){quizScore++;b.classList.add('correct');fanfare();}
+      else{b.classList.add('wrong');beep(220,.25,'square',.07);
+        [...box.children].forEach(x=>{if(x.textContent===quizAnswer)x.classList.add('correct');});}
+      [...box.children].forEach(x=>x.disabled=true);
+      ex.textContent=(ok?'⭕ 正解！ ':'❌ ざんねん。')+quiz.explain;
+      ex.classList.add('on');
+      document.getElementById('quiz-score').textContent=`${quizScore}／${quizCount} 問正解`;
+      document.getElementById('btn-quiz-next').style.display='';
+    };
+    box.appendChild(b);
+  });
+}
+document.getElementById('btn-quiz-next').onclick=newQuiz;
+
+/* テスト用公開 */
+window.__test={jaReading,enReading,commafy,norm,renderRibbon};
+</script>
+</body>
+</html>
