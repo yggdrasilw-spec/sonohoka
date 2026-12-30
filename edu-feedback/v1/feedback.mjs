@@ -1,3 +1,5 @@
+import {teacherContext, submissionComment} from './teacher-context.mjs';
+
 const origin = new URL('.', import.meta.url);
 const style = `
 :host{display:inline-block;font:15px/1.5 system-ui,sans-serif;color:#172638;text-align:start}
@@ -101,11 +103,21 @@ function install(node) {
     open(trigger, overview);
   });
 
-  let dialog, layer, comment, pending, returnFocus, working = false, cached;
+  let dialog, layer, comment, pending, snapshot, returnFocus, working = false, cached;
   function open(button, history) {
     if (dialog?.open) return;
     if (!dialog) createDialog();
     (document.fullscreenElement || document.body).append(layer);
+    if (!pending && !comment.value) {
+      const surface = node.dataset.eduTeacherReview;
+      let current;
+      try { if (surface) current = window.eduTeacherContext?.(); } catch {}
+      snapshot = surface ? teacherContext({...current, surface:current?.surface || surface}) || teacherContext({surface}) : null;
+    }
+    const contextLine = dialog.querySelector('#edu-context');
+    contextLine.hidden = !snapshot;
+    contextLine.textContent = snapshot ? 'この場面の教材情報を添えて送ります。' : '';
+    comment.maxLength = 2000 - submissionComment('',snapshot).length;
     dialog.showModal();
     document.documentElement.setAttribute('data-edu-feedback-active','');
     returnFocus = button;
@@ -127,6 +139,7 @@ function install(node) {
         <form id="write" role="tabpanel" aria-labelledby="write-tab">
           <label for="comment">ご意見（一言でも構いません）</label>
           <p id="privacy">児童の氏名・学校名・個人を特定できる情報は記入しないでください。</p>
+          <p id="edu-context" hidden></p>
           <textarea id="comment" aria-describedby="privacy" rows="5" required maxlength="2000" placeholder="使いにくいところ、問題や説明の誤り、感想など"></textarea>
           <button class="send" type="submit" disabled>送信</button>
           <output aria-live="polite"></output>
@@ -149,9 +162,9 @@ function install(node) {
       pending ??= {
         id: crypto.randomUUID(),
         appId: app,
-        comment: comment.value.trim(),
+        comment: submissionComment(comment.value.trim(),snapshot),
         ...(version ? {version} : {}),
-        ...(node.dataset.eduScreen ? {screenId:node.dataset.eduScreen} : {})
+        ...(snapshot ? {screenId:'teacher-review'} : node.dataset.eduScreen ? {screenId:node.dataset.eduScreen} : {})
       };
       working = true;
       send.disabled = true;

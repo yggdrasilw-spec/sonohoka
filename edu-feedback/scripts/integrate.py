@@ -73,6 +73,8 @@ def make_markup(app, version):
     if app.get('dynamicTarget'):
         values['data-edu-target'] = app['dynamicTarget']
         values['hidden'] = ''
+    if app.get('teacherReview'):
+        values['data-edu-teacher-review'] = app['teacherReview']
     if app.get('compact'):
         values['data-edu-compact'] = ''
     if app.get('iconOnly'):

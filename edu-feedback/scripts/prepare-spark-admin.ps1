@@ -8,7 +8,7 @@ $match = [regex]::Match($configText,'(?s)export const firebaseConfig\s*=\s*(\{.*
 if(!$match.Success){throw 'Expected an explicit Firebase Web configuration'}
 $project = ($match.Groups[1].Value | ConvertFrom-Json).projectId
 if($project -ne 'edu-feedback-yggdrasil'){throw 'Unexpected dedicated project'}
-$files = @('admin/admin.mjs','admin/index.html','v1/config.mjs','v1/firebase.mjs','v1/review.mjs','v1/submission.mjs')
+$files = @('admin/admin.mjs','admin/index.html','v1/config.mjs','v1/firebase.mjs','v1/review.mjs','v1/submission.mjs','v1/teacher-context.mjs')
 foreach($file in $files){
     $destination=Join-Path $output "site/$file"
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination)) | Out-Null

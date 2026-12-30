@@ -6,6 +6,7 @@ import {initializeApp,deleteApp} from 'firebase/app';
 import {initializeAuth,connectAuthEmulator,inMemoryPersistence,signInAnonymously} from 'firebase/auth';
 import * as lite from 'firebase/firestore/lite';
 import {submitAs} from '../v1/submission.mjs';
+import {teacherContext,submissionComment,readTeacherReview} from '../v1/teacher-context.mjs';
 import {assertFails, assertSucceeds, initializeTestEnvironment} from '@firebase/rules-unit-testing';
 import {
   collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, updateDoc, deleteDoc, writeBatch, Timestamp
@@ -143,4 +144,20 @@ test('real anonymous Auth and Firestore Lite work together with an idempotent re
   } finally {
     await deleteApp(app);
   }
+});
+
+
+test('an anonymous teacher-review envelope uses unchanged rules and can be reconstructed by an admin', async () => {
+  const sender = user('teacher-context-synthetic'), id = randomUUID();
+  const snapshot = teacherContext({surface:'lecture',unit:'pricecard',step:'3',detail:'2-alt',
+    concept:'G4B4FORM',problem:'pricecard-example-2',state:'explanation',answer:'omit'});
+  await assertSucceeds(submission(sender,'teacher-context-synthetic',id,{
+    comment:submissionComment('図の順番を確認したい',snapshot),screenId:'teacher-review',version:'synthetic-test'
+  }));
+  await assertFails(getDoc(doc(sender,'feedback',id)));
+  const row = await assertSucceeds(getDoc(doc(admin,'feedback',id)));
+  const {comment,context,url} = readTeacherReview(row.data());
+  assert.equal(comment,'図の順番を確認したい');
+  assert.deepEqual(context,snapshot);
+  assert.match(url,/frame=3&example=2-alt#watch\/pricecard$/);
 });

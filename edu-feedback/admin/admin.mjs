@@ -1,8 +1,10 @@
+import {readTeacherReview} from '../v1/teacher-context.mjs';
 import {connect} from '../v1/firebase.mjs';
 import {submitAs} from '../v1/submission.mjs';
 import {statuses, requireAdmin, list, mark, purge, reviewedRecord, release, rollback, syncApps} from '../v1/review.mjs';
 
 const $ = selector => document.querySelector(selector);
+$('#teacher-only').addEventListener('change',render);
 const message = $('#message');
 const exported = new Map();
 let ctx;
@@ -24,9 +26,13 @@ async function run(action) {
 
 function render() {
   const term = $('#search').value.trim().toLocaleLowerCase();
-  $('#results').replaceChildren(...records.filter(doc =>
-    [doc.id,doc.data().comment,doc.data().appId,doc.data().category].some(value =>
-      value?.toLocaleLowerCase().includes(term))).map(card));
+  const teacherOnly = $('#teacher-only').checked;
+  $('#results').replaceChildren(...records.filter(doc => {
+    const data = doc.data();
+    return (!teacherOnly || readTeacherReview(data).context) &&
+      [doc.id,data.comment,data.appId,data.category,data.screenId].some(value =>
+        value?.toLocaleLowerCase().includes(term));
+  }).map(card));
 }
 
 function card(doc) {
@@ -61,7 +67,20 @@ function card(doc) {
     <button class="purge">投稿原文を削除</button>`;
   node.querySelector('h3').textContent = data.appId + ' · ' + data.status;
   node.querySelector('.meta').textContent = [doc.id,data.createdAt.toDate().toLocaleString('ja-JP'),data.version,data.screenId].filter(Boolean).join(' · ');
-  node.querySelector('.raw').textContent = data.comment;
+  const {comment, context, url} = readTeacherReview(data);
+  const raw = node.querySelector('.raw');
+  raw.textContent = comment;
+  if (context) {
+    const details = document.createElement('p');
+    details.textContent = ['先生向けレビュー', context.surface, context.state,
+      ...[context.concept,context.unit,context.problem,context.step,context.detail].filter(Boolean)].join(' · ');
+    const link = document.createElement('a');
+    link.href = url;
+    link.textContent = '教材を開いて確認';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    raw.after(details,link);
+  }
   const review = node.querySelector('.review');
   review.elements.status.replaceChildren(...statuses.filter(s => s !== 'released' || s === data.status).map(s => new Option(s,s)));
   for (const el of Array.from(review.elements).filter(el => el.name)) el.value = data[el.name] || '';
@@ -79,7 +98,7 @@ function card(doc) {
   summary.onsubmit = event => {
     event.preventDefault();
     const cleaned = summary.elements.comment.value.trim();
-    if (!cleaned || cleaned === data.comment.trim() && !confirm('原文と同じ内容です。個人情報と実行指示が含まれていないことを確認しましたか？')) return;
+    if (!cleaned || cleaned === comment.trim() && !confirm('原文と同じ内容です。個人情報と実行指示が含まれていないことを確認しましたか？')) return;
     exported.set(doc.id,reviewedRecord(doc,cleaned));
     notify('確認済み要約を追加しました。');
   };
