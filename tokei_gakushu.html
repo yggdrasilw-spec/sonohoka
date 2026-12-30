@@ -2928,11 +2928,30 @@ body.modal-open{overflow:hidden;}
   line-height:1.45;
 }
 
+
+.audio-interruption{
+  position:fixed;inset-inline:12px;bottom:max(12px,env(safe-area-inset-bottom));
+  z-index:160;display:flex;align-items:center;justify-content:space-between;
+  gap:10px;max-width:450px;margin-inline:auto;padding:10px 12px;
+  color:#3b2e24;background:#fff8ec;border:1px solid #bd9c75;border-radius:10px;
+  box-shadow:0 2px 10px #25170930;font-size:.95rem;
+}
+.audio-interruption[hidden]{display:none;}
+.audio-interruption-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+.audio-interruption button{
+  color:#fff;background:#6b4527;border:0;border-radius:6px;
+  min-height:44px;flex-shrink:0;padding:8px 10px;font:inherit;font-weight:700;cursor:pointer;
+}
 </style>
 <!-- v57 direction arrow geometry: tangent-derived arrowheads -->
 <link rel="stylesheet" href="css/tokei-song-dialog.css">
 </head>
 <body>
+  <span id="audioInterruptionMessage" class="audio-interruption-live" role="status"></span>
+  <div id="audioInterruption" class="audio-interruption" hidden>
+    <span aria-hidden="true">音声が途中で止まりました。</span>
+    <button id="audioInterruptionRetry" type="button">最初から読む</button>
+  </div>
 <div class="app">
   <div class="sky-layer" id="skyLayer">
     <svg id="skySvg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
@@ -8954,6 +8973,27 @@ body.modal-open{overflow:hidden;}
       const choices=match[1].split('、').map(timeParts);
       return choices.length===4 && choices.every(Boolean) ? ['tokei-parts/options',...choices.flat()] : null;
     }
+    const audioInterruption=document.getElementById('audioInterruption');
+    const audioInterruptionMessage=document.getElementById('audioInterruptionMessage');
+    const audioInterruptionRetry=document.getElementById('audioInterruptionRetry');
+
+    function clearAudioInterruption(){
+      audioInterruption.hidden=true;
+      audioInterruptionMessage.textContent='';
+      audioInterruptionRetry.onclick=null;
+    }
+
+    function showAudioInterruption(serial,fallback){
+      audioInterruptionRetry.hidden=!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance;
+      audioInterruptionRetry.onclick=()=>{
+        if(serial!==speakSerial)return;
+        clearAudioInterruption();
+        fallback();
+      };
+      audioInterruption.hidden=false;
+      audioInterruptionMessage.textContent='音声が途中で止まりました。';
+    }
+
     // Load the complete question before speaking so a missing option falls back as a unit.
     function playParts(ids,serial,fallback,gapless=false){
       const tracks=ids.map(id=>new Audio('media/'+id+'.mp3'));
@@ -8971,7 +9011,8 @@ body.modal-open{overflow:hidden;}
         if(!active())return;
         session.pause();
         recording=null;
-        if(!started)fallback();
+        if(started)showAudioInterruption(serial,fallback);
+        else fallback();
       }
       function next(){
         if(!active())return;
@@ -9022,6 +9063,7 @@ body.modal-open{overflow:hidden;}
       next();
     }
     function stopSpeech(){
+      clearAudioInterruption();
       if(recording){recording.pause();recording=null;}
       speakSerial++;
       if('speechSynthesis' in window){
