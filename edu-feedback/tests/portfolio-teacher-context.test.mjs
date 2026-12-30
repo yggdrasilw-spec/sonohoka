@@ -1,12 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import {portfolioTeacherRoutes} from '../v1/portfolio-teacher-routes.mjs';
 import {teacherContext, readTeacherReview, reproduction, submissionComment} from '../v1/teacher-context.mjs';
 
-const manifest = JSON.parse(readFileSync(new URL('../registry/teacher-review-wave1.json', import.meta.url)));
+const registry = new URL('../registry/', import.meta.url);
+const manifest = readdirSync(registry).filter(name=>/^teacher-review-wave\d+\.json$/.test(name))
+  .flatMap(name=>JSON.parse(readFileSync(new URL(name, registry))));
 test('published portfolio context keeps the existing record and routes by the registered app', () => {
-  assert.equal(manifest.length, 21);
+  assert.equal(manifest.length, 41);
   for (const {card,appId} of manifest) {
     const surface = 'portfolio-' + card;
     const {path} = portfolioTeacherRoutes[surface];

@@ -7,7 +7,7 @@ import re
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
-MANIFEST = ROOT/'edu-feedback/registry/teacher-review-wave1.json'
+MANIFESTS = ROOT/'edu-feedback/registry'
 REGISTRY = ROOT/'edu-feedback/registry/apps.json'
 LOADER = '<script type="module" data-edu-feedback-loader'
 START = '// edu-teacher-adapter:begin'
@@ -81,16 +81,19 @@ def main():
     parser.add_argument('action',choices=['apply','check'])
     parser.add_argument('--repo',default='sonohoka')
     parser.add_argument('--root',type=Path,default=ROOT)
+    parser.add_argument('--wave',type=int,help='limit source edits to this wave; shared routes still include all waves')
     opt=parser.parse_args()
     integration=ROOT/'edu-feedback/scripts/integrate.py'
     spec=importlib.util.spec_from_file_location('integrate',integration)
     integ=importlib.util.module_from_spec(spec)
     spec.loader.exec_module(integ)
     registry={r['appId']:r for r in integ.validate_registry(json.loads(REGISTRY.read_text(encoding='utf-8-sig')))}
-    records=json.loads(MANIFEST.read_text(encoding='utf-8'))
+    files=sorted(MANIFESTS.glob('teacher-review-wave[0-9]*.json'))
+    records=[record for file in files for record in json.loads(file.read_text(encoding='utf-8'))]
+    selected=records if opt.wave is None else json.loads((MANIFESTS/f'teacher-review-wave{opt.wave}.json').read_text(encoding='utf-8'))
     assert len({r['appId'] for r in records}) == len(records)
     changed=[]
-    for rec in records:
+    for rec in selected:
         row=registry[rec['appId']]
         if row['repository'] != opt.repo:
             continue
