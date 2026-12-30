@@ -1,4 +1,4 @@
-import {teacherContext, submissionComment} from './teacher-context.mjs';
+import {teacherContext, submissionComment} from './teacher-context.mjs?v=kanken-review-1';
 
 const origin = new URL('.', import.meta.url);
 const style = `

@@ -8,15 +8,16 @@ $match = [regex]::Match($configText,'(?s)export const firebaseConfig\s*=\s*(\{.*
 if(!$match.Success){throw 'Expected an explicit Firebase Web configuration'}
 $project = ($match.Groups[1].Value | ConvertFrom-Json).projectId
 if($project -ne 'edu-feedback-yggdrasil'){throw 'Unexpected dedicated project'}
-$files = @('admin/admin.mjs','admin/index.html','v1/config.mjs','v1/firebase.mjs','v1/review.mjs','v1/submission.mjs','v1/teacher-context.mjs')
+$files = @('admin/admin.mjs','admin/index.html','v1/config.mjs','v1/firebase.mjs','v1/review.mjs','v1/submission.mjs','v1/teacher-context.mjs','v1/portfolio-teacher-routes.mjs')
 foreach($file in $files){
     $destination=Join-Path $output "site/$file"
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination)) | Out-Null
     Copy-Item -LiteralPath (Join-Path $source $file) -Destination $destination
 }
-$rows = @(Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $source 'registry/apps.json') |
-    ConvertFrom-Json | Where-Object {$_.regression -eq 'passed'} |
-    Select-Object appId,name,url,regression)
+$registered = ConvertFrom-Json -InputObject (Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $source 'registry/apps.json'))
+$rows = @(foreach($entry in $registered) {
+    if($entry.regression -eq 'passed'){ $entry | Select-Object appId,name,url,regression }
+})
 $registry = Join-Path $output 'site/registry'
 [IO.Directory]::CreateDirectory($registry) | Out-Null
 $encoding = [Text.UTF8Encoding]::new($false)

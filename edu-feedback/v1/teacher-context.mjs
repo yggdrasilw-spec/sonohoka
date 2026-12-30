@@ -10,6 +10,10 @@ const routes = {
   'teacher-five': math + 'teacher-demo/depth/index.html', 'teacher-three': math + 'teacher-demo/depth/three.html',
   'teacher-stories': math + 'teacher-demo/depth/stories.html'
 };
+const kankenRoutes = Object.fromEntries([5,6,7,8,9,10].map(grade=>['kanken-'+grade,{
+  path:'/kanji-hint-drill/kanken'+grade+'/',appId:grade===10?'edu-app-172':'edu-kanken-'+grade,schoolGrade:11-grade
+}]));
+const registeredRoutes = {...portfolioTeacherRoutes,...kankenRoutes};
 const states = ['entry','question','hint','incorrect','correct','explanation','example','paused','results','map','detail','practice'];
 const fields = {concept:64, unit:64, problem:96, step:64, detail:96};
 const marker = '[edu-teacher-review/v1] ';
@@ -18,18 +22,38 @@ const token = (value, max) => typeof value === 'string' && value.length <= max &
 
 export function teacherContext(input) {
   const surface = input?.surface;
-  if (!Object.hasOwn(routes, surface) && !Object.hasOwn(portfolioTeacherRoutes, surface)) return null;
+  if (!Object.hasOwn(routes, surface) && !Object.hasOwn(registeredRoutes, surface)) return null;
   const result = {surface, state:states.includes(input.state) ? input.state : 'entry'};
   for (const [key, max] of Object.entries(fields)) {
     const value = token(input[key], max);
-    if (value) result[key] = value;
+    if (value && (!Object.hasOwn(kankenRoutes,surface) || kankenField(kankenRoutes[surface],key,value))) result[key] = value;
   }
   return result;
+}
+
+function kankenField(route,key,value) {
+  switch(key) {
+    case 'unit': return /^g[1-6]-[0-9]{2}$/.test(value) && Number(value[1])<=route.schoolGrade;
+    case 'concept': return /^[a-z0-9][a-z0-9.-]*$/.test(value);
+    case 'problem': return /^(?:k[a-zA-Z0-9_.-]+|assessment-[a-zA-Z0-9_.-]+|utf:[A-Za-z0-9_-]+)$/.test(value);
+    case 'step': return /^q-[1-9][0-9]{0,3}(?:\/part-[1-9][0-9]{0,3})?$/.test(value);
+    case 'detail': return /^(practice|unseen|retry|supplement)\/(none|cue|shown)\/(ready|checking|pending|confirmed)$/.test(value);
+    default: return false;
+  }
 }
 
 export function reproduction(context) {
   if (!context) return null;
   const {surface, unit, concept, step, detail} = context;
+  if (Object.hasOwn(kankenRoutes,surface)) {
+    const safe = teacherContext(context);
+    const url = new URL(kankenRoutes[surface].path,host);
+    for (const [key,param] of [['unit','review-unit'],['concept','review-section'],
+      ['problem','review-problem'],['step','review-step']]) {
+      if (safe[key]) url.searchParams.set(param,safe[key]);
+    }
+    return url.href;
+  }
   const portfolio = Object.hasOwn(portfolioTeacherRoutes, surface) ? portfolioTeacherRoutes[surface] : null;
   const path = portfolio?.path ?? (Object.hasOwn(routes, surface) ? routes[surface] : null);
   if (!path) return null;
@@ -62,8 +86,8 @@ export function readTeacherReview(record) {
   if (end < 0 || end > 520) return {comment:raw};
   try {
     const context = teacherContext(JSON.parse(raw.slice(marker.length,end)));
-    const registered = context && Object.hasOwn(portfolioTeacherRoutes, context.surface)
-      ? portfolioTeacherRoutes[context.surface] : null;
+    const registered = context && Object.hasOwn(registeredRoutes, context.surface)
+      ? registeredRoutes[context.surface] : null;
     if (context && (!registered || registered.appId === record.appId)) {
       return {comment:raw.slice(end + 1), context, url:reproduction(context)};
     }
