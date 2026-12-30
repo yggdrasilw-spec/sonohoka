@@ -110,4 +110,13 @@ export const portfolioTeacherRoutes = Object.freeze({
   "portfolio-191": {"path": "/sonohoka/g6-math-taisaku/", "appId": "edu-app-191"},
   "portfolio-192": {"path": "/sonohoka/g6-kokugo-taisaku/", "appId": "edu-app-192"},
   "portfolio-193": {"path": "/sonohoka/wariai-tokikata-lab/", "appId": "edu-app-193"},
+  "portfolio-2": {"path": "/100dama-soroban/", "appId": "edu-app-2"},
+  "portfolio-34": {"path": "/sonohoka/goudou_sakuzu.html", "appId": "edu-app-34"},
+  "portfolio-38": {"path": "/sonohoka/bai.html", "appId": "edu-app-38"},
+  "portfolio-49": {"path": "/sonohoka/seikatsu-calendar/", "appId": "edu-app-49"},
+  "portfolio-53": {"path": "/3d-ryokan/", "appId": "edu-app-53"},
+  "portfolio-79": {"path": "/sonohoka/wariai-lab/index.html", "appId": "edu-app-79"},
+  "portfolio-82": {"path": "/sonohoka/ichiji_kansu_lab_v11.html", "appId": "edu-app-82"},
+  "portfolio-95": {"path": "/sonohoka/sansuu_kotoba.html", "appId": "edu-app-95"},
+  "portfolio-170": {"path": "/sonohoka/bunsuu_master5.html", "appId": "edu-app-170"},
 });

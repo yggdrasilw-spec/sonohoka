@@ -26,7 +26,7 @@
  }
  function current(){return banks[set][index]}
  function feedback(text,result=''){ $('feedback').textContent=text;$('feedback').dataset.result=result }
- function showScreen(name){for(const s of ['home','activity','explore'])$(s).hidden=s!==name;window.scrollTo(0,0)}
+ function showScreen(name){document.querySelector('main').dataset.reviewMode=mode;for(const s of ['home','activity','explore'])$(s).hidden=s!==name;window.scrollTo(0,0)}
  function start(m){mode=m;if(m==='explore'){showScreen('explore');renderExplore();return}set=$('setSelect').value;index=0;stage=0;done=false;wrong=0;totalWrong=0;completed=new Set();firstSolved=new Set();showScreen('activity');populate();render()}
  function populate(){$('questionSelect').replaceChildren();banks[set].forEach((p,i)=>$('questionSelect').add(new Option(`${i+1} ・ ${labels[p.unknown]}`,i)));$('questionSelect').value=index}
  function syncVisual(){const p=current(),visible=mode==='teacher'?stage>=2:stage>=2; $('visual').hidden=!visible;$('visualPlaceholder').hidden=visible;
