@@ -97,20 +97,25 @@ def main():
         row=registry[rec['appId']]
         if row['repository'] != opt.repo:
             continue
-        source=PurePosixPath(row['source'])
-        for name in integ.app_sources(row):
-            if name != row['source']:
-                raise ValueError(f'Explicit per-page adapter needed for {row["appId"]}')
-        path=opt.root/source
-        before=path.read_bytes().decode('utf-8')
-        source_lf=before.replace('\r\n','\n')
-        after=adapt(source_lf, row, rec, integ)
-        if '\r\n' in before:
-            after=after.replace('\n','\r\n')
-        if before != after:
-            changed.append(str(source))
-            if opt.action=='apply':
-                path.write_bytes(after.encode('utf-8'))
+        pages=rec.get('pages',{})
+        sources=integ.app_sources(row)
+        if set(pages) != set(sources)-{row['source']}:
+            raise ValueError(f'Explicit per-page adapter needed for {row["appId"]}')
+        for name in sources:
+            source=PurePosixPath(name)
+            path=opt.root/source
+            mount=row
+            if name in row.get('additionalSources',[]):
+                mount={**row,'screenId':source.stem}
+            before=path.read_bytes().decode('utf-8')
+            source_lf=before.replace('\r\n','\n')
+            after=adapt(source_lf,mount,pages.get(name,rec),integ)
+            if '\r\n' in before:
+                after=after.replace('\n','\r\n')
+            if before != after:
+                changed.append(str(source))
+                if opt.action=='apply':
+                    path.write_bytes(after.encode('utf-8'))
     if opt.repo=='sonohoka':
         path=opt.root/'edu-feedback/v1/portfolio-teacher-routes.mjs'
         target=route_module(records,registry)

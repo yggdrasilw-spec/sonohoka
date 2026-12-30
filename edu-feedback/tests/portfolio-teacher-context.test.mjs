@@ -8,7 +8,7 @@ const registry = new URL('../registry/', import.meta.url);
 const manifest = readdirSync(registry).filter(name=>/^teacher-review-wave\d+\.json$/.test(name))
   .flatMap(name=>JSON.parse(readFileSync(new URL(name, registry))));
 test('published portfolio context keeps the existing record and routes by the registered app', () => {
-  assert.equal(manifest.length, 61);
+  assert.equal(manifest.length, 110);
   for (const {card,appId} of manifest) {
     const surface = 'portfolio-' + card;
     const {path} = portfolioTeacherRoutes[surface];
