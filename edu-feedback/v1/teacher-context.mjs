@@ -1,3 +1,4 @@
+import {portfolioTeacherRoutes} from './portfolio-teacher-routes.mjs';
 const host = 'https://yggdrasilw-spec.github.io';
 const math = '/shogakusansu-trial/';
 const routes = {
@@ -17,7 +18,7 @@ const token = (value, max) => typeof value === 'string' && value.length <= max &
 
 export function teacherContext(input) {
   const surface = input?.surface;
-  if (!Object.hasOwn(routes, surface)) return null;
+  if (!Object.hasOwn(routes, surface) && !Object.hasOwn(portfolioTeacherRoutes, surface)) return null;
   const result = {surface, state:states.includes(input.state) ? input.state : 'entry'};
   for (const [key, max] of Object.entries(fields)) {
     const value = token(input[key], max);
@@ -29,9 +30,11 @@ export function teacherContext(input) {
 export function reproduction(context) {
   if (!context) return null;
   const {surface, unit, concept, step, detail} = context;
-  const path = routes[surface];
+  const portfolio = Object.hasOwn(portfolioTeacherRoutes, surface) ? portfolioTeacherRoutes[surface] : null;
+  const path = portfolio?.path ?? (Object.hasOwn(routes, surface) ? routes[surface] : null);
   if (!path) return null;
   const url = new URL(path, host);
+  if (portfolio?.modes?.includes(unit)) url.searchParams.set('review-mode', unit);
   if (surface === 'practice' && unit) url.hash = unit;
   if (surface === 'lecture' && unit && /^[a-z0-9-]+$/.test(unit)) {
     url.hash = 'watch/' + unit;
@@ -59,7 +62,11 @@ export function readTeacherReview(record) {
   if (end < 0 || end > 520) return {comment:raw};
   try {
     const context = teacherContext(JSON.parse(raw.slice(marker.length,end)));
-    if (context) return {comment:raw.slice(end + 1), context, url:reproduction(context)};
+    const registered = context && Object.hasOwn(portfolioTeacherRoutes, context.surface)
+      ? portfolioTeacherRoutes[context.surface] : null;
+    if (context && (!registered || registered.appId === record.appId)) {
+      return {comment:raw.slice(end + 1), context, url:reproduction(context)};
+    }
   } catch {}
   return {comment:raw};
 }
