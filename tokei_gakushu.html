@@ -2949,7 +2949,7 @@ body.modal-open{overflow:hidden;}
 <body>
   <span id="audioInterruptionMessage" class="audio-interruption-live" role="status"></span>
   <div id="audioInterruption" class="audio-interruption" hidden>
-    <span aria-hidden="true">音声が途中で止まりました。</span>
+    <span id="audioInterruptionText" aria-hidden="true"></span>
     <button id="audioInterruptionRetry" type="button">最初から読む</button>
   </div>
 <div class="app">
@@ -8975,6 +8975,7 @@ body.modal-open{overflow:hidden;}
     }
     const audioInterruption=document.getElementById('audioInterruption');
     const audioInterruptionMessage=document.getElementById('audioInterruptionMessage');
+    const audioInterruptionText=document.getElementById('audioInterruptionText');
     const audioInterruptionRetry=document.getElementById('audioInterruptionRetry');
 
     function clearAudioInterruption(){
@@ -8983,7 +8984,7 @@ body.modal-open{overflow:hidden;}
       audioInterruptionRetry.onclick=null;
     }
 
-    function showAudioInterruption(serial,fallback){
+    function showAudioInterruption(serial,fallback,message='音声が途中で止まりました。'){
       audioInterruptionRetry.hidden=!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance;
       audioInterruptionRetry.onclick=()=>{
         if(serial!==speakSerial)return;
@@ -8991,7 +8992,8 @@ body.modal-open{overflow:hidden;}
         fallback();
       };
       audioInterruption.hidden=false;
-      audioInterruptionMessage.textContent='音声が途中で止まりました。';
+      audioInterruptionText.textContent=message;
+      audioInterruptionMessage.textContent=message;
     }
 
     // Load the complete question before speaking so a missing option falls back as a unit.
@@ -9091,6 +9093,12 @@ body.modal-open{overflow:hidden;}
       const delay=Number.isFinite(opts.delay)?opts.delay:28;
       function synthesize(){
         if(serial!==speakSerial || !('speechSynthesis' in window))return;
+        let finished=false;
+        function failed(){
+          if(finished || serial!==speakSerial)return;
+          finished=true;
+          showAudioInterruption(serial,synthesize,'読み上げができませんでした。文を読んでつづけられます。');
+        }
         try{
           const u=new SpeechSynthesisUtterance(text);
           u.lang='ja-JP';
@@ -9098,8 +9106,10 @@ body.modal-open{overflow:hidden;}
           u.rate=Number.isFinite(opts.rate)?opts.rate:0.96;
           u.pitch=Number.isFinite(opts.pitch)?opts.pitch:1.0;
           u.volume=Number.isFinite(opts.volume)?opts.volume:1.0;
+          u.onend=()=>{finished=true;};
+          u.onerror=failed;
           window.speechSynthesis.speak(u);
-        }catch(_e){}
+        }catch(_e){failed();}
       }
       window.setTimeout(()=>{
         if(serial!==speakSerial)return;
@@ -13332,6 +13342,7 @@ secResetBtn.addEventListener('click',()=>{
     tab.addEventListener('click', ()=>{
       const mode = tab.dataset.mode;
       if (mode===activeMode) return;
+      AppAudio.stopSpeech();
       if(activeMode==='duration'&&window.__durationModeDeactivate) window.__durationModeDeactivate();
       if(activeMode==='beforeafter'&&BeforeAfterMode.deactivate) BeforeAfterMode.deactivate();
       if(activeMode==='grade3'&&Grade3Mode.deactivate) Grade3Mode.deactivate();
