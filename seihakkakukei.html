@@ -412,11 +412,20 @@
     }
 
     .step-dot {
+      appearance: none;
+      border: none;
+      padding: 0;
       width: 10px;
       height: 10px;
       border-radius: 999px;
       background: #CBD5E1;
+      cursor: pointer;
+      touch-action: manipulation;
       transition: all 0.2s ease;
+    }
+
+    button {
+      touch-action: manipulation;
     }
 
     .step-dot.active {
@@ -945,7 +954,7 @@
         <div class="info-top">
           <div class="step-meta">
             <span class="step-label" id="step-label">ステップ 1 / 4</span>
-            <div class="step-dots" id="step-dots" aria-hidden="true"></div>
+            <div class="step-dots" id="step-dots"></div>
           </div>
           <button class="speak-btn" id="btn-speak" type="button">
             <span class="wave-bars" aria-hidden="true"><span></span><span></span><span></span></span>
@@ -1272,7 +1281,7 @@
       let selectedVoice = null;
       let speakToken = 0;
       let isSpeaking = false;
-      let warmedUp = false;
+      let speechTimer = null;
 
       const PREFERRED_VOICES = [
         "Nanami", "Kyoko", "Haruka", "Ayumi", "O-Ren", "Hattori", "Ichiro", "Google 日本語"
@@ -1304,21 +1313,6 @@
         selectedVoice = pickJapaneseVoice();
       }
 
-      function warmupSpeech() {
-        if (!synth || warmedUp) return;
-        try {
-          if (synth.speaking || synth.pending) return;
-          const u = new SpeechSynthesisUtterance(" ");
-          u.lang = "ja-JP";
-          u.volume = 0;
-          if (selectedVoice) u.voice = selectedVoice;
-          synth.speak(u);
-          warmedUp = true;
-        } catch (e) {
-          // 無音ウォームアップ失敗は無視
-        }
-      }
-
       if (synth) {
         refreshVoice();
         if (typeof synth.addEventListener === "function") {
@@ -1328,17 +1322,12 @@
         }
       }
 
-      // 初回ユーザー操作（capture登録）でオーディオ＆音声合成を解放
-      function onFirstGesture(e) {
+      // 初回ユーザー操作（capture登録）でオーディオを解放。
+      // 無音ウォームアップ読み上げはしない（端末によってはキューに残り、
+      // 本来の読み上げやキャンセルを遅らせるため）。
+      function onFirstGesture() {
         appState.userInteracted = true;
         ensureAudioCtx();
-        const target = e.target;
-        const isSpeechBtn = target && target.closest && (
-          target.closest("#btn-speak") || target.closest("#toggle-auto-speech")
-        );
-        if (!isSpeechBtn) {
-          warmupSpeech();
-        }
       }
       window.addEventListener("pointerdown", onFirstGesture, { capture: true, once: true });
       window.addEventListener("keydown", onFirstGesture, { capture: true, once: true });
@@ -1405,15 +1394,31 @@
         label.textContent = isSpeaking ? "とめる" : "よみあげる";
       }
 
+      // 読み上げ操作（cancel/speak）はクリック処理の中で同期実行しない。
+      // 端末（特にAndroid Chrome）によっては synth.cancel() が重く、
+      // 次へボタンがしばらく効かないように見えるため。
+      // 遷移・描画を先に済ませ、読み上げは次のタスクでまとめて行う。
+      // 連打時は最後の1件だけが実行され、キャンセルも1回で済む。
+      function scheduleSpeechTask(task) {
+        if (speechTimer !== null) clearTimeout(speechTimer);
+        speechTimer = setTimeout(() => {
+          speechTimer = null;
+          task();
+        }, 0);
+      }
+
+      function cancelSynth() {
+        if (!synth) return;
+        try {
+          if (synth.speaking || synth.pending) synth.cancel();
+        } catch (e) {}
+      }
+
       function stopSpeech() {
         speakToken++;
         isSpeaking = false;
         updateSpeakBtnUI();
-        if (synth) {
-          try {
-            synth.cancel();
-          } catch (e) {}
-        }
+        scheduleSpeechTask(cancelSynth);
       }
 
       function speakText(rawText) {
@@ -1422,50 +1427,53 @@
         if (!clean) return;
 
         const myToken = ++speakToken;
-        const wasBusy = synth.speaking || synth.pending;
+        isSpeaking = false;
+        updateSpeakBtnUI();
 
-        try {
-          synth.cancel();
-        } catch (e) {}
-
-        const startSpeak = () => {
+        scheduleSpeechTask(() => {
           if (myToken !== speakToken) return;
-          const u = new SpeechSynthesisUtterance(clean);
-          u.lang = "ja-JP";
-          u.rate = 0.96;
-          u.pitch = 1.02;
-          if (!selectedVoice) refreshVoice();
-          if (selectedVoice) u.voice = selectedVoice;
+          const wasBusy = synth.speaking || synth.pending;
+          cancelSynth();
 
-          u.onstart = () => {
+          const startSpeak = () => {
             if (myToken !== speakToken) return;
-            isSpeaking = true;
-            updateSpeakBtnUI();
-          };
-          u.onend = () => {
-            if (myToken !== speakToken) return;
-            isSpeaking = false;
-            updateSpeakBtnUI();
-          };
-          u.onerror = () => {
-            if (myToken !== speakToken) return;
-            isSpeaking = false;
-            updateSpeakBtnUI();
+            const u = new SpeechSynthesisUtterance(clean);
+            u.lang = "ja-JP";
+            u.rate = 0.96;
+            u.pitch = 1.02;
+            if (!selectedVoice) refreshVoice();
+            if (selectedVoice) u.voice = selectedVoice;
+
+            u.onstart = () => {
+              if (myToken !== speakToken) return;
+              isSpeaking = true;
+              updateSpeakBtnUI();
+            };
+            u.onend = () => {
+              if (myToken !== speakToken) return;
+              isSpeaking = false;
+              updateSpeakBtnUI();
+            };
+            u.onerror = () => {
+              if (myToken !== speakToken) return;
+              isSpeaking = false;
+              updateSpeakBtnUI();
+            };
+
+            try {
+              synth.speak(u);
+            } catch (e) {
+              isSpeaking = false;
+              updateSpeakBtnUI();
+            }
           };
 
-          try {
-            synth.speak(u);
-          } catch (e) {
-            isSpeaking = false;
-            updateSpeakBtnUI();
+          if (wasBusy) {
+            setTimeout(startSpeak, 20);
+          } else {
+            startSpeak();
           }
-        };
-
-        if (wasBusy) {
-          setTimeout(startSpeak, 20);
-        } else {
-          startSpeak();
-        }
+        });
       }
 
       /* =====================================================================
@@ -1716,9 +1724,17 @@
 
         const dots = document.getElementById("step-dots");
         dots.innerHTML = "";
+        const modeStart = STEPS.findIndex((s) => s.mode === step.mode);
         for (let i = 0; i < step.total; i++) {
-          const d = document.createElement("span");
+          const d = document.createElement("button");
+          d.type = "button";
           d.className = "step-dot" + (i === step.index ? " active" : i < step.index ? " done" : "");
+          d.setAttribute("aria-label", `ステップ ${i + 1} へ`);
+          const target = modeStart + i;
+          d.addEventListener("click", () => {
+            renderStep(target, true);
+            SFX.tap();
+          });
           dots.appendChild(d);
         }
 
@@ -2833,27 +2849,28 @@
         if (prefs.sfx) SFX.tap();
       });
 
+      // 遷移を先に済ませ、効果音は後に鳴らす（音まわりの処理で遷移を遅らせない）
       document.querySelectorAll(".mode-tab").forEach((tab) => {
         tab.addEventListener("click", () => {
-          SFX.tap();
           const mode = tab.dataset.mode;
           const idx = STEPS.findIndex((s) => s.mode === mode);
           if (idx >= 0) renderStep(idx, true);
+          SFX.tap();
         });
       });
 
       document.getElementById("btn-prev").addEventListener("click", () => {
-        SFX.tap();
         if (appState.stepPos > 0) renderStep(appState.stepPos - 1, true);
+        SFX.tap();
       });
 
       document.getElementById("btn-next").addEventListener("click", () => {
-        SFX.tap();
         if (appState.stepPos < STEPS.length - 1) {
           renderStep(appState.stepPos + 1, true);
         } else {
           renderStep(0, true);
         }
+        SFX.tap();
       });
 
       // キーボード操作（← / → でステップ移動、入力フォーカス時は無効）
