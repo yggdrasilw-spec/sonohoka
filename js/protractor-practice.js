@@ -34,6 +34,7 @@ function wireProtractor(section, model) {
   function refresh() {
     const step = model.step();
     const controls = element("move-controls");
+    const active = document.activeElement;
     controls.hidden = step !== 1 && step !== 2;
     controls.querySelectorAll("button").forEach(button => {
       const turns = !!button.dataset.turn;
@@ -45,6 +46,11 @@ function wireProtractor(section, model) {
     help.textContent = step === 1 ? "分度器をつかむか、矢印で動かそう。"
       : step === 2 ? "分度器をつかんで回すか、回すボタンを使おう。" : "";
     redrawViewport();
+    if (controls.contains(active) && (controls.hidden || active.hidden)) {
+      const next = step === 2 ? controls.querySelector("button[data-turn]")
+        : form.hidden ? element("retry") : form.querySelector("select");
+      next.focus();
+    }
   }
 
   function reset() {
@@ -164,12 +170,8 @@ function wireProtractor(section, model) {
   element("move-controls").addEventListener("click", e => {
     const button = e.target.closest("button[data-delta],button[data-turn]");
     if (!button) return;
-    const before = model.step();
     if (button.dataset.delta) keyMove(...button.dataset.delta.split(",").map(Number), 10);
     else keyMove(Number(button.dataset.turn), 0, 10);
-    if (before !== model.step() && window.matchMedia("(pointer:fine)").matches) {
-      (form.hidden ? stage : form.querySelector("select")).focus({preventScroll:true});
-    }
   });
 
   for (const button of element("modes").querySelectorAll("button")) {
@@ -205,16 +207,16 @@ function wireProtractor(section, model) {
       status.textContent = "0°から同じ列をたどって、もう一方の辺の目盛りを見直そう。";
       return;
     }
-    status.textContent = "正解！";
-    if (model.extended()) {
-      form.hidden = true;
+    const extended = model.extended();
+    form.hidden = true;
+    if (extended) {
       model.demonstrate();
     } else {
-      element("instruction").textContent = "正解！ " + Number(raw) + "°です。";
-      element("sub-instruction").textContent = "辺に合わせた0°から、同じ列を読めたね。";
-      form.hidden = true;
+      element("instruction").textContent = "辺に合わせた0°から、同じ列を読めたね。";
+      element("sub-instruction").textContent = "";
     }
-    document.getElementById(section + "-retry").focus({preventScroll:true});
+    element("retry").focus({preventScroll:true});
+    status.textContent = extended ? "正解！" : "正解！ " + Number(raw) + "°です。";
   });
 
   window.addEventListener("resize", () => {
