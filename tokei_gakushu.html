@@ -281,6 +281,18 @@ select{
   padding:clamp(8px,14.4px,16px) clamp(10px,25.6px,18px);
   display:flex;flex-direction:column;align-items:center;gap:clamp(4px,9px,10px);
 }
+#readingDigitalSection{padding:7px 10px;gap:6px;}
+.reading-readouts,.reading-time-tools{display:flex;justify-content:center;align-items:center;gap:6px 12px;flex-wrap:wrap;width:100%;}
+#readingDigitalSection [hidden]{display:none!important;}
+.reading-time-words{display:flex;align-items:baseline;justify-content:center;gap:0 6px;flex-wrap:wrap;}
+.reading-time-words .reading-digital{font-size:clamp(1.12rem,2.8vw,1.75rem);line-height:1.24;}
+.reading-time-words .reading-alt{min-height:0;}
+.reading-time-words .reading-alt:empty{display:none;}
+.reading-numeric-time{font-variant-numeric:tabular-nums;font-size:clamp(1.18rem,2.7vw,1.66rem);font-weight:800;line-height:1.15;color:#304760;background:#edf3fa;border-radius:.5rem;padding:3px 9px;}
+.reading-time-tools button{font-size:.84rem;min-height:calc(44px / var(--app-scale,1));padding:5px 9px;max-width:100%;white-space:normal;}
+.reading-time-status{font-size:.82rem;margin:0;color:#735122;text-align:center;}
+.app.reading-guide-locked .reading-time-tools{display:none;}
+#readingTimeFormatToggle{flex-wrap:wrap;}
 .reading-digital{
   font-size:clamp(1.1rem,37.8px,2.4rem);font-weight:800;color:#e65c00;letter-spacing:0.02em;
 }
@@ -3270,9 +3282,19 @@ body.modal-open{overflow:hidden;}
             </div>
           </div>
           <div class="reading-section" id="readingDigitalSection">
-            <div class="reading-ampm-label" id="readingAmPmLabel">午前</div>
-            <div class="reading-digital" id="readingDigital">3時15分</div>
-            <div class="reading-alt" id="readingAltLabel"></div>
+            <div id="readingReadouts" class="reading-readouts">
+              <div id="readingTimeWords" class="reading-time-words">
+                <div class="reading-ampm-label" id="readingAmPmLabel">午前</div>
+                <div class="reading-digital" id="readingDigital">3時15分</div>
+                <div class="reading-alt" id="readingAltLabel"></div>
+              </div>
+              <time id="readingNumericTime" class="reading-numeric-time" hidden></time>
+            </div>
+            <div class="reading-time-tools">
+              <button id="toggleReadingTimeWords" class="guide-nav-btn" type="button" aria-pressed="true" aria-controls="readingTimeWords" aria-label="何時何分の表示">「○時○分」を隠す</button>
+              <button id="readReadingTime" class="guide-nav-btn" type="button">時刻を読む</button>
+            </div>
+            <p id="readingTimeStatus" class="reading-time-status" role="status" hidden></p>
           </div>
           <div class="reading-section reading-free-controls">
             <div class="reading-step-row">
@@ -4298,11 +4320,18 @@ body.modal-open{overflow:hidden;}
       </div>
       <hr class="settings-divider">
       <div class="settings-row">
-        <span>🔢 時刻を読むモード：デジタル表示</span>
+        <span id="readingNumericSettingLabel">🔢 デジタル時計を表示</span>
         <label class="switch">
-          <input type="checkbox" id="toggleDigital" checked>
+          <input type="checkbox" id="toggleDigital" aria-labelledby="readingNumericSettingLabel">
           <span class="switch-track"></span>
         </label>
+      </div>
+      <div class="settings-row">
+        <span id="readingTimeFormatLabel">デジタル時計・予定表の時刻形式</span>
+        <div class="seg-toggle" id="readingTimeFormatToggle" role="group" aria-labelledby="readingTimeFormatLabel">
+          <button type="button" class="seg-btn" data-clock-format="12h" aria-pressed="false">12時間</button>
+          <button type="button" class="seg-btn active" data-clock-format="24h" aria-pressed="true">24時間</button>
+        </div>
       </div>
       <button class="settings-reset" id="resetSettingsBtn" type="button">↺ 標準の設定にもどす</button>
       <button class="settings-close" id="closeSettings">閉じる</button>
@@ -5808,7 +5837,13 @@ body.modal-open{overflow:hidden;}
     const readingClockSvg = document.getElementById('readingClockSvg');
     const readingDigital = document.getElementById('readingDigital');
     const readingAmPmLabel = document.getElementById('readingAmPmLabel');
-    const readingDigitalSection = document.getElementById('readingDigitalSection');
+    const readouts = document.getElementById('readingReadouts');
+    const timeWords = document.getElementById('readingTimeWords');
+    const numericTime = document.getElementById('readingNumericTime');
+    const wordsBtn = document.getElementById('toggleReadingTimeWords');
+    const readBtn = document.getElementById('readReadingTime');
+    const readStatus = document.getElementById('readingTimeStatus');
+    const formatControls = document.getElementById('readingTimeFormatToggle');
     const readingAltLabel = document.getElementById('readingAltLabel');
     const btnRandomTime = document.getElementById('btnRandomTime');
     const readingStepBack = document.getElementById('readingStepBack');
@@ -5821,11 +5856,14 @@ body.modal-open{overflow:hidden;}
     const HOUR_HAND_LEN=100, MINUTE_HAND_LEN=140, HOUR_BASE_W=9, MINUTE_BASE_W=5.5;
     let dragStepMinutes = 5;
     let hour12 = 3, minute = 15, ampm = 'am';
-    let digitalVisible = true;
+    let wordsVisible = true, digitalVisible = false, displayFormat = '24h';
+    let timeReadActive = false;
 
     function currentHour24(){ return to24Hour(hour12, ampm) + minute/60; }
 
     function render(){
+      stopTimeRead();
+      setReadStatus('');
       setHandPair(readingHourHand, readingMinuteHand, readingHitHour, readingHitMinute, hour12, minute, HOUR_HAND_LEN, MINUTE_HAND_LEN, HOUR_BASE_W, MINUTE_BASE_W);
       const totalMin=to24Hour(hour12,ampm)*60+minute;
       const p=canonicalAmPmParts(totalMin);
@@ -5838,7 +5876,88 @@ body.modal-open{overflow:hidden;}
         readingDigital.textContent=p.minute===0?`${p.hour}時`:`${p.hour}時${p.minute}分`;
         readingAltLabel.textContent=p.isMidnight?'（真夜中）':'';
       }
+      renderNumericTime();
       Sky.update(currentHour24());
+    }
+
+    function renderNumericTime(){
+      const hh=to24Hour(hour12,ampm);
+      const mm=String(minute).padStart(2,'0');
+      numericTime.dateTime=String(hh).padStart(2,'0')+':'+mm;
+      numericTime.textContent=(displayFormat==='24h'?hh:hour12)+':'+mm;
+      numericTime.setAttribute('aria-label',displayFormat==='24h' ? numericTime.textContent : (ampm==='am'?'午前 ':'午後 ')+numericTime.textContent);
+    }
+
+    function syncReadouts(){
+      timeWords.hidden=!wordsVisible;
+      numericTime.hidden=!digitalVisible;
+      readouts.hidden=!wordsVisible && !digitalVisible;
+      wordsBtn.setAttribute('aria-pressed',String(wordsVisible));
+      wordsBtn.textContent=wordsVisible?'「○時○分」を隠す':'「○時○分」を表示';
+    }
+    function setWordsVisible(visible){
+      wordsVisible=visible;
+      syncReadouts();
+    }
+    function setDigitalVisible(visible){
+      digitalVisible=visible;
+      syncReadouts();
+    }
+    function setDisplayFormat(format){
+      if(displayFormat!==format)stopTimeRead();
+      displayFormat=format;
+      for(const button of formatControls.querySelectorAll('[data-clock-format]')){
+        const selected=button.dataset.clockFormat===format;
+        button.classList.toggle('active',selected);
+        button.setAttribute('aria-pressed',String(selected));
+      }
+      renderNumericTime();
+    }
+
+    function setReadStatus(text){
+      readStatus.textContent=text;
+      readStatus.hidden=!text;
+    }
+    function finishTimeRead(){
+      timeReadActive=false;
+      readBtn.textContent='時刻を読む';
+    }
+    function stopTimeRead(){
+      if(!timeReadActive)return;
+      AppAudio.stopSpeech();
+      finishTimeRead();
+    }
+    function speakTime(){
+      if(readingModeEl.classList.contains('reading-practice-active') ||
+         !document.getElementById('guideNarration').classList.contains('hidden'))return;
+      if(timeReadActive){stopTimeRead();return;}
+      setReadStatus('');
+      const hour24=to24Hour(hour12,ampm);
+      const hh=String(hour12).padStart(2,'0'), mm=String(minute).padStart(2,'0');
+      const shown=canonicalAmPmParts(hour24*60+minute);
+      const time=shown.isNoon?'正午、12時です。':readingAmPmLabel.textContent+readingDigital.textContent+'です。';
+      const prefix=ampm==='am'?'tokei-parts/am':'tokei-ampm/pm-answer';
+      let recordings=null;
+      if(!shown.isNoon && (hh!=='12' || ampm==='pm')){
+        if(minute===0){
+          const hour=AppAudio.timeParts(hour12+'時');
+          if(hour)recordings=[prefix,...hour];
+        }else{
+          const hour=lessonRecording(`setting-hour-${ampm}-${hh}`);
+          const ending=lessonRecording('setting-minute-end-'+mm);
+          if(hour && ending)recordings=[hour,ending];
+        }
+      }
+      const unavailable=()=>{
+        finishTimeRead();
+        setReadStatus('この時刻の音声は再生できません。');
+      };
+      const cue={end:finishTimeRead,cancel:finishTimeRead,unavailable};
+      const started=AppAudio.speak(time,{recordings,gapless:minute!==0,delay:0,cue});
+      if(started){
+        timeReadActive=true;
+        readBtn.textContent='読み上げを止める';
+      }else unavailable();
     }
 
     /* ---- ドラッグ ---- */
@@ -5964,14 +6083,12 @@ body.modal-open{overflow:hidden;}
       readingStepBack.textContent=`◀ −${step}分`;
       readingStepForward.textContent=`＋${step}分 ▶`;
     }
-    function setDigitalVisible(v){
-      digitalVisible = v;
-      readingDigitalSection.style.visibility = v ? 'visible' : 'hidden';
-    }
-
     function init(){
       buildTicksNumbers(readingTicksEl, false);
       render();
+      syncReadouts();
+      wordsBtn.addEventListener('click',()=>setWordsVisible(!wordsVisible));
+      readBtn.addEventListener('click',speakTime);
     }
     init();
     readingStepBack.textContent=`◀ −${dragStepMinutes}分`;
@@ -5991,7 +6108,16 @@ body.modal-open{overflow:hidden;}
     }
     function getState(){ return { hour12, minute, ampm, step:dragStepMinutes, digitalVisible }; }
 
-    return { render, setDragStep, setDigitalVisible, setTime, currentHour24, getState };
+    function bindReadAudio(){
+      const sync=()=>{
+        readBtn.disabled=!AppAudio.isEnabled();
+        readBtn.title=readBtn.disabled ? '音声をオンにすると読み上げられます。' : '';
+        if(!AppAudio.isEnabled()){stopTimeRead();setReadStatus('');}
+      };
+      window.addEventListener('app-audio-change',sync);
+      sync();
+    }
+    return { render,setDragStep,setDigitalVisible,setWordsVisible,setDisplayFormat,bindReadAudio,setTime,currentHour24,getState };
   })();
 
   /* ============================================================
@@ -6020,7 +6146,7 @@ body.modal-open{overflow:hidden;}
     };
     const MASTER_N=4;
     let active=false,level=1,correct=0,answered=0,streak=0,current=null,locked=false,pendingLevelUp=false;
-    let previousDigitalVisible=true,activeInput='hour';
+    let activeInput='hour';
 
     function rand(arr){return arr[Math.floor(Math.random()*arr.length)];}
     function fmt(h,m){return m===0?`${h}時`:`${h}時${m}分`;}
@@ -6186,16 +6312,14 @@ body.modal-open{overflow:hidden;}
     function setLevel(lv){ReadingGuide.close();level=Math.max(1,Math.min(5,lv));streak=0;renderQuestion();}
     function start(){
       if(active)return;active=true;
-      previousDigitalVisible=ReadingMode.getState().digitalVisible;
       mode.classList.add('reading-practice-active');card.classList.remove('hidden');
-      ReadingMode.setDigitalVisible(false);renderQuestion();
+      renderQuestion();
     }
     function stop(){
       if(!active)return;active=false;
       ReadingGuide.close();
       AppAudio.stopSpeech();
       mode.classList.remove('reading-practice-active');card.classList.add('hidden');
-      ReadingMode.setDigitalVisible(previousDigitalVisible);
     }
     function reset(){correct=0;answered=0;streak=0;level=1;renderQuestion();}
 
@@ -6875,6 +6999,7 @@ body.modal-open{overflow:hidden;}
     function start(options={}){
       clearAutoTimer();
       leaveMinuteCount();
+      AppAudio.stopSpeech();
       autoPlay=!!options.auto;
       const state = ReadingMode.getState();
       buildMinuteRing(state.step||5);
@@ -6926,7 +7051,7 @@ body.modal-open{overflow:hidden;}
       close,
       explainCurrent:start,
       pauseCounting,
-      countContext:()=>countMinute===null ? null : {concept:'minute-count',detail:countMode,step:countRun?'counting':'review'}
+      countContext:()=>countMinute===null ? null : `minute-count/${countMode}/${countRun?'counting':'review'}`
     };
   })();
 
@@ -9310,7 +9435,8 @@ body.modal-open{overflow:hidden;}
         if(!active())return;
         session.pause();
         recording=null;
-        if(started && cue)cue.end();
+        if(started && cue?.unavailable)cue.unavailable();
+        else if(started && cue)cue.end();
         else if(started)showAudioInterruption(serial,fallback,undefined,retryRecording);
         else fallback();
       }
@@ -9326,7 +9452,7 @@ body.modal-open{overflow:hidden;}
         audio.onplaying=()=>{
           if(active()){
             started=true;
-            if(index===1)cue?.start();
+            if(index===1)cue?.start?.();
           }
         };
         audio.onended=()=>{if(active()){started=true;next();}};
@@ -9367,7 +9493,10 @@ body.modal-open{overflow:hidden;}
       }
       next();
     }
+    let cancelSpeechCue=null;
     function stopSpeech(){
+      cancelSpeechCue?.();
+      cancelSpeechCue=null;
       clearAudioInterruption();
       if(recording){recording.pause();recording=null;}
       speakSerial++;
@@ -9394,15 +9523,21 @@ body.modal-open{overflow:hidden;}
       if(!text) return false;
       stopSpeech();
       const serial=speakSerial;
+      cancelSpeechCue=opts.cue?.cancel || null;
       const delay=Number.isFinite(opts.delay)?opts.delay:28;
       function synthesize(){
         if(serial!==speakSerial)return;
-        if(!('speechSynthesis' in window)){opts.cue?.end();return;}
+        if(!('speechSynthesis' in window)){
+          if(opts.cue?.unavailable)opts.cue.unavailable();
+          else opts.cue?.end();
+          return;
+        }
         let finished=false;
         function failed(){
           if(finished || serial!==speakSerial)return;
           finished=true;
-          if(opts.cue)opts.cue.end();
+          if(opts.cue?.unavailable)opts.cue.unavailable();
+          else if(opts.cue)opts.cue.end();
           else showAudioInterruption(serial,synthesize,'読み上げができませんでした。文を読んでつづけられます。');
         }
         try{
@@ -9412,7 +9547,7 @@ body.modal-open{overflow:hidden;}
           u.rate=Number.isFinite(opts.rate)?opts.rate:0.96;
           u.pitch=Number.isFinite(opts.pitch)?opts.pitch:1.0;
           u.volume=Number.isFinite(opts.volume)?opts.volume:1.0;
-          if(opts.cue)u.onstart=()=>{if(serial===speakSerial)opts.cue.start();};
+          if(opts.cue?.start)u.onstart=()=>{if(serial===speakSerial)opts.cue.start();};
           u.onend=()=>{
             finished=true;
             if(serial===speakSerial)opts.cue?.end();
@@ -12517,14 +12652,16 @@ secResetBtn.addEventListener('click',()=>{
     });
 
     const formatToggle = document.getElementById('schFormatToggle');
-    formatToggle.querySelectorAll('.seg-btn').forEach(btn=>{
-      btn.addEventListener('click', ()=>{
-        formatToggle.querySelectorAll('.seg-btn').forEach(b=>b.classList.toggle('active', b===btn));
-        schDisplayMode = btn.dataset.nl;
-        AppAudio.speak('24時間の表示と午前・午後の表示を切り替えて、同じ時刻か確かめよう。',{recordings:[lessonRecording('timeline-format-switch')]});
-        renderTimeline();
-        if(!overlay.classList.contains('hidden')&&curPersonKey){renderMiniNumberline();restorePopupState();}
-      });
+    function setDisplayMode(format,announce=false){
+      schDisplayMode=format==='12h'?'12h':'24h';
+      formatToggle.querySelectorAll('.seg-btn').forEach(button=>button.classList.toggle('active',button.dataset.nl===schDisplayMode));
+      ReadingMode.setDisplayFormat(schDisplayMode);
+      if(announce)AppAudio.speak('24時間の表示と午前・午後の表示を切り替えて、同じ時刻か確かめよう。',{recordings:[lessonRecording('timeline-format-switch')]});
+      if(started)renderTimeline();
+      if(!overlay.classList.contains('hidden')&&curPersonKey){renderMiniNumberline();restorePopupState();}
+    }
+    formatToggle.querySelectorAll('.seg-btn').forEach(button=>{
+      button.addEventListener('click',()=>setDisplayMode(button.dataset.nl,true));
     });
     window.addEventListener('resize', ()=>{
       clearTimeout(resizeTimer);
@@ -13110,7 +13247,7 @@ secResetBtn.addEventListener('click',()=>{
       if(animId){cancelAnimationFrame(animId);animId=null;}
       if(!overlay.classList.contains('hidden')) closeDetail();
     }
-    return { init, deactivate, setLearningStep, setZoom:(z)=>setSchZoom(z,false) };
+    return { init, deactivate, setLearningStep, setDisplayMode, setZoom:(z)=>setSchZoom(z,false) };
   })();
 
 
@@ -13905,6 +14042,7 @@ secResetBtn.addEventListener('click',()=>{
       else close(overlay);
     };
     document.addEventListener('keydown',e=>{
+      if(document.documentElement.hasAttribute('data-edu-feedback-active'))return;
       const overlay=top();
       if(overlay){
         if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();AppAudio.playControlSound(e,'back');closeViaUI(overlay);return;}
@@ -14032,7 +14170,13 @@ secResetBtn.addEventListener('click',()=>{
   });
 
   const toggleDigital = document.getElementById('toggleDigital');
-  toggleDigital.addEventListener('change', ()=>{ ReadingMode.setDigitalVisible(toggleDigital.checked); });
+  toggleDigital.addEventListener('change',()=>ReadingMode.setDigitalVisible(toggleDigital.checked));
+  ReadingMode.setDigitalVisible(toggleDigital.checked);
+  ReadingMode.bindReadAudio();
+  document.getElementById('readingTimeFormatToggle').addEventListener('click',event=>{
+    const button=event.target.closest('[data-clock-format]');
+    if(button)ScheduleMode.setDisplayMode(button.dataset.clockFormat);
+  });
 
   const resetSettingsBtn=document.getElementById('resetSettingsBtn');
   resetSettingsBtn?.addEventListener('click',()=>{
@@ -14046,7 +14190,9 @@ secResetBtn.addEventListener('click',()=>{
     hourWrapToggle.querySelector('[data-wrap="1"]')?.click();
     dragStepToggle.querySelector('[data-step="5"]')?.click();
     document.querySelector('#minuteCountToggle [data-count-mode="ones"]')?.click();
-    toggleDigital.checked=true; toggleDigital.dispatchEvent(new Event('change'));
+    ReadingMode.setWordsVisible(true);
+    toggleDigital.checked=false; toggleDigital.dispatchEvent(new Event('change'));
+    ScheduleMode.setDisplayMode('24h');
   });
 
   const schCaptureCompareEl=document.getElementById('schCaptureCompare');
@@ -14152,10 +14298,8 @@ window.eduTeacherContext = () => {
   const el = selector => document.querySelector(selector);
   const unit = currentModeKey;
   const unitId = ["duration", "reading", "ampm", "quiz", "beforeafter", "grade3", "schedule"].includes(unit) ? unit : undefined;
-  const count = unit==='reading' ? ReadingGuide.countContext() : null;
-  if(count)return {state:'explanation',unit:unitId,...count};
-  const step = unit === 'beforeafter' ? el('.ba-level-btn.active[data-level]')?.dataset.level : unit === 'reading' ? el('.reading-level-btn.active[data-reading-level]')?.dataset.readingLevel : undefined;
-  const stepId = ["1", "2", "3", "4", "5"].includes(step) ? step : undefined;
+  const step = unit === 'beforeafter' ? el('.ba-level-btn.active[data-level]')?.dataset.level : unit === 'reading' ? ReadingGuide.countContext() || el('.reading-level-btn.active[data-reading-level]')?.dataset.readingLevel : undefined;
+  const stepId = ["1", "2", "3", "4", "5", "minute-count/ones/counting", "minute-count/ones/review", "minute-count/fives/counting", "minute-count/fives/review", "minute-count/memory/counting", "minute-count/memory/review"].includes(step) ? step : undefined;
   return {state: "practice", unit: unitId, step: stepId};
 };
 // edu-teacher-adapter:end
