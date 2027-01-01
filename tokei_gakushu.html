@@ -5378,6 +5378,10 @@ body.modal-open{overflow:hidden;}
       if(isAnimating||totalMinutes<=0)return;
       const remaining=totalMinutes-countedMinutes;
       if(minutes>remaining)return;
+      if(durationPanel.dataset.settingClock){
+        clearClockSetting();
+        AppAudio.stopSpeech();
+      }
       countHistory.push(minutes); countedMinutes+=minutes;
       drawScene(countedMinutes,countedMinutes); renderCountLabels(); renderHourBadge(); updateElapsedDisplay();
       if(countedMinutes===totalMinutes)announceCountResult();
@@ -5401,11 +5405,15 @@ body.modal-open{overflow:hidden;}
       delete durationPanel.dataset.settingClock;
       clockSettingStatus.textContent='';
     }
+    function announceClockSetting(text){
+      AppAudio.speak(text,{delay:0});
+    }
     function beginClockSetting(target){
       clearClockSetting();
-      AppAudio.stopSpeech();
       durationPanel.dataset.settingClock=target;
-      clockSettingStatus.textContent=(target==='start'?'開始':'終了')+'時刻を設定中';
+      const message=(target==='start'?'開始':'終了')+'時刻を設定中';
+      clockSettingStatus.textContent=message;
+      announceClockSetting(message+'。');
     }
     function endClockSetting(target){
       clearTimeout(clockSettingTimer);
@@ -5416,7 +5424,9 @@ body.modal-open{overflow:hidden;}
           ? [startAmPm,startHour12,startMinute]
           : [endAmPm,endHour12,endMinute];
         const label=target==='start'?'開始':'終了';
-        clockSettingStatus.textContent=label+'時刻は、'+(period==='am'?'午前':'午後')+hour+'時'+minute+'分です。';
+        const message=label+'時刻は、'+(period==='am'?'午前':'午後')+hour+'時'+minute+'分です。';
+        clockSettingStatus.textContent=message;
+        announceClockSetting(message);
       },1000);
     }
 
@@ -5508,8 +5518,10 @@ body.modal-open{overflow:hidden;}
       document.removeEventListener('touchmove', onDragMove);
       document.removeEventListener('touchend', onDragUp);
       document.removeEventListener('touchcancel', onDragUp);
-      if(event?.type==='touchcancel')clearClockSetting();
-      else endClockSetting(target);
+      if(event?.type==='touchcancel'){
+        clearClockSetting();
+        AppAudio.stopSpeech();
+      }else endClockSetting(target);
     }
     startHandsGroup.addEventListener('mousedown', e=>onDragDown(e,'start',startClockSvg));
     startHandsGroup.addEventListener('touchstart', e=>onDragDown(e,'start',startClockSvg), {passive:false});
@@ -5672,7 +5684,7 @@ body.modal-open{overflow:hidden;}
     }
     for(const [target,selects] of [['start',[selStartAP,selStartH,selStartM]],['end',[selEndAP,selEndH,selEndM]]]){
       selects.forEach(select=>select.addEventListener('change',()=>{
-        beginClockSetting(target);
+        if(durationPanel.dataset.settingClock!==target)beginClockSetting(target);
         endDayOffsetExplicit=null;
         onTimeChange();
         endClockSetting(target);
@@ -5685,6 +5697,7 @@ body.modal-open{overflow:hidden;}
       }
     });
 
+    document.getElementById('durationAudioHelp').addEventListener('click',clearClockSetting);
     btnPlay.addEventListener('click', ()=>{
       clearClockSetting();
       AppAudio.stopSpeech();
