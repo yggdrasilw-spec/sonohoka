@@ -2224,6 +2224,7 @@ body.modal-open{overflow:hidden;}
 }
 #schOverlay .sch-speak-btn:hover{background:#e1f1fb;}
 #schOverlay .sch-speak-btn:disabled{opacity:.42;cursor:default;filter:grayscale(.25);}
+#schOverlay .sch-speak-status{margin:.35rem 0;text-align:center;font-size:.88rem;}
 .settings-audio-note{font-size:.66rem;font-weight:700;color:#8a7865;line-height:1.35;margin-top:2px;}
 
 
@@ -4186,8 +4187,9 @@ body.modal-open{overflow:hidden;}
 
       <div class="guide-narration">
         <div class="guide-narration-text" id="schDetailText"></div>
+        <p id="schSpeakStatus" class="sch-speak-status" role="status" hidden></p>
         <div class="guide-narration-btns sch-complete-actions" style="justify-content:center;">
-          <button class="guide-nav-btn sch-speak-btn" id="schSpeakBtn" type="button" aria-label="説明をもう一度読み上げる">🔊 もう一度きく</button>
+          <button class="guide-nav-btn sch-speak-btn" id="schSpeakBtn" type="button" aria-label="説明をもう一度読み上げる" aria-describedby="schSpeakStatus">🔊 もう一度きく</button>
           <button class="guide-nav-btn" id="schDoneBtn">とじる</button>
           <button class="guide-nav-btn sch-next-btn" id="schNextBtn">つぎへ →</button>
         </div>
@@ -9249,7 +9251,7 @@ body.modal-open{overflow:hidden;}
         if(serial!==speakSerial)return;
         if(opts.recordedOnly){
           const retry=()=>playParts(parts,serial,unavailable,false,true);
-          const unavailable=()=>showAudioInterruption(serial,retry,'音声を再生できませんでした。画面の数字で確認できます。',true);
+          const unavailable=()=>showAudioInterruption(serial,retry,'音声を再生できませんでした。画面の表示で確認できます。',true);
           retry();
         }else if(parts)playParts(parts,serial,synthesize,opts.gapless===true);
         else if(ids?.length>1)playParts(ids,serial,synthesize,true);
@@ -10887,6 +10889,7 @@ const EVENT_DEFS = {
     const closeBtn = document.getElementById('schCloseBtn');
     const doneBtn = document.getElementById('schDoneBtn');
     const speakBtn = document.getElementById('schSpeakBtn');
+    const speakStatus = document.getElementById('schSpeakStatus');
     const activityReadBtn=document.getElementById('schActivityReadBtn');
     const detailHelpReadBtn=document.getElementById('schDetailHelpReadBtn');
     const detailHelpRecordings={"predict": [["timeline-predict-length", "始まりから終わりまで、どのくらいの時間がたったかな？"], ["timeline-predict-or-see", "予想してもいいし、すぐ見るを押して時計を動かしてもいいよ。"]], "ready": [["timeline-ready", "ここがスタート。"], ["timeline-ready-check", "始まりの時刻と絵を見たら、スタートを押そう。"]], "animating": [["timeline-detail-stop", "一時停止を押すと、途中の時刻で時計を止められるよ。"]], "completed": [["timeline-ready-finish", "時計が終わりの時刻に着いたよ。"], ["timeline-replay", "もう一度見ると、始まりから数え直せるよ。"]], "answered": [["timeline-elapsed-check", "長い針がどれだけ進んだか、時計と数直線で確かめよう。"]]};
@@ -10918,6 +10921,7 @@ const EVENT_DEFS = {
 
     function applyDetailPhaseUI(){
       detailHelpReadBtn.hidden=!detailHelpRecordings[detailPhase];
+      syncSpeakButton();
       if(!detailCardEl) return;
       ['predict','ready','animating','paused','completed','answered'].forEach(x=>detailCardEl.classList.remove(`phase-${x}`));
       detailCardEl.classList.add(`phase-${detailPhase}`);
@@ -12386,16 +12390,24 @@ secResetBtn.addEventListener('click',()=>{
       }[phase];
       return ids?.every(Boolean)?ids:null;
     }
+    function canSynthesizeDetail(){
+      return 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance==='function';
+    }
     function speakDetailText(delay=35){
       if(!textEl) return;
-      AppAudio.speak(textEl.textContent,{recordings:detailRecordings(),rate:.95,delay});
+      AppAudio.speak(textEl.textContent,{recordings:detailRecordings(),recordedOnly:!canSynthesizeDetail(),rate:.95,delay});
     }
     function syncSpeakButton(){
-      activityReadBtn.disabled=!AppAudio.isEnabled();
-      detailHelpReadBtn.disabled=activityReadBtn.disabled;
-      if(!speakBtn) return;
-      speakBtn.disabled=!AppAudio.isEnabled() || !('speechSynthesis' in window);
-      speakBtn.title=speakBtn.disabled?'設定で「読み上げ・効果音」をオンにしてください':'今の説明をもう一度読み上げる';
+      const enabled=AppAudio.isEnabled();
+      activityReadBtn.disabled=!enabled;
+      detailHelpReadBtn.disabled=!enabled;
+      const notice=!enabled ? '音声はオフです。画面の説明を読んで進めます。'
+        : !detailRecordings() && !canSynthesizeDetail()
+          ? 'この説明の音声は再生できません。画面の説明を読んで進めます。' : '';
+      speakBtn.disabled=Boolean(notice);
+      speakBtn.title=notice || '今の説明をもう一度読み上げる';
+      if(speakStatus.textContent!==notice)speakStatus.textContent=notice;
+      speakStatus.hidden=!notice;
     }
     syncSpeakButton();
     window.addEventListener('app-audio-change',syncSpeakButton);
