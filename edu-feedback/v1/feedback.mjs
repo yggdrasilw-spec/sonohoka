@@ -1,4 +1,4 @@
-import {teacherContext, submissionComment} from './teacher-context.mjs?v=practice-divpen-review-1';
+import {teacherContext, submissionComment} from './teacher-context.mjs';
 
 const origin = new URL('.', import.meta.url);
 const style = `
