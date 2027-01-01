@@ -51,3 +51,22 @@ test('Kanken reports preserve the legacy envelope and route only approved locati
     assert.equal(new URL(injected).search,'');
   }
 });
+
+test('practice replay includes only the registered divpen variant for its stage', () => {
+  const input = {surface:'practice', state:'question', unit:'division-column/3', step:'3'};
+  const roundtrip = extra => readTeacherReview({appId:'sansu-hitotsuzutsu', screenId:'teacher-review',
+    comment:submissionComment('ここで迷う', teacherContext({...input,...extra}))});
+  const ordinary = 'https://yggdrasilw-spec.github.io/sansu-hitotsuzutsu/#division-column/3';
+  assert.equal(roundtrip({}).url,ordinary);
+  const special = roundtrip({detail:'lecture-divpen', url:'https://elsewhere.example', answer:'private'});
+  assert.deepEqual(special.context,{...input, detail:'lecture-divpen'});
+  assert.equal(special.url,'https://yggdrasilw-spec.github.io/sansu-hitotsuzutsu/?lecture=divpen#division-column/3');
+  for (const detail of ['lecture-other','lecture=divpen','lecture-divpen/extra']) {
+    assert.equal(roundtrip({detail}).url,ordinary);
+    assert.equal(roundtrip({detail}).context.detail,undefined);
+  }
+  const wrongStage = {surface:'practice', unit:'division-column/2', detail:'lecture-divpen'};
+  assert.equal(reproduction(wrongStage),'https://yggdrasilw-spec.github.io/sansu-hitotsuzutsu/#division-column/2');
+  assert.equal(teacherContext(wrongStage).detail,undefined);
+  assert.equal(roundtrip({unit:undefined,detail:'lecture-divpen'}).url,'https://yggdrasilw-spec.github.io/sansu-hitotsuzutsu/');
+});

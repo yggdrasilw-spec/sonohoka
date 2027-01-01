@@ -16,6 +16,9 @@ const kankenRoutes = Object.fromEntries([5,6,7,8,9,10].map(grade=>['kanken-'+gra
 const registeredRoutes = {...portfolioTeacherRoutes,...kankenRoutes};
 const states = ['entry','question','hint','incorrect','correct','explanation','example','paused','results','map','detail','practice'];
 const fields = {concept:64, unit:64, problem:96, step:64, detail:96};
+const divisionLectureUnit = 'division-column/3';
+const divisionLectureVariant = 'lecture-divpen';
+const hasDivisionLecture = (unit,detail) => unit === divisionLectureUnit && detail === divisionLectureVariant;
 const marker = '[edu-teacher-review/v1] ';
 const token = (value, max) => typeof value === 'string' && value.length <= max &&
   /^[a-zA-Z0-9][a-zA-Z0-9_.:/-]*$/.test(value) ? value : undefined;
@@ -26,6 +29,7 @@ export function teacherContext(input) {
   const result = {surface, state:states.includes(input.state) ? input.state : 'entry'};
   for (const [key, max] of Object.entries(fields)) {
     const value = token(input[key], max);
+    if (surface === 'practice' && key === 'detail' && !hasDivisionLecture(input.unit,value)) continue;
     if (value && (!Object.hasOwn(kankenRoutes,surface) || kankenField(kankenRoutes[surface],key,value))) result[key] = value;
   }
   return result;
@@ -59,7 +63,10 @@ export function reproduction(context) {
   if (!path) return null;
   const url = new URL(path, host);
   if (portfolio?.modes?.includes(unit)) url.searchParams.set('review-mode', unit);
-  if (surface === 'practice' && unit) url.hash = unit;
+  if (surface === 'practice' && unit) {
+    url.hash = unit;
+    if (hasDivisionLecture(unit,detail)) url.searchParams.set('lecture','divpen');
+  }
   if (surface === 'lecture' && unit && /^[a-z0-9-]+$/.test(unit)) {
     url.hash = 'watch/' + unit;
     if (/^[1-9][0-9]?$/.test(step)) url.searchParams.set('frame',step);

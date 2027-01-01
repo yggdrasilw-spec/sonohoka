@@ -1,4 +1,4 @@
-import {readTeacherReview} from '../v1/teacher-context.mjs?v=kanken-review-1';
+import {readTeacherReview} from '../v1/teacher-context.mjs?v=practice-divpen-review-1';
 import {connect} from '../v1/firebase.mjs';
 import {submitAs} from '../v1/submission.mjs';
 import {statuses, requireAdmin, list, mark, purge, reviewedRecord, release, rollback, syncApps} from '../v1/review.mjs';

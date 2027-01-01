@@ -1,4 +1,4 @@
-import {teacherContext, submissionComment} from './teacher-context.mjs?v=kanken-review-1';
+import {teacherContext, submissionComment} from './teacher-context.mjs?v=practice-divpen-review-1';
 
 const origin = new URL('.', import.meta.url);
 const style = `
@@ -113,6 +113,8 @@ function install(node) {
       let current;
       try { if (surface) current = window.eduTeacherContext?.(); } catch {}
       snapshot = surface ? teacherContext({...current, surface:current?.surface || surface}) || teacherContext({surface}) : null;
+      if (snapshot?.surface === 'practice' && !snapshot.unit && !snapshot.concept &&
+          !snapshot.problem && !snapshot.step && !snapshot.detail) snapshot = null;
     }
     const contextLine = dialog.querySelector('#edu-context');
     contextLine.hidden = !snapshot;
