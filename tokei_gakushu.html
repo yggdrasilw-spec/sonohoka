@@ -5038,7 +5038,11 @@ body.modal-open{overflow:hidden;}
     let endDayOffsetExplicit=null;
     let totalMinutes=0, countedMinutes=0, isAnimating=false, animationId=null, animationStartTimer=null;
     let countHistory=[];
+    const manualQueue=[];
+    let manualFrameId=null, manualElapsed=null;
     let hourWrapMode=true;
+
+    function countTarget(){return manualQueue.at(-1)?.target ?? countedMinutes;}
 
     let numberlineMax=1440, numberlineStart=0, nlScale=1, nlAxisY=30, nlLastElapsed=0;
 
@@ -5079,17 +5083,17 @@ body.modal-open{overflow:hidden;}
       return `${m}分間`;
     }
     function updateCountButtonAvailability(){
-      const remaining=Math.max(0,totalMinutes-countedMinutes);
+      const remaining=Math.max(0,totalMinutes-countTarget());
       if (typeof stepButtonMap!=='undefined') Object.keys(stepButtonMap).forEach(k=>{
         const step=Number(k), btn=stepButtonMap[k];
         const blockedByLearningStep = dragStepMinutes===5 && step===1;
-        btn.disabled = isAnimating || totalMinutes<=0 || step>remaining || blockedByLearningStep;
+        btn.disabled = isAnimating || animationStartTimer!==null || totalMinutes<=0 || step>remaining || blockedByLearningStep;
         if(step===1){
           btn.title = blockedByLearningStep ? '1分ずつ数えるときは、設定で「1分ずつ」にしよう' : '1分ずつ数える';
           btn.setAttribute('aria-label',blockedByLearningStep?'1分ボタン。5分ずつの学習では使いません':'1分ずつ数える');
         }
       });
-      btnCountReset.disabled = isAnimating || countHistory.length===0;
+      btnCountReset.disabled = isAnimating || animationStartTimer!==null || countHistory.length===0;
     }
     function formatStatusTime(min){
       const v=Math.max(0,Math.round(min)), h=Math.floor(v/60), m=v%60;
@@ -5098,11 +5102,12 @@ body.modal-open{overflow:hidden;}
       return `${m}分`;
     }
     function updateElapsedDisplay(elapsedOverride){
-      const shown=Math.max(0,Math.min(totalMinutes,elapsedOverride===undefined?countedMinutes:elapsedOverride));
+      const shown=Math.max(0,Math.min(totalMinutes,elapsedOverride ?? manualElapsed ?? countedMinutes));
+      const displayMinutes=manualElapsed===null ? shown : Math.floor(shown);
       if (totalMinutes<=0){ elapsedText.textContent='0分'; countDetail.textContent='開始と終了が同じ時刻です。'; }
       else {
-        elapsedText.textContent=`${formatStatusTime(shown)} / ${formatStatusTime(totalMinutes)}`;
-        countDetail.textContent=shown>=totalMinutes-0.001?'✅ 数え終わり！':`あと ${formatStatusTime(totalMinutes-shown)}`;
+        elapsedText.textContent=`${formatStatusTime(displayMinutes)} / ${formatStatusTime(totalMinutes)}`;
+        countDetail.textContent=displayMinutes>=totalMinutes?'✅ 数え終わり！':`あと ${formatStatusTime(totalMinutes-displayMinutes)}`;
       }
       if(durationProgressFill) durationProgressFill.style.width=`${totalMinutes>0?Math.min(100,shown/totalMinutes*100):0}%`;
       if(durationProgress) durationProgress.classList.toggle('is-animating',isAnimating);
@@ -5199,13 +5204,18 @@ body.modal-open{overflow:hidden;}
 
     function renderCountLabels(){
       countLabelsGroup.innerHTML='';
-      if(countHistory.length===0||countedMinutes<=0)return;
-      let sum=0; const checkpoints=countHistory.map(v=>(sum+=v));
-      const maxLabels=countedMinutes>180?12:30;
+      const elapsed=manualElapsed ?? countedMinutes;
+      if(elapsed<=0)return;
+      let sum=0;
+      const checkpoints=countHistory.map(v=>(sum+=v)).filter(v=>v<elapsed);
+      if(manualElapsed===null && !countHistory.length)return;
+      checkpoints.push(elapsed);
+      const maxLabels=elapsed>180?12:30;
       const stride=Math.max(1,Math.ceil(checkpoints.length/maxLabels));
       const visible=checkpoints.filter((_,i)=>i%stride===stride-1||i===checkpoints.length-1);
       visible.forEach((c,idx)=>{
-        const lap=Math.floor((c-1)/60), faceMinute=(startMinute+c)%60;
+        const whole=Math.floor(c);
+        const lap=Math.max(0,Math.floor((Math.ceil(c)-1)/60)), faceMinute=(startMinute+c)%60;
         const angle=minuteToAngleDeg(faceMinute), r=Math.min(250,R_CLOCK+18+lap*Math.min(8,ringSpacingFor(Math.max(c,60))));
         const rad=clockDegToRad(angle), x=CX+r*Math.cos(rad), y=CY+r*Math.sin(rad), latest=idx===visible.length-1;
         const t=document.createElementNS(SVG_NS,'text');
@@ -5213,12 +5223,12 @@ body.modal-open{overflow:hidden;}
         t.setAttribute('font-size',latest?'28':'18');t.setAttribute('font-weight','800');t.setAttribute('fill',latest?'#ff2d2d':'#e63946');
         t.setAttribute('stroke','#fffef9');t.setAttribute('stroke-width',latest?'4':'3.2');t.setAttribute('paint-order','stroke fill');
         if(latest)t.setAttribute('filter','url(#glowLabel)'); t.style.fontFamily='inherit';
-        t.textContent=String(hourWrapMode?(((c-1)%60)+1):c); countLabelsGroup.appendChild(t);
+        t.textContent=String(hourWrapMode&&whole>0?(((whole-1)%60)+1):whole); countLabelsGroup.appendChild(t);
       });
     }
 
     function renderHourBadge(){
-      const hours = Math.floor(countedMinutes/60);
+      const hours = Math.floor((manualElapsed ?? countedMinutes)/60);
       if (hourWrapMode && hours>=1){
         hourBadgeGroup.style.display='';
         hourBadgeText.textContent = `${hours}時間`;
@@ -5234,19 +5244,9 @@ body.modal-open{overflow:hidden;}
       setHandPair(endHourHand, endMinuteHand, endHitHour, endHitMinute, endHour12, endMinute, HOUR_HAND_LEN, MINUTE_HAND_LEN, HOUR_BASE_W, MINUTE_BASE_W);
     }
     function updateMainClock(elapsedForHands){
-      let h,m,abs24;
-      if (elapsedForHands===null || elapsedForHands===undefined){
-        h = startHour12%12; m = startMinute;
-        abs24 = startAbs24()/60;
-      } else {
-        const ctS = startAbs24();
-        const ctE = ctS + elapsedForHands;
-        h = Math.floor(ctE/60)%12; m = ctE%60;
-        abs24 = (ctE%1440)/60;
-      }
+      const absoluteMinutes=startAbs24()+(elapsedForHands ?? 0);
       setHandPair(mainStartHourHand, mainStartMinuteHand, null, null, startHour12, startMinute, HOUR_HAND_LEN, MINUTE_HAND_LEN, HOUR_BASE_W, MINUTE_BASE_W);
       mainStartHandsGroup.setAttribute('opacity', (isAnimating || elapsedForHands>0) ? '1' : '0');
-      setHandPair(mainHourHand, mainMinuteHand, null, null, h, m, HOUR_HAND_LEN, MINUTE_HAND_LEN, HOUR_BASE_W, MINUTE_BASE_W);
       const progress = totalMinutes>0 && elapsedForHands!==null && elapsedForHands!==undefined
         ? Math.max(0,Math.min(1,elapsedForHands/totalMinutes)) : 0;
       const mix=(from,to)=>Math.round(from+(to-from)*progress);
@@ -5255,10 +5255,10 @@ body.modal-open{overflow:hidden;}
       const hourColor=`rgb(${mix(44,160)},${mix(76,40)},${mix(107,55)})`;
       mainMinuteHand.dataset.fill=minuteColor;
       mainHourHand.dataset.fill=hourColor;
-      buildHandShapeMarkup(mainHourHand, hourMinuteToAngleDeg(h,m), HOUR_HAND_LEN, HOUR_BASE_W/2);
-      buildHandShapeMarkup(mainMinuteHand, minuteToAngleDeg(m), MINUTE_HAND_LEN, MINUTE_BASE_W/2);
-      Sky.update(abs24);
-      mainTimeDisplay.textContent = formatCanonicalAmPm(Math.round(abs24*60));
+      buildHandShapeMarkup(mainHourHand,absoluteMinutes*.5,HOUR_HAND_LEN,HOUR_BASE_W/2);
+      buildHandShapeMarkup(mainMinuteHand,absoluteMinutes*6,MINUTE_HAND_LEN,MINUTE_BASE_W/2);
+      Sky.update((absoluteMinutes%1440)/60);
+      mainTimeDisplay.textContent=formatCanonicalAmPm(manualElapsed===null ? Math.round(absoluteMinutes) : Math.floor(absoluteMinutes));
     }
 
     function drawScene(arcMinutes, handMinutes){
@@ -5374,6 +5374,7 @@ body.modal-open{overflow:hidden;}
       resetAllVisuals();
       isAnimating=true;
       btnPlay.classList.add('playing'); btnPlay.textContent='⏳ 再生中...';
+      updateCountButtonAvailability();
       countHistory=[];
       const duration = Math.min(10000,Math.max(1800,(totalMinutes/60)*2500));
       const startTime = performance.now();
@@ -5415,6 +5416,7 @@ body.modal-open{overflow:hidden;}
       announceCountResult();
     }
     function resetAllVisuals(){
+      cancelManualCount();
       if (animationId) cancelAnimationFrame(animationId);
       animationId=null; isAnimating=false; countedMinutes=0; countHistory=[];
       btnPlay.classList.remove('playing'); btnPlay.textContent='▶ 自動再生';
@@ -5427,26 +5429,68 @@ body.modal-open{overflow:hidden;}
       updateNumberlineArrow(0);
       updateElapsedDisplay();
     }
+    function drawManualCount(){
+      const elapsed=manualElapsed ?? countedMinutes;
+      drawScene(elapsed,elapsed);
+      renderCountLabels();
+      renderHourBadge();
+      updateElapsedDisplay();
+    }
+    function startManualCount(){
+      if(manualFrameId!==null || !manualQueue.length)return;
+      const {target,undo}=manualQueue[0];
+      const from=countedMinutes, delta=target-from;
+      const duration=Math.min(1050,240+Math.abs(delta)*13);
+      const started=performance.now();
+      AppAudio.playSound(undo?'back':'step');
+      function frame(now){
+        const progress=Math.min(1,Math.max(0,(now-started)/duration));
+        if(progress<1){
+          const eased=progress*progress*(3-2*progress);
+          manualElapsed=from+delta*eased;
+          drawManualCount();
+          manualFrameId=requestAnimationFrame(frame);
+          return;
+        }
+        manualQueue.shift();
+        manualFrameId=null;
+        manualElapsed=null;
+        countedMinutes=target;
+        drawManualCount();
+        if(manualQueue.length)startManualCount();
+        else if(!undo && target===totalMinutes)announceCountResult();
+      }
+      manualFrameId=requestAnimationFrame(frame);
+    }
+    function cancelManualCount(settle=false){
+      if(!manualQueue.length)return;
+      if(manualFrameId!==null)cancelAnimationFrame(manualFrameId);
+      if(settle)countedMinutes=countTarget();
+      manualQueue.length=0;
+      manualFrameId=null;
+      manualElapsed=null;
+      if(settle)drawManualCount();
+    }
     function addCounted(minutes){
-      if(isAnimating||totalMinutes<=0)return;
-      const remaining=totalMinutes-countedMinutes;
-      if(minutes>remaining)return;
+      if(isAnimating || animationStartTimer!==null || totalMinutes<=0)return;
+      const target=countTarget()+minutes;
+      if(target>totalMinutes)return;
       if(durationPanel.dataset.settingClock){
         clearClockSetting();
         AppAudio.stopSpeech();
       }
-      countHistory.push(minutes); countedMinutes+=minutes;
-      drawScene(countedMinutes,countedMinutes); renderCountLabels(); renderHourBadge(); updateElapsedDisplay();
-      if(countedMinutes===totalMinutes)announceCountResult();
-      else AppAudio.playSound('step');
+      countHistory.push(minutes);
+      manualQueue.push({target,undo:false});
+      updateCountButtonAvailability();
+      startManualCount();
     }
     function undoLastCount(){
-      if(isAnimating||countHistory.length===0)return;
+      if(isAnimating || animationStartTimer!==null || !countHistory.length)return;
       if(countedMinutes===totalMinutes)AppAudio.stopSpeech();
-      AppAudio.playSound('back');
-      countedMinutes=Math.max(0,countedMinutes-countHistory.pop());
-      if(countedMinutes>0) drawScene(countedMinutes,countedMinutes); else {ringGroup.innerHTML='';startMarker.setAttribute('visibility','hidden');endMarker.setAttribute('visibility','hidden');updateMainClock(null);updateNumberlineArrow(0);}
-      renderCountLabels();renderHourBadge();updateElapsedDisplay();
+      const target=countTarget()-countHistory.pop();
+      manualQueue.push({target,undo:true});
+      updateCountButtonAvailability();
+      startManualCount();
     }
 
     const durationPanel=document.getElementById('durationMode');
@@ -5727,12 +5771,14 @@ body.modal-open{overflow:hidden;}
 
     function setHourWrapMode(on){
       hourWrapMode = on;
+      cancelManualCount(true);
       renderCountLabels();
       renderHourBadge();
     }
     window.__durationSetHourWrapMode = setHourWrapMode;
 
     function resetProgressOnly(refreshMain=true){
+      cancelManualCount();
       if (animationStartTimer){ clearTimeout(animationStartTimer); animationStartTimer=null; }
       if (animationId) cancelAnimationFrame(animationId);
       animationId=null; isAnimating=false; countedMinutes=0; countHistory=[];
@@ -5777,6 +5823,7 @@ body.modal-open{overflow:hidden;}
       resetAllVisuals();
       if(animationStartTimer) clearTimeout(animationStartTimer);
       animationStartTimer=setTimeout(()=>{ animationStartTimer=null; startAnimation(); },120);
+      updateCountButtonAvailability();
     });
     btnReset.addEventListener('click', ()=>{
       AppAudio.stopSpeech();
@@ -5802,9 +5849,10 @@ body.modal-open{overflow:hidden;}
       rebuildNumberlineAxis(numberlineMax,numberlineStart);
       updateNumberlineStaticMarkers();
       updateNumberlineArrow(nlLastElapsed);
-      updateMainClock(isAnimating?null:(countedMinutes>0?countedMinutes:null));
+      updateMainClock(manualElapsed ?? (countedMinutes>0?countedMinutes:null));
     };
     window.__durationModeDeactivate = function(){
+      cancelManualCount(true);
       if(dragTarget)onDragUp({type:'touchcancel'});
       clearClockSetting();
       if(animationStartTimer){ clearTimeout(animationStartTimer); animationStartTimer=null; }
@@ -5815,12 +5863,13 @@ body.modal-open{overflow:hidden;}
         drawScene(countedMinutes,countedMinutes); updateElapsedDisplay();
       }
       onDragUp(); nlOnDragUp();
+      updateCountButtonAvailability();
     };
 
     onClockStyleRefresh(function(){
       buildDurationClockTicks();
       updateStartClock(); updateEndClock();
-      updateMainClock(isAnimating?null:(countedMinutes>0?countedMinutes:null));
+      updateMainClock(manualElapsed ?? (countedMinutes>0?countedMinutes:null));
     });
   })();
 
@@ -5900,6 +5949,7 @@ body.modal-open{overflow:hidden;}
       syncReadouts();
     }
     function setDigitalVisible(visible){
+      if(digitalVisible!==visible)stopTimeRead();
       digitalVisible=visible;
       syncReadouts();
     }
@@ -5948,16 +5998,24 @@ body.modal-open{overflow:hidden;}
           if(hour && ending)recordings=[hour,ending];
         }
       }
-      const unavailable=()=>{
-        finishTimeRead();
-        setReadStatus('この時刻の音声は再生できません。');
-      };
-      const cue={end:finishTimeRead,cancel:finishTimeRead,unavailable};
-      const started=AppAudio.speak(time,{recordings,gapless:minute!==0,delay:0,cue});
-      if(started){
-        timeReadActive=true;
-        readBtn.textContent='読み上げを止める';
-      }else unavailable();
+      function playLine(text,parts,onEnd,notice){
+        const unavailable=()=>{
+          finishTimeRead();
+          setReadStatus(notice);
+        };
+        const cue={end:onEnd,cancel:finishTimeRead,unavailable};
+        if(AppAudio.speak(text,{recordings:parts,gapless:minute!==0,delay:0,cue})){
+          timeReadActive=true;
+          readBtn.textContent='読み上げを止める';
+        }else unavailable();
+      }
+      function afterTime(){
+        const half=minute===30 ? `${hour12}時半ともいうよ。` : '';
+        const digital=digitalVisible && displayFormat==='24h' ? `${hour24}時${minute}分ということもあるよ。` : '';
+        if(half || digital)playLine(half+digital,null,finishTimeRead,'時刻の補足音声は、この端末では再生できません。');
+        else finishTimeRead();
+      }
+      playLine(time,recordings,afterTime,'この時刻の音声は再生できません。');
     }
 
     /* ---- ドラッグ ---- */
