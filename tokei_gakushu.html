@@ -2788,6 +2788,10 @@ body.modal-open{overflow:hidden;}
 /* ============================================================
    v80: 不正解から起動した読み方ガイドは自動進行
    ============================================================ */
+#guideMinuteRing.guided-count-ring [data-min]:not([data-five]):not(.guide-minute-active){visibility:hidden;}
+#guideNarration.guide-count-step .guide-narration-btns{flex-wrap:wrap;}
+#minuteCountToggle{flex-wrap:wrap;}
+#guideCountBtn[hidden]{display:none;}
 #guideNarration.guide-autoplay #guideBackBtn,
 #guideNarration.guide-autoplay #guideNextBtn{
   display:none;
@@ -3260,6 +3264,7 @@ body.modal-open{overflow:hidden;}
             <div class="guide-narration-text" id="guideNarrationText"></div>
             <div class="guide-narration-btns">
               <button class="guide-nav-btn guide-close-btn" id="guideCloseBtn">おわる</button>
+              <button class="guide-nav-btn" id="guideCountBtn" type="button" hidden>もう一度数える</button>
               <button class="guide-nav-btn guide-back-btn" id="guideBackBtn">← もどる</button>
               <button class="guide-nav-btn guide-next-btn" id="guideNextBtn">つぎへ →</button>
             </div>
@@ -4280,6 +4285,15 @@ body.modal-open{overflow:hidden;}
         <div class="seg-toggle" id="dragStepToggle">
           <button class="seg-btn active" data-step="5">5分刻み（やさしい）</button>
           <button class="seg-btn" data-step="1">1分刻み</button>
+        </div>
+      </div>
+      <hr class="settings-divider">
+      <div class="settings-row">
+        <span id="minuteCountLabel">読み方ガイド：分の数え方</span>
+        <div class="seg-toggle" id="minuteCountToggle" role="group" aria-labelledby="minuteCountLabel">
+          <button type="button" class="seg-btn active" data-count-mode="ones" aria-pressed="true">一飛び</button>
+          <button type="button" class="seg-btn" data-count-mode="fives" aria-pressed="false">五飛び</button>
+          <button type="button" class="seg-btn" data-count-mode="memory" aria-pressed="false">覚えて</button>
         </div>
       </div>
       <hr class="settings-divider">
@@ -6165,10 +6179,11 @@ body.modal-open{overflow:hidden;}
       resolve(ok);
     }
     function next(){
+      ReadingGuide.close();
       if(pendingLevelUp){level++;streak=0;}
       renderQuestion();
     }
-    function setLevel(lv){level=Math.max(1,Math.min(5,lv));streak=0;renderQuestion();}
+    function setLevel(lv){ReadingGuide.close();level=Math.max(1,Math.min(5,lv));streak=0;renderQuestion();}
     function start(){
       if(active)return;active=true;
       previousDigitalVisible=ReadingMode.getState().digitalVisible;
@@ -6177,6 +6192,7 @@ body.modal-open{overflow:hidden;}
     }
     function stop(){
       if(!active)return;active=false;
+      ReadingGuide.close();
       AppAudio.stopSpeech();
       mode.classList.remove('reading-practice-active');card.classList.add('hidden');
       ReadingMode.setDigitalVisible(previousDigitalVisible);
@@ -6199,6 +6215,16 @@ body.modal-open{overflow:hidden;}
     const appEl = document.querySelector('.app');
     const narrationBox = document.getElementById('guideNarration');
     const narrationText = document.getElementById('guideNarrationText');
+    const countBtn = document.getElementById('guideCountBtn');
+    const countSetting = document.getElementById('minuteCountToggle');
+    const countModes = ['ones','fives','memory'];
+    const countPreference = 'tokei-reading-minute-count';
+    let countMode = 'ones';
+    try{
+      const saved = localStorage.getItem(countPreference);
+      if(countModes.includes(saved))countMode=saved;
+    }catch(_e){}
+    let countMinute = null, countRun = null;
     const nextBtn = document.getElementById('guideNextBtn');
     const backBtn = document.getElementById('guideBackBtn');
     const closeBtn = document.getElementById('guideCloseBtn');
@@ -6346,7 +6372,7 @@ body.modal-open{overflow:hidden;}
         const is5 = (m%5===0);
         const r = R_CLOCK + (is5 ? 34 : 26);
         const p = polarPt(CX,CY,r,deg);
-        html += `<text data-min="${m}" x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="${is5?15:10}" font-weight="${is5?800:600}" fill="#d81b3a" style="font-family:inherit;">${m}</text>`;
+        html += `<text data-min="${m}" ${is5?'data-five':''} x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="${is5?15:10}" font-weight="${is5?800:600}" fill="#d81b3a" style="font-family:inherit;">${m}</text>`;
       }
       minuteRing.innerHTML = html;
     }
@@ -6360,11 +6386,13 @@ body.modal-open{overflow:hidden;}
         t.setAttribute('font-weight', is5?'800':'600');
         t.setAttribute('fill','#d81b3a');
         t.removeAttribute('filter');
+        t.classList.remove('guide-minute-active');
       });
     }
     function highlightMinuteNumber(m){
       const el = minuteRing.querySelector(`[data-min="${m}"]`);
       if (!el) return;
+      el.classList.add('guide-minute-active');
       el.setAttribute('font-size','30');
       el.setAttribute('font-weight','900');
       el.setAttribute('fill','#ff2d2d');
@@ -6491,6 +6519,150 @@ body.modal-open{overflow:hidden;}
       narrationText.classList.toggle('guide-text-big', !!big);
     }
 
+    function minuteCountCues(mode, minute){
+      const cues=[
+        {text:'でも、「何分」の数字は文字盤に書いていないから、覚えないといけないよ。'},
+        {text:'一番上、12と書いてある目盛りが0分だよ。',minute:0}
+      ];
+      const base=Math.floor(minute/5)*5;
+      const tell=(text)=>cues.push({text});
+      const count=(value)=>{
+        const final=value===minute;
+        const text=final ? `${value}分だね！` : String(value);
+        const recordings=final ? AppAudio.timeParts(value+'分')
+          : value<=12 ? ['tokei-parts/n'+String(value).padStart(2,'0')] : null;
+        const speech=final ? text : AppAudio.intToHira(value);
+        cues.push({text,minute:value,recordings,speech});
+      };
+      if(minute===0){count(0);return cues;}
+      if(mode==='ones'){
+        tell('0から順番に、ひとつずつ数えていくよ。');
+        for(let value=1;value<=minute;value++)count(value);
+        return cues;
+      }
+      if(base===0){
+        tell('0から小さい目盛りを、ひとつずつ数えていくよ。');
+      }else if(mode==='fives'){
+        tell('0から大きい目盛りを見て、五飛びで数えていくよ。');
+        for(let value=5;value<=base;value+=5)count(value);
+      }else{
+        tell('慣れたら、五飛びの目盛りは全部覚えよう。');
+        if(base===minute)count(base);
+        else cues.push({text:`ここが${base}分だから、`,minute:base,withoutSynthesis:AppAudio.timeParts(base+'分')});
+      }
+      if(mode==='fives' && base>0 && base<minute)tell('ここからは、ひとつずつ数えていくよ。');
+      for(let value=base+1;value<=minute;value++)count(value);
+      return cues;
+    }
+
+    function stopMinuteCount(){
+      if(!countRun)return false;
+      clearTimeout(countRun.timer);
+      countRun=null;
+      AppAudio.stopSpeech();
+      resetMinuteRingStyles();
+      setText('もう一度数えることができます。');
+      countBtn.textContent='もう一度数える';
+      return true;
+    }
+    function leaveMinuteCount(){
+      stopMinuteCount();
+      if(countMinute===null)return;
+      countMinute=null;
+      delete narrationText.dataset.countManaged;
+      delete narrationBox.dataset.countMode;
+      countBtn.hidden=true;
+      narrationBox.classList.remove('guide-count-step');
+      minuteRing.classList.remove('guided-count-ring');
+      buildMinuteRing(ReadingMode.getState().step||5);
+    }
+    function syncCountSetting(){
+      countSetting.querySelectorAll('[data-count-mode]').forEach(btn=>{
+        const selected=btn.dataset.countMode===countMode;
+        btn.classList.toggle('active',selected);
+        btn.setAttribute('aria-pressed',String(selected));
+      });
+    }
+    function pauseCounting(){
+      if(!stopMinuteCount())return;
+      if(autoPlay){
+        autoPlay=false;
+        clearAutoTimer();
+        narrationBox.classList.remove('guide-autoplay');
+        backBtn.disabled=stepIndex===0;
+        nextBtn.disabled=false;
+      }
+    }
+    function enterMinuteCount(minute, play=true){
+      stopMinuteCount();
+      countMinute=minute;
+      countBtn.hidden=false;
+      narrationBox.classList.add('guide-count-step');
+      narrationBox.dataset.countMode=countMode;
+      narrationText.dataset.countManaged='true';
+      minuteRing.classList.add('guided-count-ring');
+      buildMinuteRing(1);
+      minuteRing.style.display='';
+      if(!play){setText('「もう一度数える」で、分の数え方をたしかめよう。');return;}
+
+      AppAudio.stopSpeech();
+      countBtn.textContent='数えるのを止める';
+      const cues=minuteCountCues(countMode,minute);
+      const run={timer:0};
+      countRun=run;
+      let index=0;
+      function next(){
+        if(countRun!==run)return;
+        if(index===cues.length){
+          countRun=null;
+          countBtn.textContent='もう一度数える';
+          if(autoPlay)scheduleAutoAdvance();
+          return;
+        }
+        const cue=cues[index++];
+        const linger=cue.speech
+          ? (index===cues.length ? 800 : 450) : Math.min(3500,850+cue.text.length*47);
+        let shown=false, ended=false, began=0;
+        function show(){
+          if(countRun!==run || shown)return;
+          shown=true;
+          began=performance.now();
+          setText(cue.text,cue.minute!==undefined);
+          if(cue.minute!==undefined){
+            resetMinuteRingStyles();
+            highlightMinuteNumber(cue.minute);
+          }
+        }
+        function end(){
+          if(countRun!==run || ended)return;
+          ended=true;
+          clearTimeout(run.timer);
+          show();
+          run.timer=setTimeout(next,Math.max(140,linger-(performance.now()-began)));
+        }
+        const recordings=cue.recordings || (!('speechSynthesis' in window) ? cue.withoutSynthesis : null);
+        const spoken=AppAudio.speak(cue.speech||cue.text,{recordings,delay:0,rate:.94,cue:{start:show,end}});
+        if(!spoken){end();return;}
+        run.timer=setTimeout(()=>{if(countRun===run){AppAudio.stopSpeech();end();}},Math.max(4800,linger*2));
+      }
+      next();
+    }
+    countBtn.addEventListener('click',()=>{
+      if(countRun)pauseCounting();
+      else if(countMinute!==null)enterMinuteCount(countMinute);
+    });
+    countSetting.addEventListener('click',event=>{
+      const mode=event.target.closest('[data-count-mode]')?.dataset.countMode;
+      if(!countModes.includes(mode)||mode===countMode)return;
+      pauseCounting();
+      countMode=mode;
+      try{localStorage.setItem(countPreference,mode);}catch(_e){}
+      syncCountSetting();
+      if(countMinute!==null)enterMinuteCount(countMinute,false);
+    });
+    syncCountSetting();
+    window.addEventListener('app-audio-change',pauseCounting);
+
     /* ---- ステップの組み立て（開始時の時刻をもとに分岐） ---- */
     function buildSteps(hour12, minute){
       const steps = [];
@@ -6615,21 +6787,9 @@ body.modal-open{overflow:hidden;}
         setText('「何分」は、長い針がどの目盛りをさしているかで読むよ。');
       });
       steps.push(()=>{
-        const fiveBase = Math.floor(minute/5)*5;
-        if (minute===0) setText('いちばん上は0分。長い針が12なら「0分」だよ。');
-        else setText(`まず大きい目盛りを5分ずつ数えると、${fiveBase}分まで分かるね。`);
-      });
-      if (minute%5!==0){
-        steps.push(()=>{
-          const fiveBase = Math.floor(minute/5)*5;
-          setText(`そこから小さい目盛りを1分ずつ数えるよ。${fiveBase}分から${minute-fiveBase}目盛り進んでいるね。`);
-        });
-      }
-      steps.push(()=>{
-        setHandGlow('minute', false);
-        drawArrow(MINUTE_HAND_LEN+5, R_CLOCK-4, minuteHandDeg, 'red');
-        highlightMinuteNumber(minute);
-        setText(`${minute}分だね！`, true);
+        setHandGlow('minute',false);
+        drawArrow(MINUTE_HAND_LEN+5,R_CLOCK-4,minuteHandDeg,'red');
+        enterMinuteCount(minute);
       });
 
       if (minute===0){
@@ -6642,9 +6802,6 @@ body.modal-open{overflow:hidden;}
         steps.push(()=>{
           showHintCircle(minuteHandDeg, MINUTE_HAND_LEN);
           setText('長い針が「6」をさしているね。');
-        });
-        steps.push(()=>{
-          setText('12から5分ずつ数えると、5、10、15、20、25、30。だから「30分」だよ。');
         });
         steps.push(()=>{
           setText('そして「30分」は「はん」ともいうよ！ 「30分」と「はん」は同じ意味だよ。', true);
@@ -6679,7 +6836,7 @@ body.modal-open{overflow:hidden;}
     }
     function scheduleAutoAdvance(){
       clearAutoTimer();
-      if(!autoPlay || narrationBox.classList.contains('hidden')) return;
+      if(!autoPlay || countRun || narrationBox.classList.contains('hidden')) return;
       const isLast=(stepIndex===steps.length-1);
       const delay=isLast ? 2300 : autoDelayForCurrentStep();
       const deadline=Date.now()+30000;
@@ -6695,6 +6852,7 @@ body.modal-open{overflow:hidden;}
       },delay);
     }
     function render(){
+      leaveMinuteCount();
       steps[stepIndex]();
       nextBtn.textContent = (stepIndex===steps.length-1) ? 'おわる ✓' : 'つぎへ →';
       backBtn.disabled = (stepIndex===0) || autoPlay;
@@ -6716,6 +6874,7 @@ body.modal-open{overflow:hidden;}
     }
     function start(options={}){
       clearAutoTimer();
+      leaveMinuteCount();
       autoPlay=!!options.auto;
       const state = ReadingMode.getState();
       buildMinuteRing(state.step||5);
@@ -6736,6 +6895,7 @@ body.modal-open{overflow:hidden;}
       clearAutoTimer();
       autoPlay=false;
       const wasOpen=!narrationBox.classList.contains('hidden');
+      leaveMinuteCount();
       if(wasOpen)AppAudio.stopSpeech();
       narrationBox.classList.add('hidden');
       narrationBox.classList.remove('guide-autoplay');
@@ -6764,7 +6924,9 @@ body.modal-open{overflow:hidden;}
       start,
       startAuto:()=>start({auto:true}),
       close,
-      explainCurrent:start
+      explainCurrent:start,
+      pauseCounting,
+      countContext:()=>countMinute===null ? null : {concept:'minute-count',detail:countMode,step:countRun?'counting':'review'}
     };
   })();
 
@@ -9132,7 +9294,7 @@ body.modal-open{overflow:hidden;}
     }
 
     // Load the complete question before speaking so a missing option falls back as a unit.
-    function playParts(ids,serial,fallback,gapless=false,retryRecording=false){
+    function playParts(ids,serial,fallback,gapless=false,retryRecording=false,cue){
       const tracks=ids.map(id=>new Audio('media/'+id+'.mp3'));
       let index=0, timer, started=false;
       const session={pause(){
@@ -9148,19 +9310,25 @@ body.modal-open{overflow:hidden;}
         if(!active())return;
         session.pause();
         recording=null;
-        if(started)showAudioInterruption(serial,fallback,undefined,retryRecording);
+        if(started && cue)cue.end();
+        else if(started)showAudioInterruption(serial,fallback,undefined,retryRecording);
         else fallback();
       }
       function next(){
         if(!active())return;
-        if(index===tracks.length){recording=null;return;}
+        if(index===tracks.length){recording=null;cue?.end();return;}
         const audio=tracks[index];
         const join=Boolean(index && /\/(?:[hd]\d\d|d00-clear)$/.test(ids[index-1]) && /\/(?:m\d\d|m00-clear)$/.test(ids[index]));
         const link=(ids[index-1] !== "tokei-reading/short" && /\/(am|from|answer|exact|points|short|long|longat|reach|before|so)$/.test(ids[index-1])) ||
           /\/(from|until|scale|past|points|end|before|so)$/.test(ids[index]);
         const gap=!gapless && index && !join && !link && !/\/unit-ask-before-\d+$/.test(ids[index]) ? 220 : 0;
         index++;
-        audio.onplaying=()=>{if(active())started=true;};
+        audio.onplaying=()=>{
+          if(active()){
+            started=true;
+            if(index===1)cue?.start();
+          }
+        };
         audio.onended=()=>{if(active()){started=true;next();}};
         timer=setTimeout(()=>{
           if(active())audio.play().then(()=>{if(active())started=true;},fail);
@@ -9228,12 +9396,14 @@ body.modal-open{overflow:hidden;}
       const serial=speakSerial;
       const delay=Number.isFinite(opts.delay)?opts.delay:28;
       function synthesize(){
-        if(serial!==speakSerial || !('speechSynthesis' in window))return;
+        if(serial!==speakSerial)return;
+        if(!('speechSynthesis' in window)){opts.cue?.end();return;}
         let finished=false;
         function failed(){
           if(finished || serial!==speakSerial)return;
           finished=true;
-          showAudioInterruption(serial,synthesize,'読み上げができませんでした。文を読んでつづけられます。');
+          if(opts.cue)opts.cue.end();
+          else showAudioInterruption(serial,synthesize,'読み上げができませんでした。文を読んでつづけられます。');
         }
         try{
           const u=new SpeechSynthesisUtterance(text);
@@ -9242,7 +9412,11 @@ body.modal-open{overflow:hidden;}
           u.rate=Number.isFinite(opts.rate)?opts.rate:0.96;
           u.pitch=Number.isFinite(opts.pitch)?opts.pitch:1.0;
           u.volume=Number.isFinite(opts.volume)?opts.volume:1.0;
-          u.onend=()=>{finished=true;};
+          if(opts.cue)u.onstart=()=>{if(serial===speakSerial)opts.cue.start();};
+          u.onend=()=>{
+            finished=true;
+            if(serial===speakSerial)opts.cue?.end();
+          };
           u.onerror=failed;
           window.speechSynthesis.speak(u);
         }catch(_e){failed();}
@@ -9253,7 +9427,7 @@ body.modal-open{overflow:hidden;}
           const retry=()=>playParts(parts,serial,unavailable,false,true);
           const unavailable=()=>showAudioInterruption(serial,retry,'音声を再生できませんでした。画面の表示で確認できます。',true);
           retry();
-        }else if(parts)playParts(parts,serial,synthesize,opts.gapless===true);
+        }else if(parts)playParts(parts,serial,synthesize,opts.gapless===true,false,opts.cue);
         else if(ids?.length>1)playParts(ids,serial,synthesize,true);
         else if(ids)playRecording(ids,serial,synthesize);
         else synthesize();
@@ -10379,6 +10553,7 @@ body.modal-open{overflow:hidden;}
       const prompt=changed.find(item=>item.el.id==='readingPracticeQuestion');
       const feedback=changed.find(item=>item.el.id==='readingPracticeFeedback');
       const guide=changed.find(item=>item.el.id==='guideNarrationText');
+      if(document.getElementById('guideNarrationText').dataset.countManaged)return;
       if(guide || prompt || feedback){
         // すぐに解答した場合は、すでに答えた設問の読み上げを始めず解説に進む。
         const resolved=feedback?.el.matches('.correct,.wrong') && feedback.el.dataset.hour;
@@ -13776,7 +13951,10 @@ secResetBtn.addEventListener('click',()=>{
   const settingsOverlay = document.getElementById('settingsOverlay');
   const closeSettings = document.getElementById('closeSettings');
   document.body.appendChild(settingsOverlay);
-  settingsBtn.addEventListener('click', ()=>ModalManager.open(settingsOverlay, settingsBtn));
+  settingsBtn.addEventListener('click', ()=>{
+    ReadingGuide.pauseCounting();
+    ModalManager.open(settingsOverlay,settingsBtn);
+  });
   closeSettings.addEventListener('click', ()=>ModalManager.close(settingsOverlay));
   settingsOverlay.addEventListener('click', (e)=>{ if (e.target===settingsOverlay) ModalManager.close(settingsOverlay); });
 
@@ -13837,6 +14015,7 @@ secResetBtn.addEventListener('click',()=>{
     btn.addEventListener('click', ()=>{
       dragStepToggle.querySelectorAll('.seg-btn').forEach(b=>b.classList.toggle('active', b===btn));
       const step = parseInt(btn.dataset.step);
+      ReadingGuide.close();
       if (window.__durationSetDragStep) window.__durationSetDragStep(step);
       ReadingMode.setDragStep(step);
       if (ScheduleMode.setLearningStep) ScheduleMode.setLearningStep(step);
@@ -13866,6 +14045,7 @@ secResetBtn.addEventListener('click',()=>{
     if(toggleSound){ toggleSound.checked=true; toggleSound.dispatchEvent(new Event('change')); }
     hourWrapToggle.querySelector('[data-wrap="1"]')?.click();
     dragStepToggle.querySelector('[data-step="5"]')?.click();
+    document.querySelector('#minuteCountToggle [data-count-mode="ones"]')?.click();
     toggleDigital.checked=true; toggleDigital.dispatchEvent(new Event('change'));
   });
 
@@ -13972,6 +14152,8 @@ window.eduTeacherContext = () => {
   const el = selector => document.querySelector(selector);
   const unit = currentModeKey;
   const unitId = ["duration", "reading", "ampm", "quiz", "beforeafter", "grade3", "schedule"].includes(unit) ? unit : undefined;
+  const count = unit==='reading' ? ReadingGuide.countContext() : null;
+  if(count)return {state:'explanation',unit:unitId,...count};
   const step = unit === 'beforeafter' ? el('.ba-level-btn.active[data-level]')?.dataset.level : unit === 'reading' ? el('.reading-level-btn.active[data-reading-level]')?.dataset.readingLevel : undefined;
   const stepId = ["1", "2", "3", "4", "5"].includes(step) ? step : undefined;
   return {state: "practice", unit: unitId, step: stepId};
