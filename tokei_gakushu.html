@@ -5350,7 +5350,15 @@ body.modal-open{overflow:hidden;}
     function announceCountResult(){
       AppAudio.playSound('complete');
       const label=formatStatusTime(totalMinutes);
-      const recordings=AppAudio.timeParts(label);
+      const hours=Math.floor(totalMinutes/60), minutes=totalMinutes%60;
+      const hh=String(hours).padStart(2,'0'), mm=String(minutes).padStart(2,'0');
+      const complete=lessonRecording(`elapsed-complete-${hh}-${mm}`);
+      let recordings=complete ? [complete] : AppAudio.timeParts(label);
+      if(!recordings && hours>10 && !minutes){
+        const hour=lessonRecording(`elapsed-hour-${hh}`);
+        const rest=minutes ? AppAudio.timeParts(minutes+'分') : [];
+        if(hour && rest)recordings=[hour,...rest];
+      }
       if(recordings)AppAudio.speak(label,{recordings,recordedOnly:true,delay:230});
     }
     function finishAnimation(){
@@ -5405,15 +5413,32 @@ body.modal-open{overflow:hidden;}
       delete durationPanel.dataset.settingClock;
       clockSettingStatus.textContent='';
     }
-    function announceClockSetting(text){
-      AppAudio.speak(text,{delay:0});
+    function settingRecordings(target,time){
+      if(!time){
+        const active=lessonRecording(`setting-${target}-active`);
+        return active ? [active] : null;
+      }
+      const [period,hour,minute]=time;
+      const hh=String(hour).padStart(2,'0'), mm=String(minute).padStart(2,'0');
+      const complete=lessonRecording(`setting-${target}-${period}-${hh}-${mm}`);
+      if(complete)return [complete];
+      const parts=[
+        lessonRecording(`setting-${target}-lead`),
+        lessonRecording(`setting-hour-${period}-${hh}`),
+        lessonRecording(`setting-minute-end-${mm}`)
+      ];
+      return parts.every(Boolean) ? parts : null;
+    }
+    function announceClockSetting(text,target,time){
+      const recordings=settingRecordings(target,time);
+      AppAudio.speak(text,{recordings,delay:0,gapless:true});
     }
     function beginClockSetting(target){
       clearClockSetting();
       durationPanel.dataset.settingClock=target;
       const message=(target==='start'?'開始':'終了')+'時刻を設定中';
       clockSettingStatus.textContent=message;
-      announceClockSetting(message+'。');
+      announceClockSetting(message+'。',target);
     }
     function endClockSetting(target){
       clearTimeout(clockSettingTimer);
@@ -5426,7 +5451,7 @@ body.modal-open{overflow:hidden;}
         const label=target==='start'?'開始':'終了';
         const message=label+'時刻は、'+(period==='am'?'午前':'午後')+hour+'時'+minute+'分です。';
         clockSettingStatus.textContent=message;
-        announceClockSetting(message);
+        announceClockSetting(message,target,[period,hour,minute]);
       },1000);
     }
 
@@ -9226,7 +9251,7 @@ body.modal-open{overflow:hidden;}
           const retry=()=>playParts(parts,serial,unavailable,false,true);
           const unavailable=()=>showAudioInterruption(serial,retry,'音声を再生できませんでした。画面の数字で確認できます。',true);
           retry();
-        }else if(parts)playParts(parts,serial,synthesize);
+        }else if(parts)playParts(parts,serial,synthesize,opts.gapless===true);
         else if(ids?.length>1)playParts(ids,serial,synthesize,true);
         else if(ids)playRecording(ids,serial,synthesize);
         else synthesize();
@@ -9349,6 +9374,132 @@ body.modal-open{overflow:hidden;}
   window.AppAudio=AppAudio;
 
   const lessonRecordingIds=new Set([
+    'elapsed-complete-10-55',
+    'elapsed-complete-11-00',
+    'elapsed-complete-11-05',
+    'elapsed-complete-24-00',
+    'elapsed-hour-13',
+    'elapsed-hour-14',
+    'elapsed-hour-19',
+    'elapsed-hour-20',
+    'elapsed-hour-21',
+    'elapsed-hour-22',
+    'elapsed-hour-23',
+    'sec-elapsed-end-00',
+    'sec-elapsed-end-01',
+    'sec-elapsed-end-02',
+    'sec-elapsed-end-03',
+    'sec-elapsed-end-04',
+    'sec-elapsed-end-05',
+    'sec-elapsed-end-06',
+    'sec-elapsed-end-07',
+    'sec-elapsed-end-08',
+    'sec-elapsed-end-09',
+    'sec-elapsed-end-10',
+    'sec-elapsed-end-11',
+    'sec-elapsed-end-12',
+    'sec-elapsed-end-13',
+    'sec-elapsed-end-14',
+    'sec-elapsed-end-15',
+    'setting-end-active',
+    'setting-end-am-09-00',
+    'setting-end-am-11-59',
+    'setting-end-lead',
+    'setting-end-pm-04-00',
+    'setting-end-pm-04-08',
+    'setting-end-pm-07-10',
+    'setting-end-pm-12-00',
+    'setting-hour-am-01',
+    'setting-hour-am-02',
+    'setting-hour-am-03',
+    'setting-hour-am-04',
+    'setting-hour-am-05',
+    'setting-hour-am-06',
+    'setting-hour-am-07',
+    'setting-hour-am-08',
+    'setting-hour-am-09',
+    'setting-hour-am-10',
+    'setting-hour-am-11',
+    'setting-hour-am-12',
+    'setting-hour-pm-01',
+    'setting-hour-pm-02',
+    'setting-hour-pm-03',
+    'setting-hour-pm-04',
+    'setting-hour-pm-05',
+    'setting-hour-pm-06',
+    'setting-hour-pm-07',
+    'setting-hour-pm-08',
+    'setting-hour-pm-09',
+    'setting-hour-pm-10',
+    'setting-hour-pm-11',
+    'setting-hour-pm-12',
+    'setting-minute-end-00',
+    'setting-minute-end-01',
+    'setting-minute-end-02',
+    'setting-minute-end-03',
+    'setting-minute-end-04',
+    'setting-minute-end-05',
+    'setting-minute-end-06',
+    'setting-minute-end-07',
+    'setting-minute-end-08',
+    'setting-minute-end-09',
+    'setting-minute-end-10',
+    'setting-minute-end-11',
+    'setting-minute-end-12',
+    'setting-minute-end-13',
+    'setting-minute-end-14',
+    'setting-minute-end-15',
+    'setting-minute-end-16',
+    'setting-minute-end-17',
+    'setting-minute-end-18',
+    'setting-minute-end-19',
+    'setting-minute-end-20',
+    'setting-minute-end-21',
+    'setting-minute-end-22',
+    'setting-minute-end-23',
+    'setting-minute-end-24',
+    'setting-minute-end-25',
+    'setting-minute-end-26',
+    'setting-minute-end-27',
+    'setting-minute-end-28',
+    'setting-minute-end-29',
+    'setting-minute-end-30',
+    'setting-minute-end-31',
+    'setting-minute-end-32',
+    'setting-minute-end-33',
+    'setting-minute-end-34',
+    'setting-minute-end-35',
+    'setting-minute-end-36',
+    'setting-minute-end-37',
+    'setting-minute-end-38',
+    'setting-minute-end-39',
+    'setting-minute-end-40',
+    'setting-minute-end-41',
+    'setting-minute-end-42',
+    'setting-minute-end-43',
+    'setting-minute-end-44',
+    'setting-minute-end-45',
+    'setting-minute-end-46',
+    'setting-minute-end-47',
+    'setting-minute-end-48',
+    'setting-minute-end-49',
+    'setting-minute-end-50',
+    'setting-minute-end-51',
+    'setting-minute-end-52',
+    'setting-minute-end-53',
+    'setting-minute-end-54',
+    'setting-minute-end-55',
+    'setting-minute-end-56',
+    'setting-minute-end-57',
+    'setting-minute-end-58',
+    'setting-minute-end-59',
+    'setting-start-active',
+    'setting-start-am-07-10',
+    'setting-start-am-07-25',
+    'setting-start-am-09-00',
+    'setting-start-am-11-59',
+    'setting-start-lead',
+    'setting-start-pm-12-00',
     'sch-prediction-try',
     'duration-zero-elapsed',
     'duration-next-day',
@@ -11997,6 +12148,10 @@ function syncSecElapsed(now=performance.now()){
   if(!secModel.playing) return;
   secModel.elapsed=clampSecElapsed(secModel.playAnchorElapsed + (now-secModel.playAnchorPerf));
 }
+function speakMeasuredSeconds(seconds,delay){
+  const id=lessonRecording('sec-elapsed-end-'+secPad2(seconds));
+  if(id) AppAudio.speak(seconds+'秒です。',{recordings:[id],recordedOnly:true,delay});
+}
 function secondsFrame(now){
   if(!secModel.playing) return;
   syncSecElapsed(now);
@@ -12005,6 +12160,7 @@ function secondsFrame(now){
     AppAudio.playSound('complete');
     secPauseCheckEl.classList.add('hidden'); secPauseCheckEl.replaceChildren();
     renderSecondsPlayer();
+    speakMeasuredSeconds(secModel.duration/1000,230);
     return;
   }
   playSecondsTicks?.(secModel.elapsed/1000);
@@ -12021,6 +12177,7 @@ function playSeconds(){
   const starting=!secModel.paused;
   AppAudio.playSound('start');
   if(starting)AppAudio.speak(secWatchText,{recordings:[lessonRecording('sec-watch-start')]});
+  else AppAudio.stopSpeech();
   if(secModel.finished) resetSecondsPlayer();
   secModel.playAnchorElapsed=secModel.elapsed;
   secModel.playAnchorPerf=performance.now();
@@ -12039,6 +12196,7 @@ function pauseSeconds(){
   secModel.paused=true;
   renderSecondsPlayer();
   renderPauseConceptCheck();
+  speakMeasuredSeconds(roundedElapsedSeconds(secModel.elapsed),120);
 }
 function renderPauseConceptCheck(){
   const item=BONUS_SECONDS[secModel.selectedPerson];
