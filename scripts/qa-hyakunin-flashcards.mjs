@@ -83,7 +83,20 @@ try{
   faults.video=true;await page.locator('#videoBtn').click();
   if(width===1366){
    // Use keyboard on the real native video control, not the app's play handler.
-   await page.locator('#poemVideo').focus();await page.keyboard.press('Space');
+   const player=page.locator('#poemVideo'),requested=()=>requests.some(x=>x.endsWith('/videos/no17.mp4'));
+   await player.focus();await page.keyboard.press('Space');
+   // Chrome's platform-specific native controls may require a pointer rather than
+   // Space on the media element itself. Use the actual native play area, never
+   // the app handler, and require an intercepted MP4 request in either case.
+   await page.waitForTimeout(450);
+   if(!requested()){
+    await player.hover();const box=await player.boundingBox();
+    await player.click({position:{x:24,y:Math.max(10,box.height-24)}});await page.waitForTimeout(450);
+   }
+   if(!requested()){
+    const box=await player.boundingBox();
+    await player.click({position:{x:box.width/2,y:box.height/2}});
+   }
   }else await page.locator('#videoPlayBtn').click();
   await page.locator('#videoError').waitFor({state:'visible',timeout:12000});
   assert.ok(requests.some(x=>x.endsWith('/videos/no17.mp4')));
