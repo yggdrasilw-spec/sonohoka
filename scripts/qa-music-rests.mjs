@@ -41,6 +41,7 @@ try{
     for(const compare of [false,true]){
      await page.evaluate(()=>{window.lastPlan=null;window.tones=[];window.phases=[];window.observer?.disconnect();const el=document.querySelector('#restDemo');window.observer=new MutationObserver(()=>window.phases.push(el.dataset.phase));window.observer.observe(el,{attributes:true,attributeFilter:['data-phase']});});
      await page.locator(compare?'#compare':'#play').click();
+     const visible=await page.evaluate(()=>{const a=document.querySelector('.rest-phase').getBoundingClientRect(),b=document.querySelector('.rest-track').getBoundingClientRect();return a.top>=0&&b.bottom<=innerHeight+1;});assert.ok(visible,id+' timeline is offscreen');
      await page.waitForFunction(()=>document.querySelector('#restDemo')?.dataset.phase==='done',null,{timeout:10000});
      const data=await page.evaluate(()=>({plan:window.lastPlan,tones:window.tones,phases:window.phases,fill:document.querySelector('.rest-fill').style.width}));
      assert.ok(Math.abs(data.plan.next-data.plan.start-expected[id])<1e-8,id);assert.equal(data.tones.length,2,id);
