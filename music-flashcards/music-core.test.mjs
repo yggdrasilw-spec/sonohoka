@@ -60,3 +60,24 @@ test('a partial voice list must not reject Japanese speech; retry a transient im
  list=[{lang:'ja_JP',localService:true}];spoken[0].onerror({error:'voice-unavailable'});await new Promise(r=>setTimeout(r,220));assert.equal(spoken.length,2);assert.equal(spoken[1].voice.lang,'ja_JP');assert.equal(cancels,1);spoken[0].onend();spoken[1].onend();assert.equal(await p,'end');
  const p2=n.speak('この音は？');spoken.at(-1).onerror({error:'not-allowed'});assert.equal(await p2,'error');assert.equal(n.lastError,'not-allowed');assert.equal(spoken.length,3);
 });
+
+test('rest duration endpoints and silent interval match all six note values at 80 BPM',async()=>{
+ const expected={'sixteenth-rest':.1875,'eighth-rest':.375,'quarter-rest':.75,'dotted-quarter-rest':1.125,'half-rest':1.5,'whole-rest':3};
+ for(const compare of [false,true])for(const [id,seconds] of Object.entries(expected)){
+  const q=durationCards.find(q=>q.id===id),audio=new AudioEngine(),calls=[];
+  audio.ctx={currentTime:10};audio.ready=async()=>audio.ctx;
+  audio.tone=(m,t,d)=>calls.push({m,t,d});audio.click=()=>assert.fail('No clicks during a rest demo');
+  const plan=await audio.duration(q,80,compare);
+  assert.equal(calls.length,2,id);
+  assert.ok(Math.abs(plan.next-plan.start-seconds)<1e-9,id);
+  assert.ok(Math.abs(calls[0].t+calls[0].d+.045-plan.start)<1e-9,id);
+  assert.ok(Math.abs(calls[1].t-plan.next)<1e-9,id);
+  assert.ok(Math.abs(plan.start-plan.before-(compare?.75:.1875))<1e-9,id);
+ }
+});
+test('stopped rest cannot schedule either tone after delayed audio startup',async()=>{
+ const audio=new AudioEngine();audio.ctx={currentTime:10};let resume,calls=0;
+ audio.ready=()=>new Promise(r=>resume=r);audio.tone=()=>calls++;
+ const pending=audio.duration(durationCards.find(q=>q.id==='whole-rest'));
+ audio.stop();resume();assert.equal(await pending,null);assert.equal(calls,0);
+});

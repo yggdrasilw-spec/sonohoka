@@ -13,7 +13,7 @@ Object.entries(settings).forEach(([key,v])=>{const x=$('#'+key);if(x.type==='che
 let cardResults=[],choiceDeck=[];
 let screen='home',course='',level=1,grade=6,cumulative=true,publisher='recommend',clef='treble',quiz=[],index=0,revealed=false,correct=0,weak=[],current=null,deckTag='',autoTimer=0,lastScore=null,run=null,raf=0,selectToken=0,checkHands={F:false,J:false,both:false},heldKeys=new Set(),selectedAnswer=null,knowledgeMode='name',pitchNaming='fixed',scaleKey='C';
 const titles={treble:'ト音記号',bass:'ヘ音記号',mixed:'ト音・ヘ音ミックス',duration:'音符・休符',theory:'音楽記号',listen:'リズム聞き分け',melody:'フレーズ聞き分け',tap:'リズム打ち',dual:'左右ちがうリズム',scores:'本物の楽譜'};
-function stop(){narrator.cancel();selectToken++;clearTimeout(autoTimer);if(raf)cancelAnimationFrame(raf);raf=0;if(run){run.active=false;run=null;}audio.stop();heldKeys.clear();}
+function stop(){resetRestDemo();narrator.cancel();selectToken++;clearTimeout(autoTimer);if(raf)cancelAnimationFrame(raf);raf=0;if(run){run.active=false;run=null;}audio.stop();heldKeys.clear();}
 function setScreen(s,html){stop();screen=s;app.innerHTML=html;window.scrollTo({top:0,behavior:'instant'});
  if(['listen','melody','tap','hands','score','finish','choose'].includes(s)){
   const heading=app.querySelector('h1'),p=app.querySelector('section>p');const result=s==='finish'?app.querySelector('.answer')?.textContent?.replace(/(\d+)\s*\/\s*(\d+)/,'$2問中$1問'):null;const text=[heading?.textContent,result,p?.textContent].filter(Boolean).join('。');
@@ -27,7 +27,7 @@ function installNarration(text,automatic=false){
  const b=document.createElement('button');b.type='button';b.className='secondary narration-button';b.id='readJapanese';b.textContent='🔊 日本語で読む';
  const status=document.createElement('span');status.className='subtle';status.setAttribute('role','status');
  box.append(b,status);h.after(box);
- async function readNow(){if(run?.active){status.textContent='リズム打ちが終わってから読もう。';return 'cancelled';}audio.stop();if(raf){cancelAnimationFrame(raf);raf=0;}status.textContent='';delete status.dataset.speechError;status.title='';const result=await narrator.speak(speechText(text));if(box.isConnected&&(result==='unavailable'||result==='error')){const code=narrator.lastError;status.dataset.speechError=code||'unknown';status.textContent=result==='unavailable'?'このブラウザに読み上げ機能がありません。':code==='not-allowed'?'もう一度読み上げボタンを押してね。':code==='start-timeout'?'音声の開始が遅れています。もう一度押してね。':code==='finish-timeout'?'読み上げの終了を確認できませんでした。':'読み上げを開始できませんでした。もう一度押してね。';status.title=code||'';}return result;}
+ async function readNow(){if(run?.active){status.textContent='リズム打ちが終わってから読もう。';return 'cancelled';}resetRestDemo();audio.stop();if(raf){cancelAnimationFrame(raf);raf=0;}status.textContent='';delete status.dataset.speechError;status.title='';const result=await narrator.speak(speechText(text));if(box.isConnected&&(result==='unavailable'||result==='error')){const code=narrator.lastError;status.dataset.speechError=code||'unknown';status.textContent=result==='unavailable'?'このブラウザに読み上げ機能がありません。':code==='not-allowed'?'もう一度読み上げボタンを押してね。':code==='start-timeout'?'音声の開始が遅れています。もう一度押してね。':code==='finish-timeout'?'読み上げの終了を確認できませんでした。':'読み上げを開始できませんでした。もう一度押してね。';status.title=code||'';}return result;}
  b.onclick=()=>readNow();
  return automatic&&settings.narration?readNow():Promise.resolve('unavailable');
 }
@@ -75,12 +75,46 @@ function listenPlayback(){
   finally{preparing=false;card?.removeAttribute('aria-busy');if(token===selectToken&&status?.textContent==='音を準備中…')status.textContent='';}
  }};
 }
+let restRaf=0,restToken=0;
+function resetRestDemo(){
+ restToken++;if(restRaf)cancelAnimationFrame(restRaf);restRaf=0;
+ const panel=$('#restDemo');if(!panel)return;
+ panel.dataset.phase='idle';panel.querySelector('.rest-phase').textContent='音を聞いてみよう';
+ panel.querySelector('.rest-fill').style.width='0%';panel.querySelector('[data-part="before"]').textContent='はじめの音';
+ panel.querySelector('#restStop').disabled=true;
+}
+function restDemoHTML(q){
+ const pct=q.beats/4*100,lengthLabel=({.25:'4分の1',.5:'半',1.5:'1拍半'})[q.beats]||q.beats+'拍';
+ return '<section id="restDemo" class="rest-demo" data-phase="idle" aria-label="休符の長さの見える化"><div class="rest-phase" role="status">音を聞いてみよう</div><div class="rest-sequence"><span data-part="before">はじめの音</span><span data-part="rest">音を出さずに休む</span><span data-part="next">つぎの音</span></div><div class="rest-scale" aria-hidden="true"><div class="rest-track"><div class="rest-span" style="width:'+pct+'%"><div class="rest-fill"></div></div><div class="rest-end" style="left:'+pct+'%"></div></div><div class="rest-ticks"><span>0</span><span>1</span><span>2</span><span>3</span><span>4拍</span></div></div><p class="rest-caption">休む長さ：'+(q.beats===.25?'4分の1拍':q.beats===.5?'半拍':lengthLabel)+'（四分音符＝1拍）</p><button class="secondary" id="restStop" disabled>■ 音を止める</button></section>';
+}
+async function playRestDemo(q,compare=false){
+ resetRestDemo();audio.stop();const token=restToken,screenToken=selectToken,panel=$('#restDemo');
+ if(!panel)return;
+ const status=panel.querySelector('.rest-phase'),before=panel.querySelector('[data-part="before"]'),fill=panel.querySelector('.rest-fill'),stopBtn=panel.querySelector('#restStop');
+ before.textContent=compare?'四分音符（1拍）':'はじめの音';status.textContent='音を準備中…';stopBtn.disabled=false;
+ let plan;
+ try{plan=await audio.duration(q,settings.bpm,compare);}
+ catch(e){if(token===restToken)resetRestDemo();throw e;}
+ if(!plan||token!==restToken||screenToken!==selectToken)return;
+ const update=()=>{
+  if(token!==restToken||screenToken!==selectToken||plan.epoch!==audio.epoch||!panel.isConnected)return;
+  const time=audio.audioTime(),phase=time<plan.before?'waiting':time<plan.start?'before':time<plan.next?'rest':time<plan.end?'next':'done';
+  if(panel.dataset.phase!==phase){
+   panel.dataset.phase=phase;
+   status.textContent=({waiting:'もうすぐ はじまるよ',before:compare?'四分音符を1拍のばす':'はじめの音',rest:'しーっ、休んでいるよ',next:'つぎの音！',done:'ここまで休んだよ'})[phase];
+  }
+  fill.style.width=(100*Math.max(0,Math.min(1,(time-plan.start)/(plan.next-plan.start))))+'%';
+  if(phase==='done'){stopBtn.disabled=true;restRaf=0;}else restRaf=requestAnimationFrame(update);
+ };
+ update();
+}
 function showAnswer(choice){
  if(revealed||screen!=='question')return;revealed=true;selectedAnswer=choice;const q=current,matched=choice===q.answer;
  const detail=q.askMeaning?q.name:q.kind==='pitch'?(q.clef==='bass'?'ヘ音記号':'ト音記号')+'・'+q.n.letter+(q.n.accidental===1?'♯':q.n.accidental===-1?'♭':'')+q.n.octave+' の音。'+(q.keyId?KEYS[q.keyId].label+'では階名が '+q.answer+'。音の高さは同じだよ。':'鍵盤と同じ高さだよ。'):q.detail;
- setScreen('answer',progress()+'<section class="card"><div class="feedback '+(choice===null?'':matched?'good':'try')+'">'+(choice===null?'こたえ':matched?'○ せいかい！':'おしい！ こたえを確認しよう。')+'</div>'+questionVisual(q,true)+'<div class="answer '+(q.askMeaning&&q.kind==='theory'?'long-answer':'')+'">'+esc(q.answer)+'</div>'+(choice!==null&&!matched?'<p class="chosen-answer">えらんだ答え：'+esc(choice)+'</p>':'')+'<p class="answer-detail">'+esc(detail)+'</p>'+(q.id==='breath'?'<p class="subtle">歌の楽譜では V の形がよく使われるよ。コンマに似た形の記号もあるよ。</p>':'')+(q.kind==='pitch'?keyboard(q.n):'')+'<div class="controls">'+(q.kind!=='theory'||q.example?'<button id="play" class="secondary">🔊 音を聞く</button>':'')+(q.kind==='theory'&&q.example?'<button id="compare">音を比べる</button>':'')+(q.kind==='duration'?'<button id="compare">四分音符と比べる</button>':'')+'</div><p class="subtle" id="audio-error"></p><div class="controls">'+(choice===null?'<button id="retry">まだ覚えてない</button><button class="primary" id="next">わかった！</button>':'<button class="primary" id="next">つぎへ</button>')+'</div></section>');
- const play=()=>q.kind==='pitch'?audio.playPitch(q.n):q.kind==='duration'?audio.duration(q,settings.bpm):audio.example(q,settings.bpm);
- if($('#play'))$('#play').onclick=()=>safePlay(play);if($('#compare'))$('#compare').onclick=()=>safePlay(()=>q.kind==='duration'?audio.duration(q,settings.bpm,true):audio.example(q,settings.bpm,true));app.querySelectorAll('[data-midi]').forEach(b=>b.onclick=()=>safePlay(()=>audio.playPitch({midi:Number(b.dataset.midi)})));
+ setScreen('answer',progress()+'<section class="card"><div class="feedback '+(choice===null?'':matched?'good':'try')+'">'+(choice===null?'こたえ':matched?'○ せいかい！':'おしい！ こたえを確認しよう。')+'</div>'+questionVisual(q,true)+'<div class="answer '+(q.askMeaning&&q.kind==='theory'?'long-answer':'')+'">'+esc(q.answer)+'</div>'+(choice!==null&&!matched?'<p class="chosen-answer">えらんだ答え：'+esc(choice)+'</p>':'')+'<p class="answer-detail">'+esc(detail)+'</p>'+(q.id==='breath'?'<p class="subtle">歌の楽譜では V の形がよく使われるよ。コンマに似た形の記号もあるよ。</p>':'')+(q.kind==='pitch'?keyboard(q.n):'')+'<div class="controls">'+(q.kind!=='theory'||q.example?'<button id="play" class="secondary">🔊 音を聞く</button>':'')+(q.kind==='theory'&&q.example?'<button id="compare">音を比べる</button>':'')+(q.kind==='duration'?'<button id="compare">四分音符と比べる</button>':'')+'</div>'+(q.kind==='duration'&&q.rest?restDemoHTML(q):'')+'<p class="subtle" id="audio-error"></p><div class="controls">'+(choice===null?'<button id="retry">まだ覚えてない</button><button class="primary" id="next">わかった！</button>':'<button class="primary" id="next">つぎへ</button>')+'</div></section>');
+ const play=()=>q.kind==='pitch'?audio.playPitch(q.n):q.kind==='duration'?(q.rest?playRestDemo(q):audio.duration(q,settings.bpm)):audio.example(q,settings.bpm);
+ if($('#play'))$('#play').onclick=()=>safePlay(play);if($('#compare'))$('#compare').onclick=()=>safePlay(()=>q.kind==='duration'?(q.rest?playRestDemo(q,true):audio.duration(q,settings.bpm,true)):audio.example(q,settings.bpm,true));app.querySelectorAll('[data-midi]').forEach(b=>b.onclick=()=>safePlay(()=>audio.playPitch({midi:Number(b.dataset.midi)})));
+ if($('#restStop'))$('#restStop').onclick=()=>{resetRestDemo();audio.stop();};
  $('#next').onclick=()=>advance(choice===null||matched);if($('#retry'))$('#retry').onclick=()=>advance(false);
  const token=selectToken;
  const words=q.kind==='pitch'?q.answer+'。'+(q.keyId?'この調でのかいめいだよ。':'五線譜と同じ高さの音だよ。'):q.answer+'。'+detail+(q.id==='breath'?'。息つぎのVの形だよ。':'');
@@ -124,8 +158,8 @@ function endTap(){if(!run)return;const r=run;run.active=false;run=null;if(raf)ca
 function scoreMenu(){setScreen('scores','<section class="panel"><h1>本物の楽譜で聞こう</h1><p>昔の著作権が切れた楽譜から、音の並びを自分たちの楽譜で再現しました。</p><div class="score-select">'+SCORE_EXCERPTS.map(q=>'<button data-score="'+q.id+'"><b>'+q.name+'</b><small>'+q.edition+'</small></button>').join('')+'</div><p class="subtle">原譜から再記譜・合成した短い旋律です。現代の録音や楽譜は使っていません。</p></section>');app.querySelectorAll('[data-score]').forEach(b=>b.onclick=()=>scoreShow(SCORE_EXCERPTS.find(q=>q.id===b.dataset.score)));}
 function scoreShow(q){current=q;let ns=q.notes.map(([l,o,a,d])=>l?note(l,o,a):null),ds=q.notes.map(x=>x[3]);setScreen('score','<section class="card"><h1>'+q.name+'</h1><p class="subtle">'+q.author+'　'+q.edition+'</p><div id="score-notation">'+rhythmSVG(ds,{notes:ns,meter:q.meter,key:q.key})+'</div><p>拍子は4分の'+q.meter+'拍子。'+(q.id==='mushi1910'?'八分音符と八分休符に注目。':'四分音符と八分音符に注目。')+'</p><div class="controls"><button class="primary" id="scorePlay">🔊 楽譜を聞く</button><button id="scoreBack">別の曲へ</button></div><p class="subtle">'+q.rights+'<br><a href="'+q.source+'" target="_blank" rel="noopener">原譜と出典</a></p></section>');$('#scoreBack').onclick=scoreMenu;$('#scorePlay').onclick=()=>safePlay(async()=>{const token=++selectToken;const result=await audio.playPattern(ds,q.tempo,'piano',ns);if(!result||token!==selectToken)return;const {start,end}=result;let sum=0;const times=ds.map(d=>{const t=sum;sum+=Math.abs(d)*60/q.tempo;return t;});function frame(){if(token!==selectToken||screen!=='score')return;const now=audio.audioTime();let i=-1;times.forEach((t,k)=>{if(now>=start+t)i=k;});$('#score-notation').innerHTML=rhythmSVG(ds,{notes:ns,meter:q.meter,key:q.key,active:now<end?i:-1});if(now<end)raf=requestAnimationFrame(frame);}frame();});}
 document.addEventListener('keydown',e=>{if($('#settings').open)return;const k=e.key.toUpperCase();if(screen==='hands'&&['F','J'].includes(k)){e.preventDefault();if(e.repeat)return;heldKeys.add(k);checkHand(k);}else if(screen==='tap'&&(k==='F'||k==='J'||e.code==='Space')){if(e.code==='Space'&&e.target instanceof HTMLButtonElement&&!run?.active)return;e.preventDefault();if(e.repeat)return;tapHit(course==='dual'&&k==='J'?'R':'L');}else if(screen==='question'&&studyMethod==='flash'&&e.code==='Space'&&!(e.target instanceof HTMLButtonElement)){e.preventDefault();showAnswer(null);}});
-document.addEventListener('keyup',e=>heldKeys.delete(e.key.toUpperCase()));window.addEventListener('blur',()=>{heldKeys.clear();if(run?.active)interruptTap();});document.addEventListener('visibilitychange',()=>{if(document.hidden&&run?.active)interruptTap();});
-$('#homeBtn').onclick=home;$('#settingsBtn').onclick=()=>{narrator.cancel();if(run?.active)interruptTap();clearTimeout(autoTimer);$('#settings').showModal();};
+document.addEventListener('keyup',e=>heldKeys.delete(e.key.toUpperCase()));window.addEventListener('blur',()=>{heldKeys.clear();if(run?.active)interruptTap();});document.addEventListener('visibilitychange',()=>{if(document.hidden){if(run?.active)interruptTap();if($('#restDemo')){resetRestDemo();audio.stop();}}});
+$('#homeBtn').onclick=home;$('#settingsBtn').onclick=()=>{if($('#restDemo')){resetRestDemo();audio.stop();}narrator.cancel();if(run?.active)interruptTap();clearTimeout(autoTimer);$('#settings').showModal();};
 Object.defineProperty(window,'musicTeacherState',{get:()=>({unit:course||'menu',problem:current?.id,screen,step:['question','answer','listen','melody','tap'].includes(screen)?'q-'+(index+1)+'-'+screen+(['question','answer'].includes(screen)&&studyMethod==='quiz'?'-quiz':''):screen})});
 home();
 const reviewMode=new URLSearchParams(location.search).get('review-mode'); if(Object.hasOwn(titles,reviewMode))openCourse(reviewMode);

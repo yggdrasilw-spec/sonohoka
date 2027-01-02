@@ -77,7 +77,24 @@ export class AudioEngine{
  }
  async playPitch(n){const epoch=this.epoch;await this.ready();if(epoch!==this.epoch)return;this.stop();this.tone(n.midi,this.ctx.currentTime+.035,.65);}
  async playPattern(ds,bpm=80,kind='tap',ns=null,volume=.27,shouldPlay=()=>true){const epoch=this.epoch;await this.ready();if(epoch!==this.epoch||!shouldPlay())return null;if(kind==='tap')await this.readyPercussion();if(epoch!==this.epoch||!shouldPlay())return null;this.stop();let t=this.ctx.currentTime+.04,s=60/bpm;const start=t;ds.forEach((d,i)=>{if(d>0){if(kind==='tap')this.click(t,false);else this.tone(ns?.[i]?.midi??60,t,s*d*.94,volume,kind==='sustain'?'sustain':'piano');}t+=Math.abs(d)*s;});return {start,end:t};}
- async duration(q,bpm=80,compare=false){const epoch=this.epoch;await this.readyPercussion();if(epoch!==this.epoch)return;this.stop();let t=this.ctx.currentTime+.08,s=60/bpm;if(compare){this.click(t,true,null,true);this.tone(60,t,s*.95,.24,'sustain');t+=2*s;}for(let i=0;i<Math.max(1,Math.ceil(q.beats));i++)this.click(t+i*s,i===0,null,true);if(!q.rest)this.tone(60,t,q.beats*s*.97,.28,'sustain');}
+ async duration(q,bpm=80,compare=false){
+  const epoch=this.epoch;
+  if(q.rest)await this.ready();else await this.readyPercussion();
+  if(epoch!==this.epoch)return null;
+  this.stop();let t=this.ctx.currentTime+.08,s=60/bpm;
+  if(q.rest){
+   // One audible note BEFORE the rest, then absolute silence, then the next note.
+   // The tone helper adds 45ms to its nominal duration; fit that release inside the preceding note.
+   const before=compare?s:s/4,nextLength=s/4;
+   const start=t+before,next=start+q.beats*s,end=next+nextLength;
+   this.tone(60,t,before-.045,.28,'sustain');
+   this.tone(64,next,nextLength-.045,.28,'sustain');
+   return {before:t,start,next,end,beatSeconds:s,compare,epoch:this.epoch};
+  }
+  if(compare){this.click(t,true,null,true);this.tone(60,t,s*.95,.24,'sustain');t+=2*s;}
+  for(let i=0;i<Math.max(1,Math.ceil(q.beats));i++)this.click(t+i*s,i===0,null,true);
+  this.tone(60,t,q.beats*s*.97,.28,'sustain');
+ }
  async example(q,bpm=80,compare=false){
   const epoch=this.epoch;await this.ready();if(q.example?.startsWith('meter'))await this.readyPercussion();if(epoch!==this.epoch)return;this.stop();let t=this.ctx.currentTime+.05,s=60/bpm,e=q.example;
   if(!e)return;const pitches=[60,62,64,67],plain=(time,beat=s,vol=.29,frac=.85)=>{pitches.forEach((m,i)=>this.tone(m,time+i*beat,beat*frac,vol,'sustain'));};

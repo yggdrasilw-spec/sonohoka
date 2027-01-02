@@ -21,7 +21,7 @@ export const DURATIONS=[
  ['half','二分音符','2分音符',2,0,3],['half-rest','二分休符','2分休符',2,1,3],['whole','全音符','全音符',4,0,4],['whole-rest','全休符','全休符',4,1,4],
  ['dotted-half','付点二分音符','付点2分音符',3,0,4],['dotted-quarter','付点四分音符','付点4分音符',1.5,0,4],['sixteenth','十六分音符','16分音符',.25,0,4],['sixteenth-rest','十六分休符','16分休符',.25,1,5],['dotted-eighth','付点八分音符','付点8分音符',.75,0,5],['dotted-quarter-rest','付点四分休符','付点4分休符',1.5,1,5]
 ];
-export const durationCards=DURATIONS.map(([id,name,short,beats,rest,grade])=>({id,kind:'duration',name,short,beats,rest,grade,answer:name,detail:id==='whole-rest'?'ふつうは四分音符4つ分。小節全体の休みを示すこともあるよ。':(rest?'音を出さずに':'音をのばして')+'、四分音符を1拍とすると '+beats+' 拍。'}));
+export const durationCards=DURATIONS.map(([id,name,short,beats,rest,grade])=>({id,kind:'duration',name,short,beats,rest,grade,answer:name,detail:id==='whole-rest'?'ここでは4分の4拍子の例だよ。四分音符4つ分、1小節ぜんぶ休むよ。ほかの拍子でも1小節全体の休みを表すことがあるよ。':(rest?'音を出さずに':'音をのばして')+'、四分音符を1拍とすると '+beats+' 拍。'}));
 const t=(id,symbol,name,meaning,grade,category,example)=>({kind:'theory',id,symbol,name,answer:name,detail:meaning,grade,category,example});
 export const theoryCards=[
  t('treble','gClef','ト音記号','第2線のソ（G）を示すよ。',3,'clef'),
