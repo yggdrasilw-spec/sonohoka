@@ -122,3 +122,24 @@ export function melodyPairs(level=1){
   return {id:'melody-'+level+'-'+(i+1),kind:'melody',clef,ds:[...ds],a:convert(steps),b:convert(changed),difference:at};
  });
 }
+
+// Keep beginning note-name choices within the studied range; use related
+// distractors from the active course before widening to the same category.
+export function quizChoices(q,deck,shuffle=a=>a){
+ if(q.kind==='pitch'){
+   if(q.n.accidental!==0&&!q.keyId)return q.options;
+   const names=new Set(deck.filter(x=>x.kind==='pitch'&&(x.n.accidental===0||x.keyId)).map(x=>x.answer));
+   const options=q.options.filter(x=>names.has(x)||x===q.answer);
+   return options.length>=2?options:q.options;
+ }
+ const bank=q.kind==='duration'?durationCards:theoryCards;
+ const answer=x=>q.askMeaning?(q.kind==='duration'?String(x.beats)+'拍':x.detail):x.name;
+ const inGroup=x=>q.kind==='duration'?x.rest===q.rest:x.category===q.category;
+ const choices=[q.answer];
+ const add=items=>{for(const x of shuffle([...items])){const a=answer(x);if(a!==undefined&&!choices.includes(a))choices.push(a);if(choices.length>=4)break;}};
+ add(deck.filter(x=>x.kind===q.kind&&inGroup(x)));
+ if(choices.length<4)add(deck.filter(x=>x.kind===q.kind));
+ if(choices.length<4)add(bank.filter(inGroup));
+ if(choices.length<4)add(bank);
+ return shuffle(choices.slice(0,4));
+}

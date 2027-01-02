@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {note,staffStep,fixedName,degreeName,hertz,pitchCards,relativePitchCards,durationCards,theoryDeck,rhythmic,onsetBeats,signature,rhythmOptions,matchTaps,melodyPairs,SCORE_EXCERPTS} from './music-core.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {note,staffStep,fixedName,degreeName,hertz,pitchCards,relativePitchCards,durationCards,theoryDeck,rhythmic,onsetBeats,signature,rhythmOptions,matchTaps,melodyPairs,quizChoices,theoryCards,SCORE_EXCERPTS} from './music-core.mjs';
 test('pitch identity independent of staff position and scale degree',()=>{const c=note('C',4);assert.equal(c.midi,60);assert.equal(staffStep(c,'treble'),-2);assert.equal(staffStep(c,'bass'),10);const g=note('G',4);assert.equal(fixedName(g),'ソ');assert.equal(degreeName(g,{tonic:'C'}),'ソ');assert.equal(degreeName(g,{tonic:'G'}),'ド');assert.equal(hertz(note('A',4).midi),440);assert.throws(()=>degreeName(g));});
 test('pitch ranges, options unique and correct, note spelling preserves octave',()=>{for(const clef of ['treble','bass','mixed'])for(let level=1;level<=4;level++){const cards=pitchCards(clef,level);assert(cards.length>=3);assert.equal(new Set(cards.map(q=>q.id)).size,cards.length);for(const q of cards){assert(q.options.includes(q.answer));assert.equal(new Set(q.options).size,q.options.length);assert.equal(q.n.midi,note(q.n.letter,q.n.octave,q.n.accidental).midi);}}});
 test('durations and publisher grades are distinguished from recommendations',()=>{assert.equal(durationCards.find(q=>q.id==='dotted-quarter').beats,1.5);assert.equal(durationCards.find(q=>q.id==='eighth-rest').rest,1);assert(theoryDeck({grade:4,publisher:'kyogei',cumulative:false}).some(q=>q.id==='staccato'));assert(!theoryDeck({grade:4,publisher:'kyogei',cumulative:false}).some(q=>q.id==='bass'));assert(theoryDeck({grade:5,publisher:'kyogei',cumulative:false}).some(q=>q.id==='bass'));assert.equal(theoryDeck({grade:1,publisher:'kyogei'}).length,0);});
@@ -10,3 +10,18 @@ test('explicitly old public-domain score excerpts sum to bars; source attributio
 test('relative G-major cards preserve F-sharp and same physical G',()=>{const g=relativePitchCards('treble',3,'G');assert.equal(g.find(x=>x.n.letter==='G').answer,'ド');assert.equal(g.find(x=>x.n.letter==='G').n.midi,67);assert.equal(g.find(x=>x.n.letter==='F').n.accidental,1);assert.equal(g.find(x=>x.n.letter==='F').answer,'シ');const a=relativePitchCards('bass',3,'Am');assert.equal(a.find(x=>x.n.letter==='A').answer,'ラ');assert(theoryDeck({grade:2,publisher:'kyoiku',mode:'duration',cumulative:false}).some(x=>x.id==='whole'));});
 
 test('melodic pair choices have same onset and initial pitch, exactly one different later pitch',()=>{for(let l=1;l<=4;l++)for(const q of melodyPairs(l)){assert.equal(q.a.length,q.b.length);assert.equal(q.a.length,q.ds.length);assert.equal(q.a[0].midi,q.b[0].midi);const d=q.a.map((n,i)=>n.midi!==q.b[i].midi?i:-1).filter(i=>i>=0);assert.deepEqual(d,[q.difference]);assert(q.difference>0);assert.equal(q.ds.reduce((sum,n)=>sum+n,0),4);}});
+
+test('quiz choices respect early pitch range, include correct answer exactly once, and work for all other decks',()=>{
+ for(const clef of ['treble','bass','mixed'])for(let level=1;level<=4;level++){
+  for(const deck of [pitchCards(clef,level),relativePitchCards(clef,level,'G')]){
+   for(const q of deck){const opts=quizChoices(q,deck);assert(opts.includes(q.answer));assert.equal(opts.length,new Set(opts).size);if(level<=2)assert.equal(opts.length,level===1?3:5);}
+  }
+ }
+ for(const deck of [durationCards,theoryCards])for(const source of deck)for(const askMeaning of [false,true]){
+  const q={...source,askMeaning,answer:askMeaning?(source.kind==='duration'?String(source.beats)+'拍':source.detail):source.name};
+  const opts=quizChoices(q,deck);assert.equal(opts.length,4);assert.equal(new Set(opts).size,4);assert(opts.includes(q.answer));
+ }
+});
+
+import {symbolVisual} from './notation.mjs';
+test('school singing breath mark is a V between two notes',()=>{const svg=symbolVisual(theoryCards.find(q=>q.id==='breath'));assert(svg.includes('M218 35L228 53L238 35'));assert(!svg.includes(String.fromCodePoint(0xe4ce)));});
