@@ -93,6 +93,25 @@ button:focus-visible,input:focus-visible{outline:3px solid #2e5a88;outline-offse
 #mainBtn:active{transform:translateY(3px);box-shadow:0 2px 0 #7e2a20}
 @keyframes pop{0%{transform:scale(.97)}55%{transform:scale(1.02)}100%{transform:scale(1)}}
 .pop{animation:pop .35s}
+/* ---------- 映像で味わう ---------- */
+#videoBtn{display:none;background:#274961;border-color:#274961;color:#fff}
+#videoBtn.on{display:block}
+.cell .vm{flex:0 0 auto;font-size:13px}
+#videoScr{background:#1d1a15;color:#f5eedd;padding:22px 40px 26px;z-index:30}
+#videoHead{display:flex;align-items:center;gap:18px;margin-bottom:14px}
+#videoHead h2{font-size:32px;color:#f5eedd}
+#videoClose{margin-left:auto;background:#fffdf6;border:2.5px solid #c9ab72;border-radius:12px;font-size:20px;font-weight:700;color:#4a3b26;padding:10px 26px;min-height:52px}
+#videoWrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
+#poemVideo{width:min(920px,100%);max-height:100%;aspect-ratio:16/9;background:#000;border-radius:16px;box-shadow:0 10px 34px rgba(0,0,0,.5)}
+#videoSub{position:absolute;left:0;right:0;bottom:108px;margin:0 auto;width:max-content;max-width:92%;text-align:center;background:rgba(24,19,12,.58);border-radius:16px;padding:10px 30px 12px;pointer-events:none}
+#videoKu{font-size:31px;line-height:1.45;color:#fdf6e3}
+#videoKu .shimo{color:#f2b8a0}
+#videoAuthor{font-size:21px;color:#cbb98f;margin-top:4px}
+#videoCtrls{display:flex;justify-content:center;gap:16px;margin-top:14px}
+.vbtn{background:#b03a2e;color:#fff;font-size:23px;font-weight:700;border-radius:14px;padding:14px 38px;min-height:60px;box-shadow:0 4px 0 #7e2a20}
+.vbtn.sub{background:#fffdf6;color:#4a3b26;border:2.5px solid #c9ab72;box-shadow:none}
+#detailVideoBtn{display:block;width:100%;background:#274961;color:#fff;font-size:23px;font-weight:700;border-radius:14px;padding:16px 20px;margin-bottom:20px;min-height:62px}
+@media (prefers-reduced-motion:reduce){#detailPanel,#detailScrim{transition:none}}
 /* ---------- 詳細ドロワー ---------- */
 #detailScrim{position:absolute;inset:0;background:rgba(43,36,24,.38);opacity:0;pointer-events:none;transition:opacity .25s;z-index:20}
 #detailScrim.on{opacity:1;pointer-events:auto}
@@ -191,6 +210,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #2e5a88;outline-offse
     <button class="topbtn" id="hintBtn">情景ヒント：あり</button>
     <button class="topbtn" id="soundBtn">🔊</button>
     <button class="topbtn" id="detailBtn">📖 詳細</button>
+    <button class="topbtn" id="videoBtn">🎬 映像で味わう</button>
     <span id="progress"></span>
   </div>
   <div id="bar"><div id="barfill"></div></div>
@@ -227,6 +247,20 @@ button:focus-visible,input:focus-visible{outline:3px solid #2e5a88;outline-offse
 </section>
 
 <!-- 詳細ドロワー -->
+<!-- 映像で味わう（答え表示後のみ入口が出る） -->
+<section class="screen" id="videoScr" aria-hidden="true">
+  <div id="videoHead"><h2 id="videoTitle" class="serif">映像で味わう</h2><button id="videoClose">とじる ✕</button></div>
+  <div id="videoWrap"><video id="poemVideo" preload="none" playsinline controls></video></div>
+  <div id="videoSub">
+    <div id="videoKu" class="serif"></div>
+    <div id="videoAuthor"></div>
+  </div>
+  <div id="videoCtrls">
+    <button class="vbtn" id="videoPlayBtn">▶ 再生</button>
+    <button class="vbtn sub" id="videoSpeakBtn">🔊 読み上げ</button>
+  </div>
+</section>
+
 <div id="detailScrim"></div>
 <aside id="detailPanel" aria-hidden="true">
   <div id="detailHead"><h2>歌の詳細</h2><button id="detailClose">とじる ✕</button></div>
@@ -255,7 +289,10 @@ try{const s=JSON.parse(localStorage.getItem(LS_SET)||"{}");
   if(typeof s.sound==="boolean")soundOn=s.sound;}catch(e){}
 function saveSel(){try{localStorage.setItem(LS_SEL,JSON.stringify([...selected]))}catch(e){}}
 function saveSet(){try{localStorage.setItem(LS_SET,JSON.stringify({flow:flowMode,order,speed,sound:soundOn}))}catch(e){}}
-let deck=[],pos=0,phase=0,hintVisible=false,timer=null,gen=0,detailOpen=false;
+let deck=[],pos=0,phase=0,hintVisible=false,timer=null,gen=0,detailOpen=false,videoOpen=false;
+/* 映像のある歌（完成した首から順次追加。入口は答え表示後のみ） */
+const VIDEOS={4:"no04",17:"no17",33:"no33",87:"no87"};
+const hasVideo=p=>!!(p&&VIDEOS[p.no]);
 /* phase: 0=上の句 / 1=ヒント表示済み(step) / 2=答え表示 */
 const SPEEDS={"0":null,"slow":{show:4200,ans:3400},"mid":{show:3000,ans:2600},"fast":{show:1900,ans:2000}};
 const FLOW_LABEL={step:"段階表示",hint:"ヒントあり",none:"ヒントなし",full:"全文表示"};
@@ -289,7 +326,7 @@ function buildSelect(){
     const lab=document.createElement("label");lab.className="cell"+(selected.has(p.no)?" on":"");
     lab.title=`第${p.no}首 ${p.kami}（${p.author}）`;
     lab.innerHTML=`<input type="checkbox" ${selected.has(p.no)?"checked":""} aria-label="第${p.no}首">
-      <span class="no${p.fame==="general"?" gen":""}">${p.no}</span><span class="ph serif">${esc(p.ku[0])}</span>`;
+      <span class="no${p.fame==="general"?" gen":""}">${p.no}</span><span class="ph serif">${esc(p.ku[0])}</span>${hasVideo(p)?'<span class="vm" title="映像あり">🎬</span>':""}`;
     lab.querySelector("input").addEventListener("change",e=>{
       e.target.checked?selected.add(p.no):selected.delete(p.no);
       lab.classList.toggle("on",e.target.checked);saveSel();syncSelCount();syncHome();});
@@ -313,8 +350,8 @@ document.querySelectorAll(".rangeBtn").forEach(b=>b.onclick=()=>{
   for(let n=a;n<=z;n++)all?selected.delete(n):selected.add(n);
   saveSel();buildSelect();syncHome();});
 /* ---- 読み上げ（答え表示時のみ呼ぶ） ---- */
-function speak(text,onEnd){
-  if(!soundOn||!text||typeof SpeechSynthesisUtterance!=="function"||!("speechSynthesis"in window)){if(onEnd)setTimeout(onEnd,600);return}
+function speak(text,onEnd,force){
+  if((!soundOn&&!force)||!text||typeof SpeechSynthesisUtterance!=="function"||!("speechSynthesis"in window)){if(onEnd)setTimeout(onEnd,600);return}
   speechSynthesis.cancel();
   const u=new SpeechSynthesisUtterance(text);u.lang="ja-JP";u.rate=.92;
   let done=false;const fin=()=>{if(!done){done=true;if(onEnd)onEnd()}};
@@ -322,7 +359,7 @@ function speak(text,onEnd){
 }
 function stopAuto(){gen++;if(timer){clearTimeout(timer);timer=null}}
 function scheduleAuto(){
-  if(speed==="0"||detailOpen)return;
+  if(speed==="0"||detailOpen||videoOpen)return;
   const g=gen;
   if(phase<2){timer=setTimeout(()=>{if(g===gen)advance()},SPEEDS[speed].show);}
 }
@@ -382,6 +419,11 @@ function syncStage(){
   if(phase===2)$("mainBtn").textContent=pos+1>=deck.length?"おわりへ →":"次へ →";
   else if(flowMode==="step"&&phase===0)$("mainBtn").textContent="情景ヒントを見る";
   else $("mainBtn").textContent="答えを見る";
+  syncVideoBtn();
+}
+function syncVideoBtn(){
+  /* 入口は答え表示後（phase===2）かつ映像のある歌だけ。ヒント段階では出さない */
+  $("videoBtn").classList.toggle("on",phase===2&&hasVideo(deck[pos]));
 }
 function syncTop(){
   $("hintBtn").textContent="情景ヒント："+(hintVisible?"あり":"なし");
@@ -391,7 +433,7 @@ function syncTop(){
 }
 function applyHint(){$("imgFrame").classList.toggle("hiddenImg",!hintVisible);syncTop();}
 function advance(){
-  if(detailOpen)return;
+  if(detailOpen||videoOpen)return;
   if(phase===2){next();return}
   if(flowMode==="step"&&phase===0){
     stopAuto();phase=1;hintVisible=true;applyHint();syncStage();scheduleAuto();return;
@@ -413,9 +455,9 @@ function speakAndAuto(p){
   const parts=typeof HYAKUNIN_PRONUNCIATION==="undefined"?null:HYAKUNIN_PRONUNCIATION[p.no];
   const reading=parts?.join(" ").replaceAll(" ","、");
   speak(reading&&reading+"。",()=>{
-    if(speed==="0"||g!==gen||detailOpen)return;
+    if(speed==="0"||g!==gen||detailOpen||videoOpen)return;
     const wait=Math.max(350,SPEEDS[speed].ans-(Date.now()-t0));
-    timer=setTimeout(()=>{if(g===gen&&!detailOpen)next()},wait);
+    timer=setTimeout(()=>{if(g===gen&&!detailOpen&&!videoOpen)next()},wait);
   });
 }
 function next(){
@@ -446,9 +488,11 @@ function openDetail(){
     rows.push(["意味",p.meaning]);
     if(p.background&&p.background!=="不明")rows.push(["背景",p.background]);
     if(p.notation_note)rows.push(["表記について",p.notation_note]);
+    if(hasVideo(p))html+=`<button id="detailVideoBtn">🎬 映像で味わう</button>`;
     html+=rows.map(([k,v])=>`<dl class="drow"><dt>${k}</dt><dd>${esc(v)}</dd></dl>`).join("");
   }
   $("detailBody").innerHTML=html;$("detailBody").scrollTop=0;
+  const dvb=$("detailVideoBtn");if(dvb)dvb.onclick=()=>{closeDetail(true);openVideo();};
   $("detailPanel").classList.add("on");$("detailPanel").setAttribute("aria-hidden","false");
   $("detailScrim").classList.add("on");
 }
@@ -464,6 +508,46 @@ function closeDetail(silent){
     else timer=setTimeout(()=>{if(g===gen)next()},SPEEDS[speed].ans);
   }
 }
+/* ---- 映像で味わう ---- */
+function openVideo(){
+  const p=deck[pos];if(!p||phase<2||!hasVideo(p))return;
+  videoOpen=true;stopAuto();
+  if("speechSynthesis"in window)speechSynthesis.cancel();
+  const v=$("poemVideo"),base="videos/"+VIDEOS[p.no];
+  v.poster=base+".jpg";v.src=base+".mp4";v.preload="none";
+  $("videoTitle").textContent=`第${p.no}首　映像で味わう`;
+  $("videoKu").innerHTML=esc(p.ku.slice(0,3).join("　"))+`<br><span class="shimo">${esc(p.ku.slice(3).join("　"))}</span>`;
+  $("videoAuthor").textContent=p.author;
+  $("videoPlayBtn").textContent="▶ 再生";
+  $("videoScr").setAttribute("aria-hidden","false");
+  show("videoScr");
+  /* 自動再生しない。タップで再生（音が出るため・動きを減らす設定でも安全） */
+}
+function closeVideo(){
+  if(!videoOpen)return;videoOpen=false;
+  const v=$("poemVideo");v.pause();v.removeAttribute("src");v.load();
+  if("speechSynthesis"in window)speechSynthesis.cancel();
+  $("videoScr").setAttribute("aria-hidden","true");
+  show("cardScr");
+  if(speed!=="0"&&phase===2){const g=gen;timer=setTimeout(()=>{if(g===gen&&!detailOpen&&!videoOpen)next()},SPEEDS[speed].ans);}
+}
+$("videoBtn").onclick=openVideo;
+$("videoClose").onclick=closeVideo;
+$("videoPlayBtn").onclick=()=>{
+  const v=$("poemVideo");
+  if(v.paused||v.ended){if(v.ended)v.currentTime=0;v.play().catch(()=>{});}
+  else v.pause();
+};
+$("poemVideo").addEventListener("play",()=>{$("videoPlayBtn").textContent="⏸ 一時停止";});
+$("poemVideo").addEventListener("pause",()=>{$("videoPlayBtn").textContent="▶ 再生";});
+$("poemVideo").addEventListener("ended",()=>{$("videoPlayBtn").textContent="↻ もう一度";});
+$("videoSpeakBtn").onclick=()=>{
+  const p=deck[pos];if(!p)return;
+  const parts=typeof HYAKUNIN_PRONUNCIATION==="undefined"?null:HYAKUNIN_PRONUNCIATION[p.no];
+  const reading=parts?.join(" ").replaceAll(" ","、");
+  /* 明示的に押したときは読み上げ設定がOFFでも読む */
+  speak(reading&&reading+"。",null,true);
+};
 /* ---- 操作 ---- */
 $("mainBtn").onclick=advance;
 $("nextBtn").onclick=()=>{if(!detailOpen)next();};
@@ -485,6 +569,7 @@ $("detailBtn").onclick=openDetail;
 $("detailClose").onclick=()=>closeDetail(false);
 $("detailScrim").onclick=()=>closeDetail(false);
 document.addEventListener("keydown",e=>{
+  if(videoOpen){if(e.key==="Escape")closeVideo();return}
   if(detailOpen){if(e.key==="Escape"||e.key==="d"||e.key==="D")closeDetail(false);return}
   if(!$("cardScr").classList.contains("on"))return;
   if(e.key===" "||e.key==="Enter"){e.preventDefault();advance();}
@@ -501,7 +586,8 @@ function fit(){
 addEventListener("resize",fit);addEventListener("orientationchange",fit);
 if(window.visualViewport)visualViewport.addEventListener("resize",fit);
 syncHome();syncSettings();syncTop();fit();
-window.__test={POEMS,start,render,reveal,next,prev,advance,openDetail,closeDetail,
+window.__test={POEMS,start,render,reveal,next,prev,advance,openDetail,closeDetail,openVideo,closeVideo,hasVideo,VIDEOS,
+  get videoOpen(){return videoOpen},
   get deck(){return deck},get pos(){return pos},get phase(){return phase},
   get hintVisible(){return hintVisible},get selected(){return selected},
   setFlow:v=>{flowMode=v;saveSet();syncSettings();syncHome();},
