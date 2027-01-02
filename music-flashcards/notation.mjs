@@ -46,9 +46,18 @@ export function symbolVisual(q){
  return '<div class="theory-symbol" style="font-family:Georgia,serif;font-style:italic">'+xesc(q.symbol)+'</div>';
 }
 export class AudioEngine{
- constructor(){this.ctx=null;this.nodes=new Set();this.master=null;}
+ constructor(){this.ctx=null;this.nodes=new Set();this.master=null;this.percussion=null;this.percussionLoading=null;this.hitSound='clap';this.epoch=0;}
  async ready(){if(!this.ctx){const C=window.AudioContext||window.webkitAudioContext;if(!C)throw new Error('音が使えません');this.ctx=new C();this.master=this.ctx.createGain();this.master.gain.value=.55;this.master.connect(this.ctx.destination);}if(this.ctx.state!=='running')await this.ctx.resume();return this.ctx;}
- stop(){for(const n of this.nodes){try{n.stop();}catch{}}this.nodes.clear();}
+ async readyPercussion(){
+  await this.ready();
+  if(this.percussion)return;
+  if(!this.percussionLoading)this.percussionLoading=Promise.all(['handclap.wav','djembe-hit.wav'].map(async file=>{
+   const response=await fetch(new URL('./audio/'+file,import.meta.url));if(!response.ok)throw Error('Percussion audio unavailable');
+   return this.ctx.decodeAudioData(await response.arrayBuffer());
+  })).then(([clap,drum])=>{this.percussion={clap,drum};}).finally(()=>{this.percussionLoading=null;});
+  await this.percussionLoading;
+ }
+ stop(){this.epoch++;for(const n of this.nodes){try{n.stop();}catch{}}this.nodes.clear();}
  tone(midi,t,d=.55,volume=.27,kind='piano'){
   const c=this.ctx;if(!c)return;const freq=hertz(midi),dur=Math.max(.06,d);
   // Local synthesis, no external audio: piano-like attack and natural decaying overtones;
@@ -56,12 +65,21 @@ export class AudioEngine{
   const partials=kind==='sustain'?[[1,1],[2,.12]]:[[1,1],[2,.30],[3,.13],[4,.065]];
   partials.forEach(([harmonic,amplitude])=>{const o=c.createOscillator(),g=c.createGain(),v=volume*amplitude/1.5;o.type='sine';o.frequency.value=freq*harmonic;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.0002,v),t+.009);if(kind!=='sustain')g.gain.exponentialRampToValueAtTime(Math.max(.0002,v*.24),t+dur*.8);else g.gain.setValueAtTime(Math.max(.0002,v*.8),t+Math.min(.03,dur*.35));g.gain.exponentialRampToValueAtTime(.0001,t+dur+.035);o.connect(g);g.connect(this.master);this.nodes.add(o);o.onended=()=>{this.nodes.delete(o);o.disconnect();g.disconnect();};o.start(t);o.stop(t+dur+.045);});
  }
- click(t,accent=false,side=0){this.tone(accent?91:side?75:82,t,.065,accent?.30:.18,'piano');}
- async playPitch(n){await this.ready();this.stop();this.tone(n.midi,this.ctx.currentTime+.035,.65);}
- async playPattern(ds,bpm=80,kind='tap',ns=null,volume=.27,shouldPlay=()=>true){await this.ready();if(!shouldPlay())return null;this.stop();let t=this.ctx.currentTime+.04,s=60/bpm;const start=t;ds.forEach((d,i)=>{if(d>0){if(kind==='tap')this.click(t,false);else this.tone(ns?.[i]?.midi??60,t,s*d*.94,volume,kind==='sustain'?'sustain':'piano');}t+=Math.abs(d)*s;});return {start,end:t};}
- async duration(q,bpm=80,compare=false){await this.ready();this.stop();let t=this.ctx.currentTime+.08,s=60/bpm;if(compare){this.click(t,true);this.tone(60,t,s*.95,.24,'sustain');t+=2*s;}for(let i=0;i<Math.max(1,Math.ceil(q.beats));i++)this.click(t+i*s,i===0);if(!q.rest)this.tone(60,t,q.beats*s*.97,.28,'sustain');}
+ click(t,accent=false,side=null,guide=false){
+  if(!this.percussion)throw Error('Percussion audio not ready');
+  const kind=guide?'drum':side===0?'clap':side===1?'drum':this.hitSound;
+  const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();source.buffer=this.percussion[kind];
+  // A quiet, higher drum guide remains distinguishable from the student's actual hit.
+  source.playbackRate.value=guide?1.65:1;
+  gain.gain.value=guide?(accent?.30:.16):kind==='clap'?(accent?.95:.82):(accent?.65:.53);
+  source.connect(gain);gain.connect(this.master);this.nodes.add(source);
+  source.onended=()=>{this.nodes.delete(source);source.disconnect();gain.disconnect();};source.start(Math.max(t,this.ctx.currentTime));
+ }
+ async playPitch(n){const epoch=this.epoch;await this.ready();if(epoch!==this.epoch)return;this.stop();this.tone(n.midi,this.ctx.currentTime+.035,.65);}
+ async playPattern(ds,bpm=80,kind='tap',ns=null,volume=.27,shouldPlay=()=>true){const epoch=this.epoch;await this.ready();if(epoch!==this.epoch||!shouldPlay())return null;if(kind==='tap')await this.readyPercussion();if(epoch!==this.epoch||!shouldPlay())return null;this.stop();let t=this.ctx.currentTime+.04,s=60/bpm;const start=t;ds.forEach((d,i)=>{if(d>0){if(kind==='tap')this.click(t,false);else this.tone(ns?.[i]?.midi??60,t,s*d*.94,volume,kind==='sustain'?'sustain':'piano');}t+=Math.abs(d)*s;});return {start,end:t};}
+ async duration(q,bpm=80,compare=false){const epoch=this.epoch;await this.readyPercussion();if(epoch!==this.epoch)return;this.stop();let t=this.ctx.currentTime+.08,s=60/bpm;if(compare){this.click(t,true,null,true);this.tone(60,t,s*.95,.24,'sustain');t+=2*s;}for(let i=0;i<Math.max(1,Math.ceil(q.beats));i++)this.click(t+i*s,i===0,null,true);if(!q.rest)this.tone(60,t,q.beats*s*.97,.28,'sustain');}
  async example(q,bpm=80,compare=false){
-  await this.ready();this.stop();let t=this.ctx.currentTime+.05,s=60/bpm,e=q.example;
+  const epoch=this.epoch;await this.ready();if(q.example?.startsWith('meter'))await this.readyPercussion();if(epoch!==this.epoch)return;this.stop();let t=this.ctx.currentTime+.05,s=60/bpm,e=q.example;
   if(!e)return;const pitches=[60,62,64,67],plain=(time,beat=s,vol=.29,frac=.85)=>{pitches.forEach((m,i)=>this.tone(m,time+i*beat,beat*frac,vol,'sustain'));};
   const volumes={'very-soft':.065,'soft':.11,'medium-soft':.17,'medium-loud':.30,'loud':.43,'very-loud':.59};
   if(e in volumes){if(compare){plain(t);t+=5*s;}plain(t,s,volumes[e]);}

@@ -28,3 +28,17 @@ test('school singing breath mark is a V between two notes',()=>{const svg=symbol
 
 import {AudioEngine} from './notation.mjs';
 test('cancelled audio startup never stops another sound or schedules old question',async()=>{const engine=new AudioEngine();let resume;engine.ready=()=>new Promise(r=>resume=r);let stops=0,clicks=0;engine.stop=()=>stops++;engine.click=()=>clicks++;let active=true;const pending=engine.playPattern([1,1],80,'tap',null,.27,()=>active);active=false;resume();assert.equal(await pending,null);assert.equal(stops,0);assert.equal(clicks,0);});
+
+import {JapaneseNarration,speechText} from './narration.mjs';
+import {readFileSync} from 'node:fs';
+test('Japanese pronunciation and speech cancellation are separate from music',async()=>{
+ const spoken=[];let cancelled=0;class U{constructor(text){this.text=text;}}
+ const env={SpeechSynthesisUtterance:U,speechSynthesis:{getVoices:()=>[{lang:'ja-JP',localService:true}],speak:u=>spoken.push(u),cancel:()=>cancelled++}};
+ const n=new JapaneseNarration(env);const first=n.speak(speechText('四分音符、ト音記号、♯'));assert.match(spoken[0].text,/しぶおんぷ、トおんきごう、シャープ/);assert.equal(spoken[0].lang,'ja-JP');
+ const second=n.speak('せいかい');assert.equal(await first,'cancelled');assert.equal(cancelled,1);spoken[0].onend();spoken[1].onend();assert.equal(await second,'end');assert.equal(await new JapaneseNarration({}).speak('こんにちは'),'unavailable');
+});
+test('licensed percussion samples are small mono PCM with fast attacks',()=>{
+ for(const f of ['handclap.wav','djembe-hit.wav']){const b=readFileSync(new URL('./audio/'+f,import.meta.url));assert.equal(b.toString('ascii',0,4),'RIFF');assert.equal(b.readUInt16LE(22),1);assert.equal(b.readUInt32LE(24),44100);assert.equal(b.readUInt16LE(34),16);assert(b.length<30000);let onset=-1;for(let i=44;i<Math.min(44+4410,b.length);i+=2)if(Math.abs(b.readInt16LE(i))>2621){onset=(i-44)/2/44100;break;}assert(onset>=0&&onset<.012);}
+});
+
+test('switching to narration cancels pending musical playback',async()=>{const engine=new AudioEngine();let resume;engine.ready=()=>new Promise(r=>resume=r);let tones=0;engine.tone=()=>tones++;const pending=engine.playPattern([1],80,'piano',[note('C',4)]);engine.stop();resume();assert.equal(await pending,null);assert.equal(tones,0);});

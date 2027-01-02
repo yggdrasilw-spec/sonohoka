@@ -26,6 +26,8 @@ try{
  socket.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);if(p){pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}}else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text+': '+m.params.exceptionDetails.exception?.description);});
  const c=(method,params={})=>new Promise((resolve,reject)=>{let i=++id;pending.set(i,{resolve,reject});socket.send(JSON.stringify({id:i,method,params}));});
  await c('Runtime.enable');await c('Page.enable');
+ await c('Page.addScriptToEvaluateOnNewDocument',{source:`window.musicQASpeech=[];window.musicQACancels=0;window.musicQASpeechDelay=25;window.musicQASpeaking=false;class MockU{constructor(text){this.text=text;}}let active=null,timer=0;Object.defineProperty(window,'SpeechSynthesisUtterance',{value:MockU,configurable:true});Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{getVoices:()=>[{lang:'ja-JP',localService:true,name:'QA Japanese'}],speak(u){active=u;window.musicQASpeech.push({text:u.text,lang:u.lang});window.musicQASpeaking=true;timer=setTimeout(()=>{if(active!==u)return;active=null;window.musicQASpeaking=false;u.onend?.();},window.musicQASpeechDelay);},cancel(){clearTimeout(timer);active=null;window.musicQASpeaking=false;window.musicQACancels++;}}});`});
+
  const ev=async expression=>{const r=await c('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
  const wait=async exp=>{for(let i=0;i<80;i++){if(await ev(exp))return;await sleep(125);}throw Error('Timeout: '+exp+'; '+errors.join(';'));};
  const click=async selector=>{const rect=await ev("(()=>{const e=document.querySelector("+JSON.stringify(selector)+");if(!e)return null;e.scrollIntoView({block:'center'});let r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");assert(rect,selector);for(const type of ['mousePressed','mouseReleased'])await c('Input.dispatchMouseEvent',{type,x:rect.x,y:rect.y,button:'left',clickCount:1});};
@@ -43,8 +45,8 @@ try{
    await click('[data-choice]');await wait("document.querySelector('.answer')");await overflow();assert(await ev("window.eduTeacherContext().step==='q-1-answer-quiz'"));
    await click('#next');await click('#homeBtn');
   }
-  await click('[data-course=listen]');await click('#start');await wait("document.querySelector('[data-rplay]')");await click('[data-rplay]');await sleep(250);await click('[data-ranswer]');await wait("!document.querySelector('#listenNext').hidden");await overflow();await click('#homeBtn');
-  await click('[data-course=melody]');await click('#start');await wait("document.querySelectorAll('[data-melody-choice]').length===2");await overflow();await snap('melody-'+w+'.png');await click('#melodyPlay');await sleep(200);await click('[data-melody-choice]');await wait("!document.querySelector('#melodyCompare').hidden");await click('#playB');await click('#melodyNext');await wait("document.querySelectorAll('[data-melody-choice]').length===2");await click('#homeBtn'); await click('[data-course=tap]');await click('#start');await wait("document.querySelector('#tapStart')");await overflow();await snap('tap-'+w+'.png');await click('#demo');await click('#homeBtn');
+  await click('[data-course=listen]');await click('#start');await wait("document.querySelector('[data-rplay]')");await click('[data-rplay]');await wait("!document.querySelector('.card[aria-busy=true]')");await click('[data-ranswer]');await wait("!document.querySelector('#listenNext').hidden");await overflow();await click('#homeBtn');
+  await click('[data-course=melody]');await click('#start');await wait("document.querySelectorAll('[data-melody-choice]').length===2");await overflow();await snap('melody-'+w+'.png');await click('#melodyPlay');await wait("!document.querySelector('.card[aria-busy=true]')");await click('[data-melody-choice]');await wait("!document.querySelector('#melodyCompare').hidden");await click('#playB');await click('#melodyNext');await wait("document.querySelectorAll('[data-melody-choice]').length===2");await click('#homeBtn'); await click('[data-course=tap]');await click('#start');await wait("document.querySelector('#tapStart')");await overflow();await snap('tap-'+w+'.png');await click('#demo');await click('#homeBtn');
   await click('[data-course=scores]');await click('[data-score=mushi1910]');await wait("document.querySelector('#scorePlay')");await click('#scorePlay');await overflow();await snap('score-'+w+'.png');await click('#homeBtn');
  }
  await set(390,844);await click('[data-course=treble]');await click('#startQuiz');await wait("document.querySelector('[data-choice]')");
@@ -55,14 +57,25 @@ try{
  await wait("document.querySelector('#weak')");assert.equal(await ev("document.querySelector('.answer').textContent"),'2 / 3');await click('#weak');await wait("document.querySelector('[data-choice]')");assert.equal(await ev("document.querySelectorAll('[data-choice]').length"),3);assert.equal(await ev("window.eduTeacherContext().problem"),first);await click('#homeBtn');
  await click('[data-course=treble]');await ev("document.querySelector('#pitchNaming').value='relative';document.querySelector('#pitchNaming').dispatchEvent(new Event('change'));document.querySelector('#scaleKey').value='G';document.querySelector('#scaleKey').dispatchEvent(new Event('change'))");await click('#start');await wait("document.querySelector('.prompt').textContent.includes('ト長調')");await click('#reveal');await overflow();await click('#homeBtn');await click('[data-course=treble]');await ev("document.querySelector('#pitchNaming').value='fixed';document.querySelector('#pitchNaming').dispatchEvent(new Event('change'))");await click('#homeBtn');
  await click('[data-course=tap]');await click('#start');await click('#tapStart');await sleep(7000);await wait('document.querySelector("#tapNext")');assert(await ev("document.querySelector('#tapInfo').textContent.includes('くらべよう')"));await click('#tapRetry');await click('#homeBtn');
- await click('[data-course=listen]');await ev("document.querySelector('#listenDirection').value='sound'");await click('#start');await click('#listenModel');await click('[data-ranswer]');await wait("!document.querySelector('#listenNext').hidden");await click('#homeBtn');
+ await click('[data-course=listen]');await ev("document.querySelector('#listenDirection').value='sound'");await click('#start');await click('#listenModel');await wait("!document.querySelector('.card[aria-busy=true]')");await click('[data-ranswer]');await wait("!document.querySelector('#listenNext').hidden");await click('#homeBtn');
  await click('[data-course=theory]');await ev("document.querySelector('#publisher').value='kyoiku';document.querySelector('#publisher').dispatchEvent(new Event('change'));document.querySelector('#grade').value='5';document.querySelector('#grade').dispatchEvent(new Event('change'));document.querySelector('#knowledgeMode').value='meaning';document.querySelector('#knowledgeMode').dispatchEvent(new Event('change'))");await click('#startQuiz');await wait("document.querySelector('[data-choice]')");assert(await ev("document.querySelector('.prompt').textContent.includes('意味')"));await click('[data-choice]');await wait("document.querySelector('.answer')");await overflow();await click('#homeBtn');
  await click('[data-course=dual]');await click('#start');await wait("document.querySelector('#handsStart')");assert(await ev('document.querySelector("#handsStart").disabled'));
  await c('Input.dispatchKeyEvent',{type:'keyDown',key:'f',code:'KeyF',windowsVirtualKeyCode:70});await c('Input.dispatchKeyEvent',{type:'keyDown',key:'j',code:'KeyJ',windowsVirtualKeyCode:74});await wait("!document.querySelector('#handsStart').disabled");await click('#handsStart');await wait("document.querySelector('#tapStart')");await c('Input.dispatchKeyEvent',{type:'keyUp',key:'f',code:'KeyF',windowsVirtualKeyCode:70});await c('Input.dispatchKeyEvent',{type:'keyUp',key:'j',code:'KeyJ',windowsVirtualKeyCode:74});await overflow();await click('#homeBtn');
 
  // Fail the real listening handler's audio startup, then verify an ungraded retry.
  await set(390,844);
- await ev("import(new URL('./notation.mjs',location.href).href).then(m=>{window.musicQAOriginalPlay=m.AudioEngine.prototype.playPattern;window.musicQAAudio=m.AudioEngine.prototype;})");
+ // Japanese text is actually passed to the speech channel, not to musical note playback.
+ await click('[data-course=treble]');await click('#startQuiz');await wait("window.musicQASpeech.length>=1");
+ assert(await ev("window.musicQASpeech.at(-1).lang==='ja-JP'&&window.musicQASpeech.at(-1).text.includes('この音は？')"));await click('[data-choice]');
+ await wait("window.musicQASpeech.length>=2");assert(await ev("window.musicQASpeech.at(-1).text.includes('高さ')"));
+ await ev("window.musicQASpeechDelay=3000");await click('#readJapanese');await wait("window.musicQASpeaking");await click('#play');await wait("!window.musicQASpeaking");await click('#homeBtn');await ev("window.musicQASpeechDelay=25");
+ // Two decoded, genuinely different small recorded percussion buffers are used.
+ await ev("import(new URL('./notation.mjs',location.href).href).then(m=>{window.musicQAOriginalPlay=m.AudioEngine.prototype.playPattern;window.musicQAAudio=m.AudioEngine.prototype;const original=m.AudioEngine.prototype.click;m.AudioEngine.prototype.click=function(t,a,side,guide){window.musicQAHits??=[];window.musicQAHits.push({side,guide,kind:this.hitSound,clap:this.percussion?.clap.duration,drum:this.percussion?.drum.duration});return original.call(this,t,a,side,guide);};})");
+ await click('[data-course=tap]');await click('#start');await click('#demo');await wait("window.musicQAHits?.length>0");assert(await ev("window.musicQAHits[0].clap>.17&&window.musicQAHits[0].clap<.20&&window.musicQAHits[0].drum>.27&&window.musicQAHits[0].drum<.29"));await click('#homeBtn');
+ await click('#settingsBtn');await ev("document.querySelector('#hitSound').value='drum';document.querySelector('#hitSound').dispatchEvent(new Event('change'))");await click('#settings button.primary');
+ await click('[data-course=tap]');await click('#start');await click('#demo');await wait("window.musicQAHits.at(-1).kind==='drum'");await click('#homeBtn');
+ await click('#settingsBtn');await ev("document.querySelector('#hitSound').value='clap';document.querySelector('#hitSound').dispatchEvent(new Event('change'))");await click('#settings button.primary');
+
  for(const mode of ['melody','score','sound']){
   await click('[data-course='+(mode==='melody'?'melody':'listen')+']');
   if(mode!=='melody')await ev("document.querySelector('#listenDirection').value="+JSON.stringify(mode));
@@ -70,7 +83,7 @@ try{
   await ev("window.musicQAAudio.playPattern=async()=>{throw new Error('controlled audio failure')}");
   await click(play);await wait("document.querySelector('#feedback').textContent.includes('再生できませんでした')");
   await click(answer);assert(await ev("document.querySelector("+JSON.stringify(next)+").hidden"));assert(await ev("!document.querySelector("+JSON.stringify(answer)+").disabled"));
-  await ev("window.musicQAAudio.playPattern=window.musicQAOriginalPlay");await click(play);await sleep(250);await click(answer);await wait("!document.querySelector("+JSON.stringify(next)+").hidden");await click('#homeBtn');
+  await ev("window.musicQAAudio.playPattern=window.musicQAOriginalPlay");await click(play);await wait("!document.querySelector('.card[aria-busy=true]')");await click(answer);await wait("!document.querySelector("+JSON.stringify(next)+").hidden");await click('#homeBtn');
  }
  // Complete both listening directions, verify result remains until explicit navigation.
  for(const [w,h,mode] of [[1366,768,'score'],[320,640,'sound']]){
@@ -78,7 +91,7 @@ try{
   let n=0;while(await ev("!!document.querySelector('[data-ranswer]')")){
    const id=await ev('window.eduTeacherContext().problem');
    if(mode==='score')await click('[data-rplay="'+id+'"]');else await click('#listenModel');
-   await sleep(150);await click('[data-ranswer="'+id+'"]');await wait("!document.querySelector('#listenNext').hidden");await click('#listenNext');n++;
+   await wait("!document.querySelector('.card[aria-busy=true]')");await click('[data-ranswer="'+id+'"]');await wait("!document.querySelector('#listenNext').hidden");await click('#listenNext');n++;
   }
   await wait("document.querySelector('#restart')");assert.equal(await ev("document.querySelector('.answer').textContent"),n+' / '+n);await overflow();await click('#restart');await wait("document.querySelector('[data-ranswer]')");assert(await ev("window.eduTeacherContext().step==='q-1-listen'"));await click('#homeBtn');
  }
