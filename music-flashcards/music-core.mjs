@@ -102,3 +102,23 @@ export const SCORE_EXCERPTS=[
  {id:'mushi1910',name:'虫のこえ',author:'文部省（編）',edition:'尋常小学読本唱歌 1910年 p.24 冒頭2小節',source:'https://commons.wikimedia.org/wiki/File:TokuhonShoka1910_24_Mushi_no_Kowe_sheet_music.jpg',rights:'1910年発行・原譜のPD資料。旋律のみを再記譜・自前合成。',clef:'treble',key:'D',meter:2,tempo:80,notes:[['A',4,0,.5],['F',4,1,.5],['B',4,0,.5],['B',4,0,.5],['A',4,0,.5],['A',4,0,.5],['F',4,1,.5],[null,0,0,-.5]]},
  {id:'petzold1894',name:'メヌエット ト長調',author:'クリスティアン・ペツォールト',edition:'P. Waldersee 校訂 1894年 p.26 冒頭2小節（右手旋律）',source:'https://commons.wikimedia.org/wiki/File:IMSLP532968-PMLP357193-Pezold-BWV114a.pdf',rights:'1894年刊行（作曲者1733年没・校訂者1906年没）のPD版。右手旋律のみ再記譜・自前合成。',clef:'treble',key:'G',meter:3,tempo:100,notes:[['D',5,0,1],['G',4,0,.5],['A',4,0,.5],['B',4,0,.5],['C',5,0,.5],['D',5,0,1],['G',4,0,1],['G',4,0,1]]}
 ];
+
+// Original short, diagnostic exercises; equal rhythm, identical starting pitch.
+// Do not require absolute pitch. Only compare the differing notes/intervals.
+export function melodyPairs(level=1){
+ const definitions={
+  1:[[0,1,0],[0,2,0],[1,2,1],[1,0,1],[2,1,0],[2,0,1]],
+  2:[[0,1,2,1],[0,2,1,0],[1,0,2,1],[2,1,0,1],[1,2,0,2],[2,0,1,2]],
+  3:[[0,2,4,2],[1,3,1,0],[2,0,3,1],[3,2,0,1],[1,4,2,3],[2,4,1,3]],
+  4:[[0,3,2,4,1],[1,4,0,2,3],[2,0,4,3,1],[3,1,4,0,2],[4,2,3,1,0],[1,0,3,4,2]]
+ };
+ const base=definitions[level]||definitions[1],ds=level===1?[1,1,2]:level===2?[1,1,1,1]:level===3?[.5,.5,1,2]:[1,.5,.5,1,1];
+ return base.map((steps,i)=>{
+  const clef=level===4&&i%2===1?'bass':'treble',octave=clef==='bass'?3:4;
+  const changed=steps.slice(),at=level===1?1+(i%2):1+(i%(steps.length-1));
+  changed[at]=(steps[at]+(level<=2?1:2))%(level<=2?3:5);
+  if(changed[at]===steps[at])throw Error('Identical melody choices');
+  const convert=seq=>seq.map(step=>note(LETTERS[step],octave));
+  return {id:'melody-'+level+'-'+(i+1),kind:'melody',clef,ds:[...ds],a:convert(steps),b:convert(changed),difference:at};
+ });
+}

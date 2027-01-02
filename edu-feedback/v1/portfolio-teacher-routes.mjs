@@ -119,5 +119,5 @@ export const portfolioTeacherRoutes = Object.freeze({
   "portfolio-82": {"path": "/sonohoka/ichiji_kansu_lab_v11.html", "appId": "edu-app-82"},
   "portfolio-95": {"path": "/sonohoka/sansuu_kotoba.html", "appId": "edu-app-95"},
   "portfolio-170": {"path": "/sonohoka/bunsuu_master5.html", "appId": "edu-app-170"},
-  "portfolio-198": {"path": "/sonohoka/music-flashcards/", "appId": "edu-app-198", "modes": ["treble", "bass", "mixed", "duration", "theory", "listen", "tap", "dual", "scores"]},
+  "portfolio-198": {"path": "/sonohoka/music-flashcards/", "appId": "edu-app-198", "modes": ["treble", "bass", "mixed", "duration", "theory", "listen", "melody", "tap", "dual", "scores"]},
 });
