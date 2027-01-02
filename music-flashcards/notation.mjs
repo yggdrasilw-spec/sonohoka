@@ -58,7 +58,7 @@ export class AudioEngine{
  }
  click(t,accent=false,side=0){this.tone(accent?91:side?75:82,t,.065,accent?.30:.18,'piano');}
  async playPitch(n){await this.ready();this.stop();this.tone(n.midi,this.ctx.currentTime+.035,.65);}
- async playPattern(ds,bpm=80,kind='tap',ns=null,volume=.27){await this.ready();this.stop();let t=this.ctx.currentTime+.04,s=60/bpm;const start=t;ds.forEach((d,i)=>{if(d>0){if(kind==='tap')this.click(t,false);else this.tone(ns?.[i]?.midi??60,t,s*d*.94,volume,kind==='sustain'?'sustain':'piano');}t+=Math.abs(d)*s;});return {start,end:t};}
+ async playPattern(ds,bpm=80,kind='tap',ns=null,volume=.27,shouldPlay=()=>true){await this.ready();if(!shouldPlay())return null;this.stop();let t=this.ctx.currentTime+.04,s=60/bpm;const start=t;ds.forEach((d,i)=>{if(d>0){if(kind==='tap')this.click(t,false);else this.tone(ns?.[i]?.midi??60,t,s*d*.94,volume,kind==='sustain'?'sustain':'piano');}t+=Math.abs(d)*s;});return {start,end:t};}
  async duration(q,bpm=80,compare=false){await this.ready();this.stop();let t=this.ctx.currentTime+.08,s=60/bpm;if(compare){this.click(t,true);this.tone(60,t,s*.95,.24,'sustain');t+=2*s;}for(let i=0;i<Math.max(1,Math.ceil(q.beats));i++)this.click(t+i*s,i===0);if(!q.rest)this.tone(60,t,q.beats*s*.97,.28,'sustain');}
  async example(q,bpm=80,compare=false){
   await this.ready();this.stop();let t=this.ctx.currentTime+.05,s=60/bpm,e=q.example;

@@ -59,6 +59,40 @@ try{
  await click('[data-course=theory]');await ev("document.querySelector('#publisher').value='kyoiku';document.querySelector('#publisher').dispatchEvent(new Event('change'));document.querySelector('#grade').value='5';document.querySelector('#grade').dispatchEvent(new Event('change'));document.querySelector('#knowledgeMode').value='meaning';document.querySelector('#knowledgeMode').dispatchEvent(new Event('change'))");await click('#startQuiz');await wait("document.querySelector('[data-choice]')");assert(await ev("document.querySelector('.prompt').textContent.includes('意味')"));await click('[data-choice]');await wait("document.querySelector('.answer')");await overflow();await click('#homeBtn');
  await click('[data-course=dual]');await click('#start');await wait("document.querySelector('#handsStart')");assert(await ev('document.querySelector("#handsStart").disabled'));
  await c('Input.dispatchKeyEvent',{type:'keyDown',key:'f',code:'KeyF',windowsVirtualKeyCode:70});await c('Input.dispatchKeyEvent',{type:'keyDown',key:'j',code:'KeyJ',windowsVirtualKeyCode:74});await wait("!document.querySelector('#handsStart').disabled");await click('#handsStart');await wait("document.querySelector('#tapStart')");await c('Input.dispatchKeyEvent',{type:'keyUp',key:'f',code:'KeyF',windowsVirtualKeyCode:70});await c('Input.dispatchKeyEvent',{type:'keyUp',key:'j',code:'KeyJ',windowsVirtualKeyCode:74});await overflow();await click('#homeBtn');
+
+ // Fail the real listening handler's audio startup, then verify an ungraded retry.
+ await set(390,844);
+ await ev("import(new URL('./notation.mjs',location.href).href).then(m=>{window.musicQAOriginalPlay=m.AudioEngine.prototype.playPattern;window.musicQAAudio=m.AudioEngine.prototype;})");
+ for(const mode of ['melody','score','sound']){
+  await click('[data-course='+(mode==='melody'?'melody':'listen')+']');
+  if(mode!=='melody')await ev("document.querySelector('#listenDirection').value="+JSON.stringify(mode));
+  await click('#start');const play=mode==='melody'?'#melodyPlay':mode==='sound'?'#listenModel':'[data-rplay]',answer=mode==='melody'?'[data-melody-choice]':'[data-ranswer]',next=mode==='melody'?'#melodyCompare':'#listenNext';
+  await ev("window.musicQAAudio.playPattern=async()=>{throw new Error('controlled audio failure')}");
+  await click(play);await wait("document.querySelector('#feedback').textContent.includes('再生できませんでした')");
+  await click(answer);assert(await ev("document.querySelector("+JSON.stringify(next)+").hidden"));assert(await ev("!document.querySelector("+JSON.stringify(answer)+").disabled"));
+  await ev("window.musicQAAudio.playPattern=window.musicQAOriginalPlay");await click(play);await sleep(250);await click(answer);await wait("!document.querySelector("+JSON.stringify(next)+").hidden");await click('#homeBtn');
+ }
+ // Complete both listening directions, verify result remains until explicit navigation.
+ for(const [w,h,mode] of [[1366,768,'score'],[320,640,'sound']]){
+  await set(w,h);await click('[data-course=listen]');await ev("document.querySelector('#listenDirection').value="+JSON.stringify(mode));await click('#start');
+  let n=0;while(await ev("!!document.querySelector('[data-ranswer]')")){
+   const id=await ev('window.eduTeacherContext().problem');
+   if(mode==='score')await click('[data-rplay="'+id+'"]');else await click('#listenModel');
+   await sleep(150);await click('[data-ranswer="'+id+'"]');await wait("!document.querySelector('#listenNext').hidden");await click('#listenNext');n++;
+  }
+  await wait("document.querySelector('#restart')");assert.equal(await ev("document.querySelector('.answer').textContent"),n+' / '+n);await overflow();await click('#restart');await wait("document.querySelector('[data-ranswer]')");assert(await ev("window.eduTeacherContext().step==='q-1-listen'"));await click('#homeBtn');
+ }
+ // Complete both single and dual rhythm practice without hits: 0/total must remain visible.
+ await click('#settingsBtn');await ev("document.querySelector('#bpm').value='120';document.querySelector('#bpm').dispatchEvent(new Event('change'))");await click('#settings button.primary');
+ for(const [w,h,mode] of [[1366,768,'tap'],[390,844,'dual']]){
+  await set(w,h);await click('[data-course='+mode+']');await click('#start');
+  if(mode==='dual'){await c('Input.dispatchKeyEvent',{type:'keyDown',key:'f',code:'KeyF',windowsVirtualKeyCode:70});await c('Input.dispatchKeyEvent',{type:'keyDown',key:'j',code:'KeyJ',windowsVirtualKeyCode:74});await wait("!document.querySelector('#handsStart').disabled");await click('#handsStart');await c('Input.dispatchKeyEvent',{type:'keyUp',key:'f',code:'KeyF',windowsVirtualKeyCode:70});await c('Input.dispatchKeyEvent',{type:'keyUp',key:'j',code:'KeyJ',windowsVirtualKeyCode:74});}
+  let n=0;while(await ev("!!document.querySelector('#tapStart')")){
+   await click('#tapStart');await wait("document.querySelector('#tapNext')");await click('#tapNext');n++;
+  }
+  await wait("document.querySelector('#restart')");assert.equal(await ev("document.querySelector('.answer').textContent"),'0 / '+n);await overflow();await click('#restart');await wait("document.querySelector('#tapStart')");assert(await ev("window.eduTeacherContext().step==='q-1-tap'"));await click('#homeBtn');
+ }
+ await set(390,844);
  await click('[data-course=treble]');await click('#start');await wait("document.querySelector('[data-edu-feedback]').shadowRoot?.querySelector('.trigger')");
  const context=await ev('window.eduTeacherContext()');assert.equal(context.unit,'treble');assert.match(context.problem,/^pitch-treble-/);assert.equal(context.step,'q-1-question');
  if(!publicMode){

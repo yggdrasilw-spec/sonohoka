@@ -25,3 +25,6 @@ test('quiz choices respect early pitch range, include correct answer exactly onc
 
 import {symbolVisual} from './notation.mjs';
 test('school singing breath mark is a V between two notes',()=>{const svg=symbolVisual(theoryCards.find(q=>q.id==='breath'));assert(svg.includes('M218 35L228 53L238 35'));assert(!svg.includes(String.fromCodePoint(0xe4ce)));});
+
+import {AudioEngine} from './notation.mjs';
+test('cancelled audio startup never stops another sound or schedules old question',async()=>{const engine=new AudioEngine();let resume;engine.ready=()=>new Promise(r=>resume=r);let stops=0,clicks=0;engine.stop=()=>stops++;engine.click=()=>clicks++;let active=true;const pending=engine.playPattern([1,1],80,'tap',null,.27,()=>active);active=false;resume();assert.equal(await pending,null);assert.equal(stops,0);assert.equal(clicks,0);});
