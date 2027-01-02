@@ -5449,12 +5449,13 @@ body.modal-open{overflow:hidden;}
       const hh=String(hours).padStart(2,'0'), mm=String(minutes).padStart(2,'0');
       const complete=lessonRecording(`elapsed-complete-${hh}-${mm}`);
       let recordings=complete ? [complete] : AppAudio.timeParts(label);
-      if(!recordings && hours>10 && !minutes){
+      const checkedJoin=["14-40", "18-59", "23-59"].includes(hh+'-'+mm);
+      if(!recordings && hours>10 && (!minutes || checkedJoin)){
         const hour=lessonRecording(`elapsed-hour-${hh}`);
         const rest=minutes ? AppAudio.timeParts(minutes+'分') : [];
         if(hour && rest)recordings=[hour,...rest];
       }
-      if(recordings)AppAudio.speak(label,{recordings,recordedOnly:true,delay:230});
+      if(recordings)AppAudio.speak(label,{recordings,recordedOnly:true,gapless:checkedJoin,delay:230});
     }
     function finishAnimation(){
       isAnimating=false; countedMinutes=totalMinutes;
@@ -6040,7 +6041,9 @@ body.modal-open{overflow:hidden;}
       const isTwelve=hour24===12 || hour24===0;
       const time=readingAmPmLabel.textContent+readingDigital.textContent+'です。';
       const prefix=ampm==='am'?'tokei-parts/am':'tokei-ampm/pm-answer';
-      let recordings=null;
+      const twelvePeriod=hour24===0?'midnight':'noon';
+      const twelveRecording=isTwelve ? lessonRecording('reading-'+twelvePeriod+'-'+mm) : null;
+      let recordings=twelveRecording ? [twelveRecording] : null;
       if(!isTwelve){
         if(minute===0){
           const hour=AppAudio.timeParts(hour12+'時');
@@ -6068,8 +6071,20 @@ body.modal-open{overflow:hidden;}
         const changesHour=ampm==='pm' && hour24!==hour12;
         const digital=digitalVisible && displayFormat==='24h' && changesHour
           ? `${hour24}時${minute}分ということもあるよ。` : '';
-        if(zeroHour || half || digital)playLine(zeroHour+half+digital,null,finishTimeRead,'時刻の補足音声は、この端末では再生できません。');
-        else finishTimeRead();
+        if(!zeroHour && !half && !digital){finishTimeRead();return;}
+        const partsIds=[
+          zeroHour && 'reading-'+twelvePeriod+'-alternate-'+mm,
+          half && 'reading-half-'+hh,
+          digital && 'reading-24-'+hour24+'-'+mm
+        ].filter(Boolean);
+        if(true && digital && hour24===23 && minute===7){
+          playLine(digital,[lessonRecording('reading-24-hour-23'),lessonRecording('reading-24-minute-07')],finishTimeRead,'時刻の補足音声は、この端末では再生できません。');
+          return;
+        }
+        const parts=partsIds.map(lessonRecording);
+        const joined=["reading-noon-alternate-30/reading-half-12", "reading-midnight-alternate-30/reading-half-12", "reading-half-07/reading-24-19-30"];
+        const usable=parts.every(Boolean) && (parts.length===1 || joined.includes(partsIds.join('/')));
+        playLine(zeroHour+half+digital,usable?parts:null,finishTimeRead,'時刻の補足音声は、この端末では再生できません。');
       }
       playLine(time,recordings,afterTime,'この時刻の音声は再生できません。');
     }
@@ -6763,37 +6778,43 @@ body.modal-open{overflow:hidden;}
     }
 
     function minuteCountCues(mode, minute){
+      function recordedCue(text, id, value, withoutSynthesis){
+        const recording=lessonRecording('minute-guide-'+id);
+        return {text,minute:value,recordings:recording?[recording]:null,withoutSynthesis};
+      }
       const cues=[
-        {text:'でも、「何分」の数字は文字盤に書いていないから、覚えないといけないよ。'},
-        {text:'一番上、12と書いてある目盛りが0分だよ。',minute:0}
+        recordedCue('でも、「何分」の数字は文字盤に書いていないから、覚えないといけないよ。','why'),
+        recordedCue('一番上、12と書いてある目盛りが0分だよ。','zero',0)
       ];
       const base=Math.floor(minute/5)*5;
-      const tell=(text)=>cues.push({text});
+      const tell=(text,id)=>cues.push(recordedCue(text,id));
       const count=(value)=>{
         const final=value===minute;
         const text=final ? `${value}分だね！` : String(value);
+        const padded=String(value).padStart(2,'0');
+        const countRecording=value>12 ? lessonRecording('minute-guide-count-'+padded) : null;
         const recordings=final ? AppAudio.timeParts(value+'分')
-          : value<=12 ? ['tokei-parts/n'+String(value).padStart(2,'0')] : null;
+          : value<=12 ? ['tokei-parts/n'+padded] : countRecording?[countRecording]:null;
         const speech=final ? text : AppAudio.intToHira(value);
         cues.push({text,minute:value,recordings,speech});
       };
       if(minute===0){count(0);return cues;}
       if(mode==='ones'){
-        tell('0から順番に、ひとつずつ数えていくよ。');
+        tell('0から順番に、ひとつずつ数えていくよ。','ones');
         for(let value=1;value<=minute;value++)count(value);
         return cues;
       }
       if(base===0){
-        tell('0から小さい目盛りを、ひとつずつ数えていくよ。');
+        tell('0から小さい目盛りを、ひとつずつ数えていくよ。','small');
       }else if(mode==='fives'){
-        tell('0から大きい目盛りを見て、五飛びで数えていくよ。');
+        tell('0から大きい目盛りを見て、五飛びで数えていくよ。','fives');
         for(let value=5;value<=base;value+=5)count(value);
       }else{
-        tell('慣れたら、五飛びの目盛りは全部覚えよう。');
+        tell('慣れたら、五飛びの目盛りは全部覚えよう。','memory');
         if(base===minute)count(base);
-        else cues.push({text:`ここが${base}分だから、`,minute:base,withoutSynthesis:AppAudio.timeParts(base+'分')});
+        else cues.push(recordedCue(`ここが${base}分だから、`,'mark-'+String(base).padStart(2,'0'),base,AppAudio.timeParts(base+'分')));
       }
-      if(mode==='fives' && base>0 && base<minute)tell('ここからは、ひとつずつ数えていくよ。');
+      if(mode==='fives' && base>0 && base<minute)tell('ここからは、ひとつずつ数えていくよ。','tail');
       for(let value=base+1;value<=minute;value++)count(value);
       return cues;
     }
@@ -9804,6 +9825,111 @@ body.modal-open{overflow:hidden;}
   window.AppAudio=AppAudio;
 
   const lessonRecordingIds=new Set([
+    'elapsed-hour-11',
+    'elapsed-hour-12',
+    'elapsed-hour-15',
+    'elapsed-hour-16',
+    'elapsed-hour-17',
+    'elapsed-hour-18',
+    'minute-guide-count-13',
+    'minute-guide-count-14',
+    'minute-guide-count-15',
+    'minute-guide-count-16',
+    'minute-guide-count-17',
+    'minute-guide-count-18',
+    'minute-guide-count-19',
+    'minute-guide-count-20',
+    'minute-guide-count-21',
+    'minute-guide-count-22',
+    'minute-guide-count-23',
+    'minute-guide-count-24',
+    'minute-guide-count-25',
+    'minute-guide-count-26',
+    'minute-guide-count-27',
+    'minute-guide-count-28',
+    'minute-guide-count-29',
+    'minute-guide-count-30',
+    'minute-guide-count-31',
+    'minute-guide-count-32',
+    'minute-guide-count-33',
+    'minute-guide-count-34',
+    'minute-guide-count-35',
+    'minute-guide-count-36',
+    'minute-guide-count-37',
+    'minute-guide-count-38',
+    'minute-guide-count-39',
+    'minute-guide-count-40',
+    'minute-guide-count-41',
+    'minute-guide-count-42',
+    'minute-guide-count-43',
+    'minute-guide-count-44',
+    'minute-guide-count-45',
+    'minute-guide-count-46',
+    'minute-guide-count-47',
+    'minute-guide-count-48',
+    'minute-guide-count-49',
+    'minute-guide-count-50',
+    'minute-guide-count-51',
+    'minute-guide-count-52',
+    'minute-guide-count-53',
+    'minute-guide-count-54',
+    'minute-guide-count-55',
+    'minute-guide-count-56',
+    'minute-guide-count-57',
+    'minute-guide-count-58',
+    'minute-guide-count-59',
+    'minute-guide-mark-05',
+    'minute-guide-mark-10',
+    'minute-guide-mark-15',
+    'minute-guide-mark-20',
+    'minute-guide-mark-25',
+    'minute-guide-mark-30',
+    'minute-guide-mark-35',
+    'minute-guide-mark-40',
+    'minute-guide-mark-45',
+    'minute-guide-mark-50',
+    'minute-guide-mark-55',
+    'minute-guide-memory',
+    'minute-guide-tail',
+    'minute-guide-why',
+    'reading-24-13-00',
+    'reading-24-14-10',
+    'reading-24-16-08',
+    'reading-24-17-07',
+    'reading-24-19-30',
+    'reading-24-20-20',
+    'reading-24-21-01',
+    'reading-24-22-15',
+    'reading-24-23-59',
+    'reading-24-hour-23',
+    'reading-24-minute-07',
+    'reading-half-01',
+    'reading-half-02',
+    'reading-half-03',
+    'reading-half-04',
+    'reading-half-05',
+    'reading-half-06',
+    'reading-half-07',
+    'reading-half-08',
+    'reading-half-09',
+    'reading-half-10',
+    'reading-half-11',
+    'reading-half-12',
+    'reading-midnight-00',
+    'reading-midnight-01',
+    'reading-midnight-10',
+    'reading-midnight-30',
+    'reading-midnight-59',
+    'reading-midnight-alternate-00',
+    'reading-midnight-alternate-30',
+    'reading-noon-00',
+    'reading-noon-01',
+    'reading-noon-10',
+    'reading-noon-30',
+    'reading-noon-59',
+    'reading-noon-alternate-00',
+    'reading-noon-alternate-30',
+    'sch-ampm-complete-d-sleep',
     'elapsed-complete-10-55',
     'elapsed-complete-11-00',
     'elapsed-complete-11-05',
