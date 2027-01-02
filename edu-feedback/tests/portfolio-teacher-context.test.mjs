@@ -8,7 +8,7 @@ const registry = new URL('../registry/', import.meta.url);
 const manifest = readdirSync(registry).filter(name=>/^teacher-review-wave\d+\.json$/.test(name))
   .flatMap(name=>JSON.parse(readFileSync(new URL(name, registry))));
 test('published portfolio context keeps the existing record and routes by the registered app', () => {
-  assert.equal(manifest.length, 119);
+  assert.equal(manifest.length, 120);
   for (const {card,appId} of manifest) {
     const surface = 'portfolio-' + card;
     const {path} = portfolioTeacherRoutes[surface];
@@ -39,4 +39,11 @@ test('#72 and #194 keep distinct routes with the shared legacy app ID', () => {
     const result=readTeacherReview({appId:'edu-app-72',screenId:'teacher-review',comment:submissionComment('fixture',context)});
     assert.equal(new URL(result.url).pathname,path);
   }
+});
+
+test('music flashcards replay only registered course, not question or response', () => {
+ const context=teacherContext({surface:'portfolio-198',unit:'bass',state:'question',problem:'pitch-bass-C3',step:'q-1-answer',answer:'private'});
+ assert.deepEqual(context,{surface:'portfolio-198',state:'question',unit:'bass',problem:'pitch-bass-C3',step:'q-1-answer'});
+ assert.equal(reproduction(context),'https://yggdrasilw-spec.github.io/sonohoka/music-flashcards/?review-mode=bass');
+ assert.equal(new URL(reproduction({...context,unit:'private'})).search,'');
 });

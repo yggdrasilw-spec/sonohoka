@@ -1,0 +1,64 @@
+import {createServer} from 'node:http';
+import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
+import {spawn} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import {resolve,join,extname,sep} from 'node:path';
+import assert from 'node:assert/strict';
+const root=resolve(import.meta.dirname,'..'),tmp=await mkdtemp(join(tmpdir(),'music-flashcards-qa-')),profile=join(tmp,'chrome');
+const chrome=process.env.EDU_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const mime={'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.woff2':'font/woff2','.png':'image/png'};
+const loader='https://yggdrasilw-spec.github.io/sonohoka/edu-feedback/v1/feedback.mjs';
+const transport="export async function submit(payload){window.musicQAAttempts??=[];window.musicQAAttempts.push(payload);if(window.musicQAAttempts.length===1)throw Error('mock offline');} export async function history(){return {rows:[],cursor:null}}";
+const server=createServer(async(req,res)=>{try{
+ let path=decodeURIComponent(new URL(req.url,'http://localhost').pathname);if(path.endsWith('/'))path+='index.html';const local=resolve(root,'.'+path);assert(local.startsWith(root+sep));
+ if(path==='/edu-feedback/v1/transport.mjs'){res.writeHead(200,{'content-type':'text/javascript; charset=utf-8'}).end(transport);return;}
+ if(path==='/favicon.ico'){res.writeHead(204).end();return;}
+ let bytes=await readFile(local);if(extname(local)==='.html')bytes=Buffer.from(bytes.toString('utf8').replaceAll(loader,'/edu-feedback/v1/feedback.mjs'));
+ res.writeHead(200,{'content-type':mime[extname(local)]||'application/octet-stream'}).end(bytes);
+ }catch{res.writeHead(404).end();}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));const publicMode=process.argv.includes('--public');const url=publicMode?'https://yggdrasilw-spec.github.io/sonohoka/music-flashcards/':'http://127.0.0.1:'+server.address().port+'/music-flashcards/';
+const child=spawn(chrome,['--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'});
+let socket;const sleep=ms=>new Promise(r=>setTimeout(r,ms));let id=0;const pending=new Map(),errors=[];
+try{
+ let info;for(let i=0;i<80;i++){try{info=(await readFile(join(profile,'DevToolsActivePort'),'utf8')).split(/\r?\n/);break;}catch{await sleep(125);}}assert(info,'DevTools startup');
+ const pages=await (await fetch('http://127.0.0.1:'+info[0]+'/json/list')).json();socket=new WebSocket(pages.find(x=>x.type==='page').webSocketDebuggerUrl);
+ await new Promise((r,j)=>{socket.addEventListener('open',r,{once:true});socket.addEventListener('error',j,{once:true});});
+ socket.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);if(p){pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}}else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text+': '+m.params.exceptionDetails.exception?.description);});
+ const c=(method,params={})=>new Promise((resolve,reject)=>{let i=++id;pending.set(i,{resolve,reject});socket.send(JSON.stringify({id:i,method,params}));});
+ await c('Runtime.enable');await c('Page.enable');
+ const ev=async expression=>{const r=await c('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
+ const wait=async exp=>{for(let i=0;i<80;i++){if(await ev(exp))return;await sleep(125);}throw Error('Timeout: '+exp+'; '+errors.join(';'));};
+ const click=async selector=>{const rect=await ev("(()=>{const e=document.querySelector("+JSON.stringify(selector)+");if(!e)return null;e.scrollIntoView({block:'center'});let r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");assert(rect,selector);for(const type of ['mousePressed','mouseReleased'])await c('Input.dispatchMouseEvent',{type,x:rect.x,y:rect.y,button:'left',clickCount:1});};
+ const overflow=async()=>assert(await ev('document.documentElement.scrollWidth <= innerWidth+1'),'horizontal overflow');
+ const set=async (w,h)=>{await c('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});await c('Page.navigate',{url});await wait("document.querySelectorAll('[data-course]').length===9");await ev('document.fonts.ready.then(()=>true)');await overflow();};
+ const snap=async name=>{const r=await c('Page.captureScreenshot',{format:'png'});await writeFile(join(tmp,name),Buffer.from(r.data,'base64'));};
+ await set(1366,768);await snap('home.png');
+ for(const [w,h] of [[1366,768],[390,844],[320,640]]){
+  await set(w,h);await click('[data-course=treble]');await click('#start');await wait("document.querySelector('#reveal')");await overflow();await snap('pitch-'+w+'.png');await click('#reveal');await wait("document.querySelector('.keyboard')");await overflow();assert(await ev('document.querySelector(".key.active")!==null'));await click('#play');await click('#next');await wait("document.querySelector('#reveal')");await click('#homeBtn');
+  for(const course of ['bass','duration','theory']){await click('[data-course='+course+']');await click('#start');await wait("document.querySelector('#reveal')");await click('#reveal');await overflow();await click('#homeBtn');}
+  await click('[data-course=listen]');await click('#start');await wait("document.querySelector('[data-rplay]')");await click('[data-rplay]');await sleep(250);await click('[data-ranswer]');await wait("!document.querySelector('#listenNext').hidden");await overflow();await click('#homeBtn');
+  await click('[data-course=tap]');await click('#start');await wait("document.querySelector('#tapStart')");await overflow();await snap('tap-'+w+'.png');await click('#demo');await click('#homeBtn');
+  await click('[data-course=scores]');await click('[data-score=mushi1910]');await wait("document.querySelector('#scorePlay')");await click('#scorePlay');await overflow();await snap('score-'+w+'.png');await click('#homeBtn');
+ }
+ await set(390,844);await click('[data-course=treble]');await ev("document.querySelector('#pitchNaming').value='relative';document.querySelector('#pitchNaming').dispatchEvent(new Event('change'));document.querySelector('#scaleKey').value='G';document.querySelector('#scaleKey').dispatchEvent(new Event('change'))");await click('#start');await wait("document.querySelector('.prompt').textContent.includes('ト長調')");await click('#reveal');await overflow();await click('#homeBtn');await click('[data-course=treble]');await ev("document.querySelector('#pitchNaming').value='fixed';document.querySelector('#pitchNaming').dispatchEvent(new Event('change'))");await click('#homeBtn');
+ await click('[data-course=tap]');await click('#start');await click('#tapStart');await sleep(7000);await wait('document.querySelector("#tapNext")');assert(await ev("document.querySelector('#tapInfo').textContent.includes('くらべよう')"));await click('#tapRetry');await click('#homeBtn');
+ await click('[data-course=listen]');await ev("document.querySelector('#listenDirection').value='sound'");await click('#start');await click('#listenModel');await click('[data-ranswer]');await wait("!document.querySelector('#listenNext').hidden");await click('#homeBtn');
+ await click('#settingsBtn');await ev("document.querySelector('#method').value='quiz';document.querySelector('#method').dispatchEvent(new Event('change'))");await click('#settings button.primary');await click('[data-course=theory]');await ev("document.querySelector('#publisher').value='kyoiku';document.querySelector('#publisher').dispatchEvent(new Event('change'));document.querySelector('#grade').value='5';document.querySelector('#grade').dispatchEvent(new Event('change'));document.querySelector('#knowledgeMode').value='meaning';document.querySelector('#knowledgeMode').dispatchEvent(new Event('change'))");await click('#start');await wait("document.querySelector('[data-choice]')");assert(await ev("document.querySelector('.prompt').textContent.includes('意味')"));await click('[data-choice]');await wait("document.querySelector('.answer')");await overflow();await click('#homeBtn');await click('#settingsBtn');await ev("document.querySelector('#method').value='flash';document.querySelector('#method').dispatchEvent(new Event('change'))");await click('#settings button.primary');
+ await click('[data-course=dual]');await click('#start');await wait("document.querySelector('#handsStart')");assert(await ev('document.querySelector("#handsStart").disabled'));
+ await c('Input.dispatchKeyEvent',{type:'keyDown',key:'f',code:'KeyF',windowsVirtualKeyCode:70});await c('Input.dispatchKeyEvent',{type:'keyDown',key:'j',code:'KeyJ',windowsVirtualKeyCode:74});await wait("!document.querySelector('#handsStart').disabled");await click('#handsStart');await wait("document.querySelector('#tapStart')");await c('Input.dispatchKeyEvent',{type:'keyUp',key:'f',code:'KeyF',windowsVirtualKeyCode:70});await c('Input.dispatchKeyEvent',{type:'keyUp',key:'j',code:'KeyJ',windowsVirtualKeyCode:74});await overflow();await click('#homeBtn');
+ await click('[data-course=treble]');await click('#start');await wait("document.querySelector('[data-edu-feedback]').shadowRoot?.querySelector('.trigger')");
+ const context=await ev('window.eduTeacherContext()');assert.equal(context.unit,'treble');assert.match(context.problem,/^pitch-treble-/);assert.equal(context.step,'q-1-question');
+ if(!publicMode){
+ await ev("document.querySelector('[data-edu-feedback]').shadowRoot.querySelector('.trigger').click()");
+ await wait("Array.from(document.querySelectorAll('body > div')).some(n=>n.shadowRoot?.querySelector('dialog')?.open)");
+ const shadow="Array.from(document.querySelectorAll('body > div')).find(n=>n.shadowRoot?.querySelector('dialog')?.open).shadowRoot";
+ await ev("(()=>{const r="+shadow+";const f=r.querySelector('textarea');f.value='QA mock';f.dispatchEvent(new Event('input',{bubbles:true}));const b=[...r.querySelectorAll('button')].find(x=>x.textContent.trim()==='送信');b.click()})()");
+ await wait('window.musicQAAttempts?.length===1');
+ await ev("(()=>{const r="+shadow+";const b=[...r.querySelectorAll('button')].find(x=>x.textContent.trim()==='再試行');b.click()})()");
+ await wait('window.musicQAAttempts?.length===2');
+ const attempts=await ev('window.musicQAAttempts');assert.deepEqual(attempts[0],attempts[1]);assert.match(JSON.stringify(attempts),/pitch-treble-/);assert(!JSON.stringify(attempts).includes('midi'));
+ }
+ assert.deepEqual(errors,[]);
+ if(process.argv.includes('--poster'))await writeFile(join(root,'media','portfolio-198-intro.png'),await readFile(join(tmp,'home.png')));
+ console.log('PASS music flashcards: 3 viewports, 7 routes, dual key precheck, teacher send/retry mock',tmp);
+}finally{try{socket?.close();}catch{};child.kill();server.close();await sleep(800);if(!process.argv.includes('--keep')){const r=resolve(tmp),t=resolve(tmpdir());assert(r.startsWith(t+sep)&&r.includes('music-flashcards-qa-'));await rm(r,{recursive:true,force:true,maxRetries:3}).catch(e=>console.warn('QA cleanup needs retry',r,e.message));}else console.log('QA screenshots:',tmp);}

@@ -34,7 +34,7 @@ def callback(spec):
     data = f'state: {state}'+(', '+fields if fields else '')
     lines.append('  return {'+data+'};')
     lines.append('};')
-    if 'replay' in spec:
+    if 'replay' in spec and not spec.get('replayHandledByApp'):
         valid = json.dumps(spec['replay'].split(','))
         lines.extend(['{', '  const reviewMode = new URLSearchParams(location.search).get("review-mode");',
                       f'  if ({valid}.includes(reviewMode) && reviewMode !== "cover") {{',
