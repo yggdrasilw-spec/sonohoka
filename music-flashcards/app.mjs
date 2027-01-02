@@ -1,4 +1,4 @@
-import {RANGE,pitchCards,relativePitchCards,KEYS,note,LETTERS,fixedName,SOLFEGE,degreeName,theoryCards,durationCards,theoryDeck,quizChoices,SOURCE,rhythmic,onsetBeats,rhythmOptions,matchTaps,melodyPairs,SCORE_EXCERPTS} from './music-core.mjs';
+import {RANGE,pitchCards,relativePitchCards,KEYS,note,LETTERS,fixedName,SOLFEGE,degreeName,theoryCards,durationCards,theoryDeck,quizChoices,pitchHint,SOURCE,rhythmic,onsetBeats,rhythmOptions,matchTaps,melodyPairs,SCORE_EXCERPTS} from './music-core.mjs';
 import {pitchSVG,durationSVG,rhythmSVG,symbolVisual,AudioEngine} from './notation.mjs';
 import {JapaneseNarration,speechText} from './narration.mjs';
 const $=s=>document.querySelector(s),app=$('#app'),audio=new AudioEngine(),narrator=new JapaneseNarration();
@@ -27,7 +27,7 @@ function installNarration(text,automatic=false){
  const b=document.createElement('button');b.type='button';b.className='secondary narration-button';b.id='readJapanese';b.textContent='🔊 日本語で読む';
  const status=document.createElement('span');status.className='subtle';status.setAttribute('role','status');
  box.append(b,status);h.after(box);
- async function readNow(){if(run?.active){status.textContent='リズム打ちが終わってから読もう。';return 'cancelled';}audio.stop();if(raf){cancelAnimationFrame(raf);raf=0;}status.textContent='';const result=await narrator.speak(speechText(text));if(box.isConnected&&(result==='unavailable'||result==='error'))status.textContent='この端末では読み上げできません。';return result;}
+ async function readNow(){if(run?.active){status.textContent='リズム打ちが終わってから読もう。';return 'cancelled';}audio.stop();if(raf){cancelAnimationFrame(raf);raf=0;}status.textContent='';delete status.dataset.speechError;status.title='';const result=await narrator.speak(speechText(text));if(box.isConnected&&(result==='unavailable'||result==='error')){const code=narrator.lastError;status.dataset.speechError=code||'unknown';status.textContent=result==='unavailable'?'このブラウザに読み上げ機能がありません。':code==='not-allowed'?'もう一度読み上げボタンを押してね。':code==='start-timeout'?'音声の開始が遅れています。もう一度押してね。':code==='finish-timeout'?'読み上げの終了を確認できませんでした。':'読み上げを開始できませんでした。もう一度押してね。';status.title=code||'';}return result;}
  b.onclick=()=>readNow();
  return automatic&&settings.narration?readNow():Promise.resolve('unavailable');
 }
@@ -60,7 +60,7 @@ function prompt(q){if(q.askMeaning)return q.kind==='duration'?'四分音符を1�
 function questionVisual(q,answer=false){return q.kind==='pitch'?pitchSVG(q.n,q.clef,answer,q.keyId==='G'?'G':'C'):q.kind==='duration'?durationSVG(q):symbolVisual(q);}
 function renderQuestion(){if(index>=quiz.length){return finish();}current=quiz[index];revealed=false;selectedAnswer=null;const q=current;const opts=studyMethod==='quiz'?quizChoices(q,choiceDeck,shuffle):[];
  setScreen('question',progress()+'<section class="card"><h1 class="prompt">'+prompt(q)+'</h1>'+questionVisual(q)+'<div class="feedback" id="feedback"></div>'+(studyMethod==='quiz'?'<p class="choice-instruction">こたえを えらぼう</p>'+'<div class="choices '+(q.kind==='pitch'?'':'long')+'">'+opts.map(o=>'<button data-choice="'+esc(o)+'">'+esc(o)+'</button>').join('')+'</div>':'<button class="primary" id="reveal">こたえを見る</button>')+'<div class="controls"><button id="hint" class="secondary">ヒント</button><button id="previous" '+(index?'':'disabled')+'>前へ</button></div><p class="subtle" id="hintText" hidden></p></section>');
- if($('#reveal'))$('#reveal').onclick=()=>showAnswer(null);app.querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>showAnswer(b.dataset.choice));$('#hint').onclick=()=>{let h=q.kind==='pitch'?(q.clef==='bass'?'ヘ音記号の上から2本目の線はファだよ。':'ト音記号の下から2本目の線はソだよ。'):q.kind==='duration'?'白い音符は長いことが多いよ。棒や旗、休符の形を見よう。':'形と意味を結びつけよう。'+(q.category==='dynamics'?'音の強さの記号だよ。':q.category==='tempo'?'速さの記号だよ。':'楽譜の演奏方法を表すよ。');$('#hintText').hidden=false;$('#hintText').textContent=h;};$('#previous').onclick=()=>{if(index){index--;renderQuestion();}};
+ if($('#reveal'))$('#reveal').onclick=()=>showAnswer(null);app.querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>showAnswer(b.dataset.choice));$('#hint').onclick=()=>{let h=q.kind==='pitch'?pitchHint(q):q.kind==='duration'?(q.rest?'全休符は上から2本目の線の下、二分休符は真ん中の線の上。形と位置を見よう。':'白い音符は長いことが多いよ。棒や旗の形を見よう。'):'形と意味を結びつけよう。'+(q.category==='dynamics'?'音の強さの記号だよ。':q.category==='tempo'?'速さの記号だよ。':'楽譜の演奏方法を表すよ。');$('#hintText').hidden=false;$('#hintText').textContent=h;};$('#previous').onclick=()=>{if(index){index--;renderQuestion();}};
  const token=selectToken;const spoken=installNarration(prompt(q)+(studyMethod==='quiz'?'。こたえをえらぼう。':''),true);
  if(settings.auto&&studyMethod==='flash')spoken.then(()=>{if(token===selectToken&&screen==='question')autoTimer=setTimeout(()=>{if(token===selectToken&&screen==='question')showAnswer(null);},3000);});
 }

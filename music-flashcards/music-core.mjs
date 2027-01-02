@@ -143,3 +143,10 @@ export function quizChoices(q,deck,shuffle=a=>a){
  if(choices.length<4)add(bank);
  return shuffle(choices.slice(0,4));
 }
+
+export function pitchHint(q){
+ const bass=q.clef==='bass',position=bass?'ヘ音記号の上から2本目の線':'ト音記号の下から2本目の線';
+ const key=KEYS[q.keyId],anchor=note(bass?'F':'G',bass?3:4,bass&&q.keyId==='G'?1:0);
+ if(!key)return position+'は'+fixedName(anchor)+'だよ。';
+ return key.label.replace('（発展）','')+'では、'+position+'の階名は'+degreeName(anchor,key)+'だよ。そこから数えよう。';
+}

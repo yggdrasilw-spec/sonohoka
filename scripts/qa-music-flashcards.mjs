@@ -26,7 +26,7 @@ try{
  socket.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);if(p){pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}}else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text+': '+m.params.exceptionDetails.exception?.description);});
  const c=(method,params={})=>new Promise((resolve,reject)=>{let i=++id;pending.set(i,{resolve,reject});socket.send(JSON.stringify({id:i,method,params}));});
  await c('Runtime.enable');await c('Page.enable');
- await c('Page.addScriptToEvaluateOnNewDocument',{source:`window.musicQASpeech=[];window.musicQACancels=0;window.musicQASpeechDelay=25;window.musicQASpeaking=false;class MockU{constructor(text){this.text=text;}}let active=null,timer=0;Object.defineProperty(window,'SpeechSynthesisUtterance',{value:MockU,configurable:true});Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{getVoices:()=>[{lang:'ja-JP',localService:true,name:'QA Japanese'}],speak(u){active=u;window.musicQASpeech.push({text:u.text,lang:u.lang});window.musicQASpeaking=true;timer=setTimeout(()=>{if(active!==u)return;active=null;window.musicQASpeaking=false;u.onend?.();},window.musicQASpeechDelay);},cancel(){clearTimeout(timer);active=null;window.musicQASpeaking=false;window.musicQACancels++;}}});`});
+ await c('Page.addScriptToEvaluateOnNewDocument',{source:`window.musicQASpeech=[];window.musicQACancels=0;window.musicQASpeechDelay=25;window.musicQASpeaking=false;window.musicQAVoices=[{lang:'ja-JP',localService:true,name:'QA Japanese'}];window.musicQAErrorOnce=null;class MockU{constructor(text){this.text=text;}}let active=null,timer=0;Object.defineProperty(window,'SpeechSynthesisUtterance',{value:MockU,configurable:true});Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{getVoices:()=>window.musicQAVoices,speak(u){active=u;window.musicQASpeech.push({text:u.text,lang:u.lang,voice:u.voice?.lang});if(window.musicQAErrorOnce){const error=window.musicQAErrorOnce;window.musicQAErrorOnce=null;active=null;queueMicrotask(()=>u.onerror?.({error}));return;}window.musicQASpeaking=true;timer=setTimeout(()=>{if(active!==u)return;active=null;window.musicQASpeaking=false;u.onend?.();},window.musicQASpeechDelay);},cancel(){clearTimeout(timer);active=null;window.musicQASpeaking=false;window.musicQACancels++;}}});`});
 
  const ev=async expression=>{const r=await c('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
  const wait=async exp=>{for(let i=0;i<80;i++){if(await ev(exp))return;await sleep(125);}throw Error('Timeout: '+exp+'; '+errors.join(';'));};
@@ -65,9 +65,9 @@ try{
  // Fail the real listening handler's audio startup, then verify an ungraded retry.
  await set(390,844);
  // Japanese text is actually passed to the speech channel, not to musical note playback.
- await click('[data-course=treble]');await click('#startQuiz');await wait("window.musicQASpeech.length>=1");
- assert(await ev("window.musicQASpeech.at(-1).lang==='ja-JP'&&window.musicQASpeech.at(-1).text.includes('この音は？')"));await click('[data-choice]');
- await wait("window.musicQASpeech.length>=2");assert(await ev("window.musicQASpeech.at(-1).text.includes('高さ')"));
+ await ev("window.musicQAVoices=[{lang:'en-US'}]");await click('[data-course=treble]');await click('#startQuiz');await wait("window.musicQASpeech.length>=1");
+ assert(await ev("window.musicQASpeech.at(-1).lang==='ja-JP'&&!window.musicQASpeech.at(-1).voice&&window.musicQASpeech.at(-1).text.includes('この音は？')"));await wait("!window.musicQASpeaking");await ev("window.musicQAVoices=[{lang:'ja_JP',localService:true}];window.musicQAErrorOnce='voice-unavailable'");await click('#readJapanese');await wait("window.musicQASpeech.length>=3&&window.musicQASpeech.at(-1).voice==='ja_JP'");await wait("!window.musicQASpeaking");assert(await ev("!document.querySelector('.narration-control [data-speech-error]')"));await click('[data-choice]');
+ await wait("window.musicQASpeech.length>=4");assert(await ev("window.musicQASpeech.at(-1).text.includes('高さ')"));
  await ev("window.musicQASpeechDelay=3000");await click('#readJapanese');await wait("window.musicQASpeaking");await click('#play');await wait("!window.musicQASpeaking");await click('#homeBtn');await ev("window.musicQASpeechDelay=25");
  // Two decoded, genuinely different small recorded percussion buffers are used.
  await ev("import(new URL('./notation.mjs',location.href).href).then(m=>{window.musicQAOriginalPlay=m.AudioEngine.prototype.playPattern;window.musicQAAudio=m.AudioEngine.prototype;const original=m.AudioEngine.prototype.click;m.AudioEngine.prototype.click=function(t,a,side,guide){window.musicQAHits??=[];window.musicQAHits.push({side,guide,kind:this.hitSound,clap:this.percussion?.clap.duration,drum:this.percussion?.drum.duration});return original.call(this,t,a,side,guide);};})");
@@ -104,6 +104,16 @@ try{
    await click('#tapStart');await wait("document.querySelector('#tapNext')");await click('#tapNext');n++;
   }
   await wait("document.querySelector('#restart')");assert.equal(await ev("document.querySelector('.answer').textContent"),'0 / '+n);await overflow();await click('#restart');await wait("document.querySelector('#tapStart')");assert(await ev("window.eduTeacherContext().step==='q-1-tap'"));await click('#homeBtn');
+ }
+
+ for(const [w,h] of [[1366,768],[390,844]]){
+  await set(w,h);await click('#settingsBtn');await ev("document.querySelector('#order').value='ordered';document.querySelector('#order').dispatchEvent(new Event('change'));document.querySelector('#narration').checked=false;document.querySelector('#narration').dispatchEvent(new Event('change'))");await click('#settings button.primary');
+  await click('[data-course=duration]');await click('#start');let seen=new Set();
+  while(await ev("!!document.querySelector('#reveal')")){
+   const id=await ev("window.eduTeacherContext().problem");if(id==='whole-rest'||id==='half-rest'){const code=id==='whole-rest'?0xe4e3:0xe4e4,y=id==='whole-rest'?80:95;const glyph=await ev("Array.from(document.querySelectorAll('svg text.music')).find(t=>t.textContent.codePointAt(0)==="+code+")?.getAttribute('y')");assert.equal(glyph,String(y));assert(await ev("document.fonts.check('60px Bravura')"));await overflow();await snap(id+'-'+w+'.png');seen.add(id);}
+   await click('#reveal');await click('#next');if(seen.size===2)break;
+  }assert.equal(seen.size,2);await click('#homeBtn');await click('[data-course=treble]');await ev("document.querySelector('#pitchNaming').value='relative';document.querySelector('#pitchNaming').dispatchEvent(new Event('change'));document.querySelector('#scaleKey').value='G';document.querySelector('#scaleKey').dispatchEvent(new Event('change'))");await click('#start');await click('#hint');assert(await ev("document.querySelector('#hintText').textContent.includes('階名はド')"));await click('#homeBtn');
+  await click('[data-course=bass]');await click('#start');await click('#hint');assert(await ev("document.querySelector('#hintText').textContent.includes('階名はシ')"));await click('#homeBtn');
  }
  await set(390,844);
  await click('[data-course=treble]');await click('#start');await wait("document.querySelector('[data-edu-feedback]').shadowRoot?.querySelector('.trigger')");

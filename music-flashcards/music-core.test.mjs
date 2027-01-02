@@ -35,10 +35,28 @@ test('Japanese pronunciation and speech cancellation are separate from music',as
  const spoken=[];let cancelled=0;class U{constructor(text){this.text=text;}}
  const env={SpeechSynthesisUtterance:U,speechSynthesis:{getVoices:()=>[{lang:'ja-JP',localService:true}],speak:u=>spoken.push(u),cancel:()=>cancelled++}};
  const n=new JapaneseNarration(env);const first=n.speak(speechText('四分音符、ト音記号、♯'));assert.match(spoken[0].text,/しぶおんぷ、トおんきごう、シャープ/);assert.equal(spoken[0].lang,'ja-JP');
- const second=n.speak('せいかい');assert.equal(await first,'cancelled');assert.equal(cancelled,1);spoken[0].onend();spoken[1].onend();assert.equal(await second,'end');assert.equal(await new JapaneseNarration({}).speak('こんにちは'),'unavailable');
+ const second=n.speak('せいかい');assert.equal(await first,'cancelled');assert.equal(cancelled,1);spoken[0].onend();await new Promise(r=>setTimeout(r,150));spoken[1].onend();assert.equal(await second,'end');assert.equal(await new JapaneseNarration({}).speak('こんにちは'),'unavailable');
 });
 test('licensed percussion samples are small mono PCM with fast attacks',()=>{
  for(const f of ['handclap.wav','djembe-hit.wav']){const b=readFileSync(new URL('./audio/'+f,import.meta.url));assert.equal(b.toString('ascii',0,4),'RIFF');assert.equal(b.readUInt16LE(22),1);assert.equal(b.readUInt32LE(24),44100);assert.equal(b.readUInt16LE(34),16);assert(b.length<30000);let onset=-1;for(let i=44;i<Math.min(44+4410,b.length);i+=2)if(Math.abs(b.readInt16LE(i))>2621){onset=(i-44)/2/44100;break;}assert(onset>=0&&onset<.012);}
 });
 
 test('switching to narration cancels pending musical playback',async()=>{const engine=new AudioEngine();let resume;engine.ready=()=>new Promise(r=>resume=r);let tones=0;engine.tone=()=>tones++;const pending=engine.playPattern([1],80,'piano',[note('C',4)]);engine.stop();resume();assert.equal(await pending,null);assert.equal(tones,0);});
+
+import {pitchHint} from './music-core.mjs';
+import {durationSVG,rhythmSVG} from './notation.mjs';
+test('whole rest hangs from the fourth line and half rest rests on the third',()=>{
+ for(const [id,glyph,y] of [['whole-rest',0xe4e3,80],['half-rest',0xe4e4,95]]){const q=durationCards.find(x=>x.id===id);const a=durationSVG(q);assert(a.includes('y="'+y+'" font-size="60">'+String.fromCodePoint(glyph)));const b=rhythmSVG([-q.beats]);assert(b.includes('y="'+y+'" font-size="60">'+String.fromCodePoint(glyph)));}
+});
+test('pitch hints follow the selected relative or fixed naming and key',()=>{
+ assert.match(pitchHint({clef:'treble'}),/ソだよ/);assert.match(pitchHint({clef:'bass'}),/ファだよ/);
+ assert.match(pitchHint({clef:'treble',keyId:'G'}),/階名はドだよ/);assert.match(pitchHint({clef:'bass',keyId:'G'}),/階名はシだよ/);
+ assert.match(pitchHint({clef:'bass',keyId:'C'}),/階名はファだよ/);
+});
+test('a partial voice list must not reject Japanese speech; retry a transient immediate error once',async()=>{
+ const spoken=[];class U{constructor(text){this.text=text;}}
+ let list=[{lang:'en-US'}],cancels=0;const env={SpeechSynthesisUtterance:U,speechSynthesis:{getVoices:()=>list,speak:u=>spoken.push(u),cancel:()=>cancels++}};
+ const n=new JapaneseNarration(env);const p=n.speak('この音は？');assert.equal(spoken.length,1);assert.equal(spoken[0].lang,'ja-JP');assert.equal(spoken[0].voice,undefined);
+ list=[{lang:'ja_JP',localService:true}];spoken[0].onerror({error:'voice-unavailable'});await new Promise(r=>setTimeout(r,220));assert.equal(spoken.length,2);assert.equal(spoken[1].voice.lang,'ja_JP');assert.equal(cancels,1);spoken[0].onend();spoken[1].onend();assert.equal(await p,'end');
+ const p2=n.speak('この音は？');spoken.at(-1).onerror({error:'not-allowed'});assert.equal(await p2,'error');assert.equal(n.lastError,'not-allowed');assert.equal(spoken.length,3);
+});

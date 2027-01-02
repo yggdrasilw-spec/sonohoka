@@ -15,7 +15,7 @@ function staff(W=440,clef='treble',meter=null,key='C'){
 const restGlyph=d=>({4:0xe4e3,2:0xe4e4,1:0xe4e5,.5:0xe4e6,.25:0xe4e7}[Math.abs(d)]||0xe4e5);
 function noteGlyph(n,clef,x,d=1,{accidental=true,highlight=false}={}){
  let dotted=[.75,1.5,3].includes(Math.abs(d)),len=dotted?Math.abs(d)/1.5:Math.abs(d);
- if(d<0||!n){let b=glyph(restGlyph(len),x,BASE-2*S);if(dotted)b+='<circle cx="'+(x+22)+'" cy="'+(BASE-2*S-4)+'" r="2.5"/>';return b;}
+ if(d<0||!n){let b=glyph(restGlyph(len),x,BASE-(len===4?3:2)*S);if(dotted)b+='<circle cx="'+(x+22)+'" cy="'+(BASE-2*S-4)+'" r="2.5"/>';return b;}
  const step=staffStep(n,clef),y=BASE-step*S/2;let b='';
  if(highlight)b+='<rect x="'+(x-19)+'" y="'+(y-17)+'" width="46" height="34" rx="9" fill="#d6eef8"/>';
  for(let k=-2;k>=step;k-=2)b+=line(x-5,BASE-k*S/2,x+23,BASE-k*S/2);
