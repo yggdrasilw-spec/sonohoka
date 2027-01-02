@@ -99,7 +99,7 @@ try{
   if(width<700)assert.ok(bounds.close>=44);else{assert.ok(bounds.controlsBottom<=bounds.stageBottom+1,JSON.stringify(bounds));assert.equal((await state(page)).focus,'videoPlayBtn');}
   faults.video=false;
   await page.locator('#videoPlayBtn').click();await page.waitForFunction(()=>document.querySelector('#poemVideo').readyState>=2&&!document.querySelector('#poemVideo').paused);
-  assert.equal(await page.locator('#videoError').isVisible(),false);
+  assert.equal(await page.locator('#videoError').isVisible(),false);assert.ok(requests.some(x=>x.includes('/videos/no17.mp4?retry=')));
   await page.locator('#videoClose').click();assert.deepEqual(await state(page),{pos:0,phase:2,video:false,detail:false,focus:'videoBtn'});
   // The play() promise can independently reject, even without a media error.
   await page.locator('#videoBtn').click();
