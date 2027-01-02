@@ -81,3 +81,20 @@ test('stopped rest cannot schedule either tone after delayed audio startup',asyn
  const pending=audio.duration(durationCards.find(q=>q.id==='whole-rest'));
  audio.stop();resume();assert.equal(await pending,null);assert.equal(calls,0);
 });
+
+import {assessRhythmTaps} from './music-core.mjs';
+test('dotted/even rhythm shape is discriminated at 80, 100 and 120 BPM without shrinking beginner tolerance',()=>{
+ for(const bpm of [80,100,120]){
+  const b=60000/bpm,tol=Math.min(165,b*.25),E=onsetBeats(rhythmic.find(r=>r.id==='r13').ds).map(t=>t*b),equal=[0,.5,1,2,3].map(t=>t*b);
+  const wrong=assessRhythmTaps(E,equal,tol,b);assert.equal(wrong.ok,false);assert.equal(wrong.issues[0].startBeat,0);assert.equal(wrong.issues[0].target,.75);assert.equal(wrong.matched,4);
+  assert.equal(assessRhythmTaps(E,equal.map((t,i)=>t+(i===1?10:0)),tol,b).ok,false);
+  assert.equal(assessRhythmTaps(E,E,tol,b).ok,true);
+  assert.equal(assessRhythmTaps(E,E.map((t,i)=>t+35+[12,-22,17,-10,9][i]),tol,b).ok,true);
+  assert.equal(assessRhythmTaps(equal,equal,tol,b).ok,true);
+  assert.equal(assessRhythmTaps(equal,equal.map((t,i)=>t+20+[8,24,-12,10,-8][i]),tol,b).ok,true);
+  assert.equal(assessRhythmTaps(E,E.slice(0,-1),tol,b).ok,false);
+  assert.equal(assessRhythmTaps(E,[...E,b*3.5],tol,b).ok,false);
+  // A broad absolute offset that is still inside the original tolerance remains accepted.
+  assert.equal(assessRhythmTaps(E,E.map(t=>t+tol*.85),tol,b).ok,true);
+ }
+});

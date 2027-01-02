@@ -98,6 +98,30 @@ export function matchTaps(expected,actual,tolerance){
  function solve(i,j){if(i===E.length||j===A.length)return {n:0,error:0,pairs:[]};const k=i+','+j;if(memo.has(k))return memo.get(k);let options=[solve(i+1,j),solve(i,j+1)];const err=A[j]-E[i];if(Math.abs(err)<=tolerance){const s=solve(i+1,j+1);options.push({n:s.n+1,error:s.error+Math.abs(err),pairs:[{expected:E[i],actual:A[j],error:err},...s.pairs]});}options.sort((a,b)=>b.n-a.n||a.error-b.error);memo.set(k,options[0]);return options[0];}
  const best=solve(0,0);return {...best,missed:E.length-best.n,extra:A.length-best.n,accuracy:E.length+A.length?Math.round(200*best.n/(E.length+A.length)):100};
 }
+// Keep the broad beginner timing window. Check near-neighbour rhythmic shapes separately.
+// Compare the middle attack relative to its two neighbours, not absolute latency.
+// Apply only to a complete ordered attempt whose two outside attacks are plausible.
+export function assessRhythmTaps(expected,actual,tolerance,beatMs){
+ const base=matchTaps(expected,actual,tolerance),E=[...expected].sort((a,b)=>a-b),A=[...actual].sort((a,b)=>a-b),issues=[];
+ if(E.length===A.length&&beatMs>0){
+  for(let i=1;i<E.length-1;i++){
+   const span=E[i+1]-E[i-1],startBeat=E[i-1]/beatMs,spanBeats=span/beatMs;
+   if(Math.abs(startBeat-Math.round(startBeat))>1e-6||![1,2].some(b=>Math.abs(spanBeats-b)<1e-6))continue;
+   const target=(E[i]-E[i-1])/span;
+   if(![.25,.5,.75].some(f=>Math.abs(target-f)<1e-6))continue;
+   const playedSpan=A[i+1]-A[i-1];
+   if(playedSpan<=0||Math.abs(A[i-1]-E[i-1])>tolerance||Math.abs(A[i+1]-E[i+1])>tolerance)continue;
+   const played=(A[i]-A[i-1])/playedSpan;
+   // A small dead zone avoids rejecting a borderline natural timing fluctuation.
+   const other=[.25,.5,.75].filter(f=>Math.abs(f-target)>1e-6).sort((a,b)=>Math.abs(a-played)-Math.abs(b-played))[0];
+   if(Math.abs(played-other)+.025<Math.abs(played-target)){
+    issues.push({index:i,startBeat,spanBeats,target,played,other,expected:E[i]});
+   }
+  }
+ }
+ const matched=base.pairs.filter(p=>!issues.some(x=>x.expected===p.expected)).length;
+ return {...base,matched,issues,ok:base.missed===0&&base.extra===0&&issues.length===0};
+}
 export const SCORE_EXCERPTS=[
  {id:'mushi1910',name:'虫のこえ',author:'文部省（編）',edition:'尋常小学読本唱歌 1910年 p.24 冒頭2小節',source:'https://commons.wikimedia.org/wiki/File:TokuhonShoka1910_24_Mushi_no_Kowe_sheet_music.jpg',rights:'1910年発行・原譜のPD資料。旋律のみを再記譜・自前合成。',clef:'treble',key:'D',meter:2,tempo:80,notes:[['A',4,0,.5],['F',4,1,.5],['B',4,0,.5],['B',4,0,.5],['A',4,0,.5],['A',4,0,.5],['F',4,1,.5],[null,0,0,-.5]]},
  {id:'petzold1894',name:'メヌエット ト長調',author:'クリスティアン・ペツォールト',edition:'P. Waldersee 校訂 1894年 p.26 冒頭2小節（右手旋律）',source:'https://commons.wikimedia.org/wiki/File:IMSLP532968-PMLP357193-Pezold-BWV114a.pdf',rights:'1894年刊行（作曲者1733年没・校訂者1906年没）のPD版。右手旋律のみ再記譜・自前合成。',clef:'treble',key:'G',meter:3,tempo:100,notes:[['D',5,0,1],['G',4,0,.5],['A',4,0,.5],['B',4,0,.5],['C',5,0,.5],['D',5,0,1],['G',4,0,1],['G',4,0,1]]}
