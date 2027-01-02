@@ -102,6 +102,17 @@ button:focus-visible,input:focus-visible{outline:3px solid #2e5a88;outline-offse
 #videoHead h2{font-size:32px;color:#f5eedd}
 #videoClose{margin-left:auto;background:#fffdf6;border:2.5px solid #c9ab72;border-radius:12px;font-size:20px;font-weight:700;color:#4a3b26;padding:10px 26px;min-height:52px}
 #videoWrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
+#videoStill{width:min(920px,100%);max-height:100%;aspect-ratio:16/9;object-fit:contain;border-radius:16px;background:#312b21;box-shadow:0 10px 34px rgba(0,0,0,.5)}
+#videoStillUnavailable{font-size:20px;color:#f5eedd;text-align:center;padding:20px}
+#videoError{background:#fff4d9;color:#4a3010;border:2px solid #d8ab59;border-radius:12px;padding:10px 18px;text-align:center;margin:8px auto 0;width:min(920px,100%);font-size:20px;line-height:1.45}
+#videoError strong{display:block;font-size:23px}
+#videoRetryMount{margin-top:8px}#videoRetryMount .vbtn{font-size:20px;min-height:48px;padding:8px 24px}
+#videoMeaning{font-size:19px;line-height:1.55;color:#fdf6e3;margin-top:6px}
+#videoScr.failed #videoSub{position:static;width:min(920px,100%);max-width:none;margin:8px auto 0;padding:8px 16px;background:#312b21}
+#videoScr.failed #videoKu{font-size:25px}
+#videoScr.failed #videoAuthor{font-size:18px}
+#videoScr.failed #videoCtrls{margin-top:10px}
+#videoScr [hidden]{display:none!important}
 #poemVideo{width:min(920px,100%);max-height:100%;aspect-ratio:16/9;background:#000;border-radius:16px;box-shadow:0 10px 34px rgba(0,0,0,.5)}
 #videoSub{position:absolute;left:0;right:0;bottom:108px;margin:0 auto;width:max-content;max-width:92%;text-align:center;background:rgba(24,19,12,.58);border-radius:16px;padding:10px 30px 12px;pointer-events:none}
 #videoKu{font-size:31px;line-height:1.45;color:#fdf6e3}
@@ -189,7 +200,11 @@ button:focus-visible,input:focus-visible{outline:3px solid #2e5a88;outline-offse
  #videoHead{gap:8px;margin:0;flex-wrap:wrap}#videoHead h2{font-size:20px;line-height:1.45}
  #videoClose{font-size:16px;min-height:44px;padding:8px 12px}
  #videoWrap{flex:0 0 auto;width:100%}#poemVideo{width:100%;max-height:none}
- #videoSub{position:static;width:100%;max-width:none;padding:10px;margin:0;background:#312b21}
+ #videoSub,#videoScr.failed #videoSub{position:static;width:100%;max-width:none;padding:10px;margin:0;background:#312b21}
+ #videoStill{width:100%;max-height:none}
+ #videoError{font-size:16px;line-height:1.5;padding:10px;margin:0}
+ #videoError strong{font-size:19px}#videoMeaning{font-size:16px}
+ #videoScr.failed #videoKu{font-size:20px}#videoScr.failed #videoAuthor{font-size:17px}
  #videoKu{font-size:21px;line-height:1.65}#videoAuthor{font-size:17px}
  #videoCtrls{flex-wrap:wrap;gap:8px;margin:0}
  .vbtn{flex:1 1 110px;font-size:17px;min-height:48px;padding:10px 8px}
@@ -309,10 +324,11 @@ button:focus-visible,input:focus-visible{outline:3px solid #2e5a88;outline-offse
 <!-- 映像で味わう（答え表示後のみ入口が出る） -->
 <section class="screen" id="videoScr" aria-hidden="true" aria-labelledby="videoTitle">
   <div id="videoHead"><h2 id="videoTitle" class="serif">映像で味わう</h2><button id="videoClose">とじる ✕</button></div>
-  <div id="videoWrap"><video id="poemVideo" preload="none" playsinline controls></video></div>
+  <div id="videoWrap"><video id="poemVideo" preload="none" playsinline controls></video><img id="videoStill" alt="この歌の情景の静止画" hidden><p id="videoStillUnavailable" hidden>静止画も表示できませんでした。</p></div>
+  <div id="videoError" hidden><div role="status" aria-live="polite"><strong id="videoErrorTitle"></strong><span>もう一度試すことができます。歌と意味はこのまま確認できます。</span></div><div id="videoRetryMount"></div></div>
   <div id="videoSub">
     <div id="videoKu" class="serif"></div>
-    <div id="videoAuthor"></div>
+    <div id="videoAuthor"></div><p id="videoMeaning" hidden></p>
   </div>
   <div id="videoCtrls">
     <button class="vbtn" id="videoPlayBtn">▶ 再生</button>
@@ -595,8 +611,7 @@ function openVideo(opener,fromDetail=false){
   const p=deck[pos];if(!p||phase<2||!hasVideo(p))return;
   videoOpen=true;stopAuto();videoFromDetail=fromDetail;videoReturn=opener instanceof HTMLElement?opener:$("videoBtn");
   if("speechSynthesis"in window)speechSynthesis.cancel();
-  const v=$("poemVideo"),base="videos/"+VIDEOS[p.no];
-  v.poster=base+".jpg";v.src=base+".mp4";v.preload="none";
+  mountVideo(p);
   $("videoTitle").textContent=`第${p.no}首　映像で味わう`;
   $("videoKu").innerHTML=esc(p.ku.slice(0,3).join("　"))+`<br><span class="shimo">${esc(p.ku.slice(3).join("　"))}</span>`;
   $("videoAuthor").textContent=p.author;
@@ -607,7 +622,7 @@ function openVideo(opener,fromDetail=false){
 }
 function closeVideo(){
   if(!videoOpen)return;videoOpen=false;
-  const v=$("poemVideo");v.pause();v.removeAttribute("src");v.load();
+  disposeVideo();resetVideoError();
   if("speechSynthesis"in window)speechSynthesis.cancel();
   if($("videoScr").contains(document.activeElement))document.activeElement.blur();
   $("videoScr").setAttribute("aria-hidden","true");
@@ -621,14 +636,69 @@ function closeVideo(){
 }
 $("videoBtn").onclick=()=>openVideo($("videoBtn"));
 $("videoClose").onclick=closeVideo;
-$("videoPlayBtn").onclick=()=>{
-  const v=$("poemVideo");
-  if(v.paused||v.ended){if(v.ended)v.currentTime=0;v.play().catch(()=>{});}
-  else v.pause();
-};
-$("poemVideo").addEventListener("play",()=>{$("videoPlayBtn").textContent="⏸ 一時停止";});
-$("poemVideo").addEventListener("pause",()=>{$("videoPlayBtn").textContent="▶ 再生";});
-$("poemVideo").addEventListener("ended",()=>{$("videoPlayBtn").textContent="↻ もう一度";});
+// Each open/retry gets its own media element/session. Events from a discarded
+// source (including aborts when closing) cannot affect the current song.
+let videoSession=null;
+function currentVideo(s){return !!s&&videoOpen&&videoSession===s&&s.el.isConnected;}
+function resetVideoError(){
+ $("videoScr").classList.remove("failed");
+ const playBtn=$("videoPlayBtn");if(playBtn.parentElement!==$("videoCtrls"))$("videoCtrls").prepend(playBtn);
+ $("videoError").hidden=true;$("videoErrorTitle").textContent="";
+ $("videoMeaning").hidden=true;$("videoMeaning").textContent="";
+ const still=$("videoStill");still.hidden=true;still.onload=still.onerror=null;still.removeAttribute("src");
+ $("videoStillUnavailable").hidden=true;
+}
+function disposeVideo(){
+ const old=videoSession;videoSession=null;
+ const v=old?.el||$("poemVideo");
+ if(v){v.pause();v.removeAttribute("src");v.removeAttribute("poster");v.load();}
+}
+function videoFailure(s,title){
+ if(!currentVideo(s)||s.failed)return;
+ s.failed=true;s.attempt++;s.pending=false;
+ const wasFocused=document.activeElement===s.el||document.activeElement===$("videoPlayBtn");
+ s.el.pause();s.el.hidden=true;$("videoScr").classList.add("failed");
+ $("videoErrorTitle").textContent=title;$("videoError").hidden=false;
+ $("videoMeaning").textContent=s.poem.meaning;$("videoMeaning").hidden=false;
+ const previousStill=$("videoStill"),still=document.createElement("img");
+ still.id="videoStill";still.alt=previousStill.alt;still.hidden=true;previousStill.replaceWith(still);
+ still.onload=()=>{if(currentVideo(s)&&s.failed){still.hidden=false;$("videoStillUnavailable").hidden=true;}};
+ still.onerror=()=>{if(currentVideo(s)&&s.failed){still.hidden=true;$("videoStillUnavailable").hidden=false;}};
+ still.hidden=true;still.src=s.base+".jpg";
+ const playBtn=$("videoPlayBtn");playBtn.textContent="↻ もう一度試す";$("videoRetryMount").append(playBtn);
+ if(wasFocused){playBtn.focus({preventScroll:true});$("videoError").scrollIntoView({block:"nearest",behavior:"instant"});}
+}
+function mountVideo(p){
+ disposeVideo();resetVideoError();
+ const old=$("poemVideo"),v=document.createElement("video");
+ v.id="poemVideo";v.preload="none";v.playsInline=true;v.controls=true;
+ const s={el:v,poem:p,base:"videos/"+VIDEOS[p.no],failed:false,pending:false,attempt:0};
+ old.replaceWith(v);videoSession=s;
+ v.addEventListener("error",()=>videoFailure(s,"映像が読み込めませんでした。"));
+ v.addEventListener("play",()=>{if(currentVideo(s)&&!s.failed){$("videoPlayBtn").textContent="⏸ 一時停止";}});
+ v.addEventListener("playing",()=>{if(currentVideo(s)&&!s.failed){s.pending=false;$("videoPlayBtn").textContent="⏸ 一時停止";}});
+ v.addEventListener("pause",()=>{if(currentVideo(s)&&!s.failed){s.pending=false;s.attempt++;$("videoPlayBtn").textContent=v.ended?"↻ もう一度":"▶ 再生";}});
+ v.addEventListener("ended",()=>{if(currentVideo(s)&&!s.failed){s.pending=false;$("videoPlayBtn").textContent="↻ もう一度";}});
+ v.poster=s.base+".jpg";v.src=s.base+".mp4";
+ $("videoPlayBtn").textContent="▶ 再生";
+ return s;
+}
+function playVideo(s){
+ if(!currentVideo(s))return;
+ if(s.failed){s=mountVideo(s.poem);$("videoPlayBtn").focus({preventScroll:true});$("videoWrap").scrollIntoView({block:"nearest",behavior:"instant"});}
+ const v=s.el;
+ if(s.pending||(!v.paused&&!v.ended)){s.attempt++;s.pending=false;v.pause();$("videoPlayBtn").textContent="▶ 再生";return;}
+ if(v.ended)v.currentTime=0;
+ const attempt=++s.attempt;s.pending=true;$("videoPlayBtn").textContent="⏸ 一時停止";
+ const failed=e=>{
+   if(!currentVideo(s)||s.attempt!==attempt)return;
+   s.pending=false;
+   videoFailure(s,"映像を再生できませんでした。");
+ };
+ try{Promise.resolve(v.play()).then(()=>{if(currentVideo(s)&&s.attempt===attempt)s.pending=false;},failed);}
+ catch(e){failed(e);}
+}
+$("videoPlayBtn").onclick=()=>playVideo(videoSession);
 $("videoSpeakBtn").onclick=()=>{
   const p=deck[pos];if(!p)return;
   const parts=typeof HYAKUNIN_PRONUNCIATION==="undefined"?null:HYAKUNIN_PRONUNCIATION[p.no];
